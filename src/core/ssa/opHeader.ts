@@ -116,8 +116,8 @@ const BARE_NAMES = /^[\s,]*(?:%[\w$.-]+(?:#\d+)?[\s,]*)*$/;
 const SSA_AT = /%[\w$.-]+(?:#\d+)?/y;
 const TYPED_AFTER = /:(?!\d)/y;
 const BINDS_AFTER = /\s*=\s*%/y;
-const ASSIGNED_AFTER = /\s*=(?!=)/y;
-const DECLARES_AFTER = /\s*(?:in\b|=)/y;
+const ASSIGNED_AFTER = /\s*=(?![=>])/y;
+const DECLARES_AFTER = /\s*(?:in\b|=(?![=>]))/y;
 
 function stickyTest(re: RegExp, text: string, at: number): boolean {
   re.lastIndex = at;

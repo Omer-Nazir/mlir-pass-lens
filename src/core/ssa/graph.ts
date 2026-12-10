@@ -128,8 +128,12 @@ export function buildGraph(text: string): SsaGraph {
     const entry = op.regions[0]?.blocks[0];
     for (const region of op.regions) {
       for (const block of region.blocks) {
+        const first = region.blocks[0];
         const declarations = [
           ...(block === entry ? header.declarations : []),
+          ...(block === first && region.opener
+            ? parseLabel(clean, region.opener.start, region.opener.end)
+            : []),
           ...(block.labelLine !== undefined
             ? parseLabel(clean, block.labelLine, block.labelEndLine ?? block.labelLine)
             : []),

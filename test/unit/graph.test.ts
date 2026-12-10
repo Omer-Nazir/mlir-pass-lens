@@ -132,6 +132,27 @@ describe('buildGraph', () => {
     expect(consumersOf(g, generic)).toEqual([opAt(g, 6)]);
   });
 
+  it('reads arguments declared where a later region opens', () => {
+    const g = graphOf(
+      '%w = flow.dispatch.workgroups(%a) : (i32) -> i32 = (%arg7: i32) {', // 0
+      '  flow.return',
+      '} count(%arg2: index) -> (index) {', // 2
+      '  %x = foo.count(%arg2) : index', // 3
+      '  flow.return %x : index',
+      '}',
+    );
+    expect(g.info[opAt(g, 3).id]!.operands[0]!.span.line).toBe(2);
+  });
+
+  it('does not read => as an induction variable binding', () => {
+    const g = graphOf(
+      '%7 = foo.make : i32',
+      '%8 = stream.cmd.execute await(%7) => with(%7 as %a: i32) {',
+      '}',
+    );
+    expect(g.info[1]!.operands[0]).toBe(g.info[0]!.results[0]);
+  });
+
   it('ignores uses that resolve to nothing', () => {
     const g = graphOf('%x = foo.use %missing : i32');
     expect(g.info[0]!.operands).toEqual([undefined]);

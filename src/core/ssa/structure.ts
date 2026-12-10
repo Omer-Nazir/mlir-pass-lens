@@ -23,6 +23,11 @@ export interface Region {
   index: number;
   blocks: Block[];
   parent: Block | undefined;
+  /**
+   * For a region after the first: the `}` statement that opened it, which can
+   * declare its arguments (`} count(%arg2: index) -> (index) {`).
+   */
+  opener: { start: number; end: number } | undefined;
 }
 
 export interface Block {
@@ -71,7 +76,11 @@ export function parseStructure(text: string): IrStructure {
       const region = open.pop()!;
       const owner = region.owner!;
       owner.endLine = st.endLine;
-      if (st.opensRegion) open.push(newRegion(owner, owner.regions.length, owner.block));
+      if (st.opensRegion) {
+        const region = newRegion(owner, owner.regions.length, owner.block);
+        region.opener = { start: st.startLine, end: st.endLine };
+        open.push(region);
+      }
     } else {
       const block = lastBlock(current());
       const op: Op = {
@@ -94,7 +103,7 @@ export function parseStructure(text: string): IrStructure {
 }
 
 function newRegion(owner: Op | undefined, index: number, parent: Block | undefined): Region {
-  const region: Region = { owner, index, blocks: [], parent };
+  const region: Region = { owner, index, blocks: [], parent, opener: undefined };
   owner?.regions.push(region);
   newBlock(region);
   return region;
