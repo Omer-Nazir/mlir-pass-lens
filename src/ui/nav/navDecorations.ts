@@ -47,6 +47,8 @@ export class NavDecorations implements vscode.Disposable {
     isWholeLine: true,
     opacity: '0.55',
   });
+  private readonly labelNeutral = labelType(new vscode.ThemeColor('editorInlayHint.foreground'));
+  private readonly label = perRole((role) => labelType(foreground(role)));
   private readonly gutter = new Map<string, vscode.TextEditorDecorationType>();
 
   constructor(private readonly media: vscode.Uri) {}
@@ -78,6 +80,15 @@ export class NavDecorations implements vscode.Disposable {
         ),
       );
     }
+    const labelsOf = (role: Role | undefined) =>
+      styles.argumentLabels
+        .filter((l) => l.role === role)
+        .map((l) => ({
+          range: new vscode.Range(l.line, l.column, l.line, l.column),
+          renderOptions: { before: { contentText: ` ${l.text}` } },
+        }));
+    editor.setDecorations(this.labelNeutral, labelsOf(undefined));
+    for (const role of ROLES) editor.setDecorations(this.label.get(role)!, labelsOf(role));
     editor.setDecorations(
       this.useSiteName,
       styles.useSites.map((u) => new vscode.Range(u.line, u.start, u.line, u.end)),
@@ -110,7 +121,15 @@ export class NavDecorations implements vscode.Disposable {
   }
 
   dispose(): void {
-    for (const map of [this.line, this.badge, this.argument, this.regionBar, this.useSiteMarker]) {
+    this.labelNeutral.dispose();
+    for (const map of [
+      this.line,
+      this.badge,
+      this.argument,
+      this.regionBar,
+      this.useSiteMarker,
+      this.label,
+    ]) {
       for (const type of map.values()) type.dispose();
     }
     this.useSiteName.dispose();
@@ -123,6 +142,11 @@ function perRole(
   make: (role: Role) => vscode.TextEditorDecorationType,
 ): Map<Role, vscode.TextEditorDecorationType> {
   return new Map(ROLES.map((role) => [role, make(role)]));
+}
+
+/** Labels are text beside the IR, not part of it: copying gives the original text. */
+function labelType(color: vscode.ThemeColor): vscode.TextEditorDecorationType {
+  return vscode.window.createTextEditorDecorationType({ before: { color, fontStyle: 'italic' } });
 }
 
 function gutterIcons(): string[] {

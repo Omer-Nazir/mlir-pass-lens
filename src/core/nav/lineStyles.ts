@@ -4,11 +4,13 @@ import {
   consumerPoints,
   type Node,
   nodeKey,
+  nodeOfValue,
   pointKey,
   producerPoints,
   type Role,
   roleOf,
 } from './dataflow';
+import { argumentLabels } from './argumentLabels';
 import type { NavState } from './navState';
 import type { RenderedView } from './render';
 import type { ViewLines } from './viewLines';
@@ -35,6 +37,8 @@ export interface LineStyles {
   /** Body lines of visible region ops, by the owner's role. */
   regionBars: Map<number, Role>;
   useSites: (Span & { role: Role })[];
+  /** Region argument labels; coloured by the operand's role when it is visible. */
+  argumentLabels: { line: number; column: number; text: string; role: Role | undefined }[];
 }
 
 export function lineStyles(
@@ -53,6 +57,7 @@ export function lineStyles(
     gutter: new Map(),
     regionBars: new Map(),
     useSites: [],
+    argumentLabels: [],
   };
 
   const seen = new Set<string>();
@@ -92,6 +97,14 @@ export function lineStyles(
     if (at === undefined) continue;
     const role = roleOf(roles, { kind: 'op', op: site.owner });
     styles.useSites.push({ line: at, start: site.start, end: site.end, role });
+  }
+  const visible = new Set([...lines.nodeLines.values()].map(nodeKey));
+  for (const label of argumentLabels(graph)) {
+    const at = doc(label.line);
+    if (at === undefined) continue;
+    const operand = label.operand && nodeOfValue(label.operand);
+    const role = operand && visible.has(nodeKey(operand)) ? roleOf(roles, operand) : undefined;
+    styles.argumentLabels.push({ line: at, column: label.column, text: label.text, role });
   }
   return styles;
 }

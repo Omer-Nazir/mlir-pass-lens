@@ -83,3 +83,32 @@ describe('lineStyles', () => {
     ]);
   });
 });
+
+describe('argument labels in the view', () => {
+  const GENERIC = [
+    'func.func @g(%a: f32, %b: f32) -> f32 {', // 0
+    '  %x = arith.negf %a : f32', // 1
+    '  %y = linalg.generic ins(%x : f32) outs(%b : f32) {', // 2
+    '  ^bb0(%in: f32, %out: f32):', // 3
+    '    linalg.yield %in : f32', // 4
+    '  } -> f32', // 5
+    '  return %y : f32', // 6
+    '}', // 7
+  ];
+  it('colours a label by its operand role when the operand is visible', () => {
+    const graph = buildGraph(GENERIC.join('\n'));
+    // Focus %in: its producer walk goes through the binding to %x; %b stays hidden.
+    const state = initialState(graph, focusAt(graph, 4, 17)!, 'gaps');
+    const { lines, rendered } = layoutView(graph, state);
+    const labels = lineStyles(graph, state, lines, rendered).argumentLabels;
+    expect(labels.map((l) => [l.text, l.role])).toEqual([
+      ['← %x', 'producer'],
+      ['← %b', undefined],
+    ]);
+    const generic = initialState(graph, focusAt(graph, 2, 3)!, 'gaps'); // the generic: %x is a visible producer
+    const g = layoutView(graph, generic);
+    expect(
+      lineStyles(graph, generic, g.lines, g.rendered).argumentLabels.map((l) => l.role),
+    ).toEqual(['producer', 'producer']);
+  });
+});

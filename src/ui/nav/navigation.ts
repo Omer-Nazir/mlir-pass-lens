@@ -114,9 +114,21 @@ export class Navigation implements vscode.Disposable {
     if (!view || !at) return undefined;
     const name = nameAt(view.graph, at.line, at.character);
     if (!name) return undefined;
-    const def = name.value.span;
-    if (!isShown(view, def.line) && name.use) {
-      const target = targetAt(view.graph, at.line, at.character);
+    // F12 on a region argument with a label goes to the operand it stands for.
+    const binding = name.value.def.kind === 'argument' ? name.value.def.binding : undefined;
+    const labelled = !name.use && binding !== undefined && binding.kind !== 'binding';
+    const value = labelled ? view.graph.info[binding.op.id]!.operands[binding.operand] : name.value;
+    if (!value) return undefined;
+    const def = value.span;
+    if (!isShown(view, def.line)) {
+      const op = labelled ? binding.op : undefined;
+      const target: Target | undefined = op
+        ? {
+            node: { kind: 'op', op },
+            value,
+            operand: { op: { kind: 'op', op }, slot: binding!.operand },
+          }
+        : name.use && targetAt(view.graph, at.line, at.character);
       if (target) await this.update(view, expandProducers(view.graph, view.state, target));
     }
     const line = view.rendered.docLineOf.get(def.line);
