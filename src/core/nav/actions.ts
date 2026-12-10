@@ -1,6 +1,7 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import {
   boundValue,
+  computeRoles,
   definedValues,
   type Node,
   nodeKey,
@@ -19,7 +20,7 @@ import {
   traceOf,
   visibleNodes,
 } from './navState';
-import { isDirectlyConnected } from './trace';
+import { candidatesOf, type Question, type TraceSpec } from './trace';
 
 /** What the cursor is on, for the actions of SPEC §5.6. */
 export interface Target {
@@ -108,7 +109,7 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
   // Reachability counts the new focus's own expansion in both directions.
   const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
-  const reachable = visibleNodes(graph, { ...state, focus, points });
+  const reachable = visibleNodes(graph, { ...state, focus, points, trace: undefined });
   for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
   return { ...state, focus, points, trace: undefined };
 }
@@ -167,35 +168,53 @@ export function definitionAt(
   return { value, state: reveals ? next : undefined };
 }
 
-/**
- * Trace to Focus (SPEC §5.7): a directed trace when the target is a
- * producer or consumer of the focus; otherwise the caller asks which
- * question (common source or meeting point) and calls `traceQuestion`.
- */
-export function traceToFocus(graph: SsaGraph, state: NavState, target: Node): NavState | 'ask' {
-  if (!isDirectlyConnected(graph, state.focus.node, target)) return 'ask';
-  return { ...state, trace: { kind: 'directed', target, candidate: 0, skipTrivialSources: false } };
-}
+/** What Trace to Focus can show for a target (SPEC §5.7). */
+export type TraceOptions =
+  | { kind: 'directed'; state: NavState }
+  /** No directed path: one state per question that has an answer. */
+  | { kind: 'ask'; options: { question: Question; state: NavState }[] }
+  | { kind: 'none' };
 
-/** A common-source or meeting-point trace; undefined when there is no such connection. */
-export function traceQuestion(
+/**
+ * A directed trace when the target is a producer or consumer of the focus;
+ * otherwise the common-source and meeting-point questions that have an
+ * answer; or nothing.
+ */
+export function traceOptions(
   graph: SsaGraph,
   state: NavState,
   target: Node,
-  kind: 'source' | 'meeting',
   skipTrivialSources: boolean,
-): NavState | undefined {
-  const next: NavState = { ...state, trace: { kind, target, candidate: 0, skipTrivialSources } };
-  return traceOf(graph, next) ? next : undefined;
+): TraceOptions {
+  const role = computeRoles(graph, state.focus.node).get(nodeKey(target));
+  if (role === 'focus') return { kind: 'none' };
+  if (role === 'producer' || role === 'consumer') {
+    return { kind: 'directed', state: { ...state, trace: { kind: 'directed', target } } };
+  }
+  const options = (['source', 'meeting'] as const).flatMap((question) => {
+    const pick = candidatesOf(graph, state.focus.node, target, question, skipTrivialSources)[0];
+    if (!pick) return [];
+    const trace: TraceSpec = { kind: question, target, pick, skipTrivialSources };
+    return [{ question, state: { ...state, trace } }];
+  });
+  return options.length > 0 ? { kind: 'ask', options } : { kind: 'none' };
+}
+
+/** Whether Next Connection has somewhere to go. */
+export function canNextConnection(graph: SsaGraph, state: NavState): boolean {
+  return state.trace?.kind !== 'directed' && (traceOf(graph, state)?.candidates.length ?? 0) > 1;
 }
 
 /** Next Connection: the next candidate in order of distance, wrapping around. */
 export function nextConnection(graph: SsaGraph, state: NavState): NavState | undefined {
   const trace = traceOf(graph, state);
-  if (!state.trace || state.trace.kind === 'directed' || !trace || trace.candidates < 2)
+  const spec = state.trace;
+  if (!spec || spec.kind === 'directed' || !trace || !canNextConnection(graph, state)) {
     return undefined;
-  const candidate = (state.trace.candidate + 1) % trace.candidates;
-  return { ...state, trace: { ...state.trace, candidate } };
+  }
+  const at = trace.candidates.findIndex((n) => nodeKey(n) === nodeKey(spec.pick));
+  const pick = trace.candidates[(at + 1) % trace.candidates.length]!;
+  return { ...state, trace: { ...spec, pick } };
 }
 
 export function clearTrace(state: NavState): NavState {

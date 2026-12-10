@@ -1,5 +1,11 @@
 import * as vscode from 'vscode';
-import { argumentOperand, hasProducers, type Target, targetAt } from '../../core/nav/actions';
+import {
+  argumentOperand,
+  canNextConnection,
+  hasProducers,
+  type Target,
+  targetAt,
+} from '../../core/nav/actions';
 import {
   definedValues,
   type Node,
@@ -122,7 +128,8 @@ function appendNode(
   if (path.length > 0) {
     const parts = [nodeLabel(graph, view.state.focus.node)];
     path.forEach((step, i) => {
-      const arrow = step.direction === 'producer' ? '←' : '→';
+      const arrow =
+        step.direction === 'producer' ? '←' : step.direction === 'consumer' ? '→' : '⋯ trace ⋯';
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
@@ -171,7 +178,7 @@ function appendTrace(
   const more = trace.more > 0 ? ` (+${trace.more} more ops on other paths)` : '';
   md.appendMarkdown(`\n\n---\n\nTrace: ${steps.join(' ')}${more}\n\n`);
   const links: string[] = [];
-  if (view.state.trace?.kind !== 'directed' && trace.candidates > 1) {
+  if (canNextConnection(graph, view.state)) {
     links.push(link('Next Connection', 'mlirPassLens.nextConnection', at));
   }
   links.push(link('Clear Trace', 'mlirPassLens.clearTrace', at));

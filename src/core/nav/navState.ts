@@ -58,17 +58,9 @@ export function initialState(graph: SsaGraph, focus: Focus, remaining: Remaining
   return { focus, points: initialPoints(graph, focus.node), trace: undefined, remaining };
 }
 
-/**
- * Visible nodes, recomputed from scratch: the focus and every node reachable
- * from it by following edges out of expanded points. A point on a node that
- * is no longer reachable lies dormant, so collapsing one path keeps whatever
- * another path still reaches.
- */
-/** Expansion reach plus the traced ops. */
+/** The focus, the traced ops, and what expanded points reach from them. */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
-  const reached = reach(graph, state).nodes;
-  const trace = traceOf(graph, state);
-  return trace ? new Map([...reached, ...trace.nodes]) : reached;
+  return reach(graph, state).nodes;
 }
 
 const traces = new WeakMap<NavState, Trace | undefined>();
@@ -82,15 +74,16 @@ export function traceOf(graph: SsaGraph, state: NavState): Trace | undefined {
 
 function sameTrace(a: TraceSpec | undefined, b: TraceSpec | undefined): boolean {
   if (!a || !b) return a === b;
-  return (
-    a.kind === b.kind && a.candidate === b.candidate && nodeKey(a.target) === nodeKey(b.target)
-  );
+  if (a.kind !== b.kind || nodeKey(a.target) !== nodeKey(b.target)) return false;
+  if (a.kind === 'directed' || b.kind === 'directed') return true;
+  return nodeKey(a.pick) === nodeKey(b.pick) && a.skipTrivialSources === b.skipTrivialSources;
 }
 
 /** A step on the way from the focus to a node: which way the edge went. */
 interface Step {
   node: Node;
-  direction: 'producer' | 'consumer';
+  /** `trace`: the node is on the trace, not reached by an expansion. */
+  direction: 'producer' | 'consumer' | 'trace';
 }
 
 /** How a visible node was reached from the focus (for the hover); empty for the focus. */
@@ -130,9 +123,22 @@ function search(graph: SsaGraph, state: NavState): Reach {
   }
   const visible = new Map<string, Node>([[nodeKey(state.focus.node), state.focus.node]]);
   const via = new Map<string, Step & { from: Node }>();
-  // Breadth-first, so each node is reached by a shortest path.
+  // Breadth-first from the focus, so each node is reached by a shortest path.
+  // Traced nodes are starting points too, so expansion points on them work;
+  // they join after the focus's own search, so the focus keeps credit.
   const queue = [state.focus.node];
-  for (let i = 0; i < queue.length; i++) {
+  const traced = [...(traceOf(graph, state)?.nodes.values() ?? [])];
+  for (let i = 0; ; i++) {
+    if (i === queue.length) {
+      for (const node of traced.splice(0)) {
+        const key = nodeKey(node);
+        if (visible.has(key)) continue;
+        visible.set(key, node);
+        via.set(key, { node, direction: 'trace', from: state.focus.node });
+        queue.push(node);
+      }
+      if (i === queue.length) break;
+    }
     const node = queue[i]!;
     for (const point of byOwner.get(nodeKey(node)) ?? []) {
       const direction = point.kind === 'consumers' ? 'consumer' : 'producer';

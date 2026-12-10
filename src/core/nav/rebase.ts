@@ -3,6 +3,7 @@ import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { type Node, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
+import { computeTrace, type TraceSpec } from './trace';
 
 /**
  * Carries a view's state to a rebuilt graph (SPEC §6 intro): the focus and
@@ -32,9 +33,27 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = rebasePoint(point, op, value, to);
     if (moved) points.set(pointKey(moved), moved);
   }
-  const target = state.trace && node(state.trace.target);
-  const trace = state.trace && target ? { ...state.trace, target } : undefined;
-  return { ...state, focus, points, trace };
+  return { ...state, focus, points, trace: rebaseTrace(to, focus, state.trace, node) };
+}
+
+/** The trace with its nodes found again; dropped when it no longer connects, so a set trace is always live. */
+function rebaseTrace(
+  to: SsaGraph,
+  focus: Focus,
+  trace: TraceSpec | undefined,
+  node: (n: Node) => Node | undefined,
+): TraceSpec | undefined {
+  const target = trace && node(trace.target);
+  if (!trace || !target) return undefined;
+  let moved: TraceSpec;
+  if (trace.kind === 'directed') {
+    moved = { kind: 'directed', target };
+  } else {
+    const pick = node(trace.pick);
+    if (!pick) return undefined;
+    moved = { ...trace, target, pick };
+  }
+  return computeTrace(to, focus.node, moved) ? moved : undefined;
 }
 
 function rebasePoint(

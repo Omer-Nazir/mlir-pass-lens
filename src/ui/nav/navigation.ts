@@ -13,21 +13,21 @@ import {
   focusOfTarget,
   resetView,
   type Target,
+  canNextConnection,
   clearTrace,
   nextConnection,
   targetAt,
-  traceQuestion,
-  traceToFocus,
+  traceOptions,
 } from '../../core/nav/actions';
 import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { focusAt } from '../../core/nav/focusAt';
+import type { Question } from '../../core/nav/trace';
 import {
   type Focus,
   initialState,
   type NavState,
   type RemainingIr,
   sameState,
-  traceOf,
 } from '../../core/nav/navState';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -41,6 +41,18 @@ import { NavDecorations } from './navDecorations';
 import { type HoverPosition, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
 import { type NavSource, NavView } from './navView';
+
+/** Labels of the Trace to Focus questions (SPEC §5.7). */
+const QUESTIONS = {
+  source: {
+    label: 'Common source',
+    detail: 'The nearest op that both the focus and this value depend on',
+  },
+  meeting: {
+    label: 'Meeting point',
+    detail: 'The nearest op that depends on both the focus and this value',
+  },
+} as const;
 
 /** A state change to apply to a view. */
 interface Change {
@@ -185,32 +197,31 @@ export class Navigation implements vscode.Disposable {
     const target = view && this.targetIn(view, from);
     if (!view || !target) return;
     const node = focusOfTarget(view.graph, target).node;
-    const directed = traceToFocus(view.graph, view.state, node);
-    if (directed !== 'ask') {
-      await this.run(view, () => ({ state: directed }));
-      return;
-    }
-    // Not a producer or consumer: ask which connection to show.
     const skip = readSetting('trace.skipTrivialSources', true);
-    const options = (['source', 'meeting'] as const)
-      .map((kind) => ({ kind, state: traceQuestion(view.graph, view.state, node, kind, skip) }))
-      .filter((o) => o.state !== undefined);
-    if (options.length === 0) {
+    const found = traceOptions(view.graph, view.state, node, skip);
+    if (found.kind === 'none') {
       void vscode.window.showInformationMessage('No connection to the focus.');
       return;
     }
-    const choice = await vscode.window.showQuickPick(
-      options.map((o) => ({
-        label: o.kind === 'source' ? 'Common source' : 'Meeting point',
-        detail:
-          o.kind === 'source'
-            ? 'The nearest op that both the focus and this value depend on'
-            : 'The nearest op that depends on both the focus and this value',
-        state: o.state!,
-      })),
-      { title: 'Trace to Focus' },
-    );
-    if (choice) await this.run(view, () => ({ state: choice.state }));
+    let question: Question | undefined;
+    if (found.kind === 'ask') {
+      const choice = await vscode.window.showQuickPick(
+        found.options.map((o) => ({ ...QUESTIONS[o.question], question: o.question })),
+        { title: 'Trace to Focus' },
+      );
+      if (!choice) return;
+      question = choice.question;
+    }
+    // Recomputed when the change's turn comes; a source rebuild meanwhile makes the target stale.
+    const builds = view.cache.builds;
+    await this.run(view, () => {
+      if (view.cache.builds !== builds) return undefined;
+      const now = traceOptions(view.graph, view.state, node, skip);
+      if (now.kind === 'directed') return { state: now.state };
+      const option =
+        now.kind === 'ask' ? now.options.find((o) => o.question === question) : undefined;
+      return option && { state: option.state };
+    });
   }
 
   /** The definition's location when it is already shown (Ctrl+click, Peek). */
@@ -333,11 +344,10 @@ export class Navigation implements vscode.Disposable {
     const view = this.activeView();
     void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
     void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
-    const trace = view && traceOf(view.graph, view.state);
-    void setContext('mlirPassLens.traceActive', trace !== undefined);
+    void setContext('mlirPassLens.traceActive', view?.state.trace !== undefined);
     void setContext(
       'mlirPassLens.traceCycles',
-      trace !== undefined && trace.candidates > 1 && view?.state.trace?.kind !== 'directed',
+      view !== undefined && canNextConnection(view.graph, view.state),
     );
   }
 

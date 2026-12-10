@@ -1,18 +1,17 @@
 import type { SsaGraph } from '../ssa/graph';
-import { consumerNeighbours, type Node, nodeKey, producerNeighbours } from './dataflow';
+import { consumerNeighbours, type Node, nodeKey, nodeLine, producerNeighbours } from './dataflow';
 
-/** How the traced value relates to the focus (SPEC §5.7). */
-export type TraceKind = 'directed' | 'source' | 'meeting';
+/** A connection question (SPEC §5.7): common source or meeting point. */
+export type Question = 'source' | 'meeting';
 
-/** The trace as stored in the state: only its identity; its ops are derived. */
-export interface TraceSpec {
-  kind: TraceKind;
-  target: Node;
-  /** Which common source or meeting point, in order of distance (Next Connection). */
-  candidate: number;
-  /** Leave constants and function or entry-block arguments out as common sources. */
-  skipTrivialSources: boolean;
-}
+/**
+ * The trace as stored in the state: only its identity; its ops are derived.
+ * A question trace names the chosen source or join point, so it survives
+ * rebuilds and history.
+ */
+export type TraceSpec =
+  | { kind: 'directed'; target: Node }
+  | { kind: Question; target: Node; pick: Node; skipTrivialSources: boolean };
 
 /** One step of the breadcrumb: `◀` goes to a producer, `▶` to a consumer. */
 export interface ChainStep {
@@ -28,8 +27,8 @@ export interface Trace {
   chain: ChainStep[];
   /** Directed traces: traced ops not on the chain (`+N more ops on other paths`). */
   more: number;
-  /** Common source / meeting point: how many candidates there are. */
-  candidates: number;
+  /** Question traces: all candidates in order of distance (Next Connection cycles them). */
+  candidates: Node[];
 }
 
 type Neighbours = (n: Node) => Node[];
@@ -63,58 +62,127 @@ function search(from: Node, neighbours: Neighbours): Search {
 }
 
 /** The path from the search's start to `to`, start first. */
-function pathTo(s: Search, to: Node): Node[] {
+function pathTo(s: Pick<Search, 'parent'>, to: Node): Node[] {
   const path = [to];
-  for (let p = s.parent.get(nodeKey(to)); p; p = s.parent.get(nodeKey(p))) path.unshift(p);
-  return path;
+  for (let p = s.parent.get(nodeKey(to)); p; p = s.parent.get(nodeKey(p))) path.push(p);
+  return path.reverse();
 }
 
-/** Whether `target` is a producer or a consumer of `focus` (a directed trace applies). */
-export function isDirectlyConnected(graph: SsaGraph, focus: Node, target: Node): boolean {
-  return (
-    computeTrace(graph, focus, {
-      kind: 'directed',
-      target,
-      candidate: 0,
-      skipTrivialSources: false,
-    }) !== undefined
+function chainOf(path: Node[], direction: 'producer' | 'consumer', first = true): ChainStep[] {
+  return path.map((node, i) => ({ node, direction: first && i === 0 ? undefined : direction }));
+}
+
+interface Candidates {
+  /** Parents from each end, enough to build any candidate's chain. */
+  fromFocus: Pick<Search, 'parent'>;
+  fromTarget: Pick<Search, 'parent'>;
+  nodes: Node[];
+}
+
+/** Traces and candidate lists per graph; kept small, since each holds whole-graph search results. */
+const candidateCache = new WeakMap<SsaGraph, Map<string, Candidates>>();
+const directedCache = new WeakMap<SsaGraph, Map<string, Trace | undefined>>();
+const CACHE_LIMIT = 16;
+
+function memo<T>(
+  store: WeakMap<SsaGraph, Map<string, T>>,
+  graph: SsaGraph,
+  key: string,
+  make: () => T,
+): T {
+  let cache = store.get(graph);
+  if (!cache) store.set(graph, (cache = new Map()));
+  if (cache.has(key)) return cache.get(key)!;
+  const value = make();
+  if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+  cache.set(key, value);
+  return value;
+}
+
+/**
+ * Common sources (what both depend on) or meeting points (what depends on
+ * both), nearest first by total edge count; built once per question.
+ */
+function questionCandidates(
+  graph: SsaGraph,
+  focus: Node,
+  target: Node,
+  kind: Question,
+  skipTrivialSources: boolean,
+): Candidates {
+  const key = `${kind}:${skipTrivialSources}:${nodeKey(focus)}:${nodeKey(target)}`;
+  return memo(candidateCache, graph, key, () =>
+    findCandidates(graph, focus, target, kind, skipTrivialSources),
   );
+}
+
+function findCandidates(
+  graph: SsaGraph,
+  focus: Node,
+  target: Node,
+  kind: Question,
+  skipTrivialSources: boolean,
+): Candidates {
+  const up: Neighbours =
+    kind === 'source' ? (n) => producerNeighbours(graph, n) : (n) => consumerNeighbours(graph, n);
+  const fromFocus = search(focus, up);
+  const fromTarget = search(target, up);
+  const ends = new Set([nodeKey(focus), nodeKey(target)]);
+  const skip = kind === 'source' && skipTrivialSources;
+  const distance = (n: Node) =>
+    fromFocus.distance.get(nodeKey(n))! + fromTarget.distance.get(nodeKey(n))!;
+  const nodes = [...fromFocus.nodes.values()]
+    .filter(
+      (n) =>
+        fromTarget.distance.has(nodeKey(n)) &&
+        !ends.has(nodeKey(n)) &&
+        !(skip && isTrivialSource(graph, n)),
+    )
+    .sort((a, b) => distance(a) - distance(b) || nodeLine(a) - nodeLine(b));
+  return {
+    fromFocus: { parent: fromFocus.parent },
+    fromTarget: { parent: fromTarget.parent },
+    nodes,
+  };
+}
+
+/** The candidates of a question, nearest first (empty when there is no such connection). */
+export function candidatesOf(
+  graph: SsaGraph,
+  focus: Node,
+  target: Node,
+  kind: Question,
+  skipTrivialSources: boolean,
+): Node[] {
+  return questionCandidates(graph, focus, target, kind, skipTrivialSources).nodes;
 }
 
 /**
  * Derives a trace's ops and chain (SPEC §5.7). Undefined when the target
- * isn't connected that way (or the candidate no longer exists).
+ * isn't connected that way, or the picked candidate no longer is one.
  */
 export function computeTrace(graph: SsaGraph, focus: Node, spec: TraceSpec): Trace | undefined {
-  const producers: Neighbours = (n) => producerNeighbours(graph, n);
-  const consumers: Neighbours = (n) => consumerNeighbours(graph, n);
-  if (spec.kind === 'directed') return directed(focus, spec.target, producers, consumers);
-  const up = spec.kind === 'source' ? producers : consumers;
-  const fromFocus = search(focus, up);
-  const fromTarget = search(spec.target, up);
-  const candidates = [...fromFocus.nodes.values()]
-    .filter((n) => fromTarget.distance.has(nodeKey(n)))
-    .filter((n) => nodeKey(n) !== nodeKey(focus) && nodeKey(n) !== nodeKey(spec.target))
-    .filter((n) => spec.kind !== 'source' || !spec.skipTrivialSources || !isTrivialSource(graph, n))
-    .map((n) => ({
-      n,
-      d: fromFocus.distance.get(nodeKey(n))! + fromTarget.distance.get(nodeKey(n))!,
-    }))
-    .sort((a, b) => a.d - b.d || nodeOrder(a.n) - nodeOrder(b.n));
-  const pick = candidates[spec.candidate];
-  if (!pick) return undefined;
-  // fv ◀ … ◀ src ▶ … ▶ tv (or fv ▶ … ▶ join ◀ … ◀ tv for a meeting point).
-  const toPick = pathTo(fromFocus, pick.n);
-  const fromPickToTarget = pathTo(fromTarget, pick.n).reverse().slice(1);
-  const [first, second] =
+  if (spec.kind === 'directed') {
+    const key = `directed:${nodeKey(focus)}:${nodeKey(spec.target)}`;
+    return memo(directedCache, graph, key, () => directed(graph, focus, spec.target));
+  }
+  const found = questionCandidates(graph, focus, spec.target, spec.kind, spec.skipTrivialSources);
+  if (!found.nodes.some((n) => nodeKey(n) === nodeKey(spec.pick))) return undefined;
+  // fv ◀ … ◀ src ▶ … ▶ tv, or fv ▶ … ▶ join ◀ … ◀ tv for a meeting point.
+  const [toPick, back] =
     spec.kind === 'source'
       ? (['producer', 'consumer'] as const)
       : (['consumer', 'producer'] as const);
-  const chain: ChainStep[] = [
-    ...toPick.map((node, i) => ({ node, direction: i === 0 ? undefined : first })),
-    ...fromPickToTarget.map((node) => ({ node, direction: second })),
+  const chain = [
+    ...chainOf(pathTo(found.fromFocus, spec.pick), toPick),
+    ...chainOf(pathTo(found.fromTarget, spec.pick).reverse().slice(1), back, false),
   ];
-  return { nodes: keyed(chain.map((s) => s.node)), chain, more: 0, candidates: candidates.length };
+  return {
+    nodes: new Map(chain.map((s) => [nodeKey(s.node), s.node])),
+    chain,
+    more: 0,
+    candidates: found.nodes,
+  };
 }
 
 /**
@@ -122,58 +190,32 @@ export function computeTrace(graph: SsaGraph, focus: Node, spec: TraceSpec): Tra
  * it: reachable forward from the upstream end and backward from the
  * downstream end. No path enumeration.
  */
-function directed(
-  focus: Node,
-  target: Node,
-  producers: Neighbours,
-  consumers: Neighbours,
-): Trace | undefined {
-  const back = search(focus, producers);
-  const forward = search(focus, consumers);
+function directed(graph: SsaGraph, focus: Node, target: Node): Trace | undefined {
+  const producers: Neighbours = (n) => producerNeighbours(graph, n);
+  const consumers: Neighbours = (n) => consumerNeighbours(graph, n);
   const key = nodeKey(target);
-  let nodes: Map<string, Node>;
-  let chain: ChainStep[];
-  if (back.distance.has(key)) {
-    const fromTarget = search(target, consumers);
-    nodes = intersect(fromTarget.nodes, back.nodes);
-    chain = pathTo(back, target).map((node, i) => ({
-      node,
-      direction: i === 0 ? undefined : 'producer',
-    }));
-  } else if (forward.distance.has(key)) {
-    const fromTarget = search(target, producers);
-    nodes = intersect(forward.nodes, fromTarget.nodes);
-    chain = pathTo(forward, target).map((node, i) => ({
-      node,
-      direction: i === 0 ? undefined : 'consumer',
-    }));
-  } else {
-    return undefined;
+  let toward = search(focus, producers);
+  let direction: 'producer' | 'consumer' = 'producer';
+  if (!toward.distance.has(key)) {
+    toward = search(focus, consumers);
+    direction = 'consumer';
+    if (!toward.distance.has(key)) return undefined;
   }
-  return { nodes, chain, more: nodes.size - chain.length, candidates: 1 };
+  const fromTarget = search(target, direction === 'producer' ? consumers : producers);
+  const nodes = new Map([...toward.nodes].filter(([k]) => fromTarget.distance.has(k)));
+  const chain = chainOf(pathTo(toward, target), direction);
+  return { nodes, chain, more: nodes.size - chain.length, candidates: [] };
 }
 
 /** Constants (ops with no operands) and function or entry-block arguments. */
 function isTrivialSource(graph: SsaGraph, node: Node): boolean {
-  if (node.kind === 'op')
-    return (
-      graph.info[node.op.id]!.operands.length === 0 && graph.info[node.op.id]!.captures.length === 0
-    );
+  if (node.kind === 'op') {
+    const info = graph.info[node.op.id]!;
+    return info.operands.length === 0 && info.captures.length === 0;
+  }
   return (
     node.value.def.kind === 'argument' &&
     node.value.def.block.index === 0 &&
     !node.value.def.binding
   );
-}
-
-function nodeOrder(node: Node): number {
-  return node.kind === 'op' ? node.op.startLine : node.value.span.line;
-}
-
-function intersect(a: Map<string, Node>, b: Map<string, Node>): Map<string, Node> {
-  return new Map([...a].filter(([key]) => b.has(key)));
-}
-
-function keyed(nodes: Node[]): Map<string, Node> {
-  return new Map(nodes.map((n) => [nodeKey(n), n]));
 }
