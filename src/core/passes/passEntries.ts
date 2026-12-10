@@ -10,6 +10,11 @@ export interface PassEntry {
   primary: Dump;
   /** The After dump of the nearest earlier pass with the identical scope. */
   previous: Dump | undefined;
+  /**
+   * Paired: Before equals After. After only: equals the previous After of
+   * the same scope. Before only: the source has After dumps, so this pass
+   * printed none because it changed nothing.
+   */
   unchanged: boolean;
   /** Only repeats the effect of passes nested in it (SPEC §3.3). */
   isContainer: boolean;
@@ -39,6 +44,9 @@ export function buildPassEntries(dumps: readonly Dump[]): PassEntry[] {
   }
 
   const pairedBefores = new Set(pairedWith.values());
+  // With After dumps in the source (e.g. -after-change plus -before-all), a
+  // pass with only a Before printed no After because it changed nothing.
+  const hasAfters = dumps.some((d) => !d.isInput && d.header.when === 'After');
   const lastAfter = new Map<string, Dump>();
   const entries: PassEntry[] = [];
   let order = 1;
@@ -56,7 +64,7 @@ export function buildPassEntries(dumps: readonly Dump[]): PassEntry[] {
       after,
       primary: dump,
       previous,
-      unchanged: after !== undefined && baseline?.fingerprint === after.fingerprint,
+      unchanged: after ? baseline?.fingerprint === after.fingerprint : hasAfters && !dump.isInput,
       isContainer: dump.isContainer || (before?.isContainer ?? false),
     });
     if (after) lastAfter.set(dump.scopeKey, after);

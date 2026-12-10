@@ -82,6 +82,20 @@ describe('buildPassEntries: unchanged', () => {
     expect(entries.map((e) => e.previous?.index ?? null)).toEqual([null, null, 0, 1, null]);
   });
 
+  it('counts a Before-only pass as unchanged only when the source has After dumps', () => {
+    const mixed = makeDumps([
+      { when: 'Before', arg: 'a' },
+      { when: 'After', arg: 'a', content: 'changed' },
+      { when: 'Before', arg: 'b' },
+    ]);
+    expect(buildPassEntries(mixed).map((e) => e.unchanged)).toEqual([false, true]);
+    const beforeOnly = makeDumps([
+      { when: 'Before', arg: 'a' },
+      { when: 'Before', arg: 'b' },
+    ]);
+    expect(buildPassEntries(beforeOnly).map((e) => e.unchanged)).toEqual([false, false]);
+  });
+
   it('skips Before dumps when finding the previous dump', () => {
     const dumps = makeDumps([
       { arg: 'a', content: 'x' },
@@ -90,7 +104,7 @@ describe('buildPassEntries: unchanged', () => {
     ]);
     const entries = buildPassEntries(dumps);
     expect(entries.map((e) => e.previous?.index ?? null)).toEqual([null, 0, 0]);
-    expect(entries.map((e) => e.unchanged)).toEqual([false, false, true]);
+    expect(entries.map((e) => e.unchanged)).toEqual([false, true, true]);
   });
 });
 
@@ -104,7 +118,7 @@ describe('buildPassEntries on a single file', () => {
       [2, 'cse'],
       [3, 'canonicalize'],
     ]);
-    expect(entries.map((e) => e.unchanged)).toEqual([false, true, false, false]);
+    expect(entries.map((e) => e.unchanged)).toEqual([false, true, true, false]);
     expect(entries[2]!.after).toBeUndefined();
     expect(await readDumpText(source, entries[3]!.after!)).toContain('arith.constant 0');
   });
