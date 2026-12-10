@@ -1,7 +1,7 @@
 import type * as vscode from 'vscode';
-import { type NavState, visibleNodes } from '../../core/nav/navState';
-import { nodeLines } from '../../core/nav/nodeLines';
-import { type RenderedView, renderView } from '../../core/nav/render';
+import type { NavState } from '../../core/nav/navState';
+import type { RenderedView } from '../../core/nav/render';
+import { layoutView, type ViewLines } from '../../core/nav/viewLines';
 import type { GraphCache } from '../../core/ssa/graphCache';
 
 /** Where a view's IR comes from: one dump of a source document. */
@@ -38,11 +38,12 @@ export class NavView {
     this.rendered = this.render();
   }
 
+  /** Why each line is shown; read by decorations and hovers. */
+  lines!: ViewLines;
+
   private render(): RenderedView {
-    const visible = new Set<number>();
-    for (const node of visibleNodes(this.graph, this.state).values()) {
-      for (const line of nodeLines(node)) visible.add(line);
-    }
-    return renderView(this.graph.structure.scanned.lines, visible, this.state.remaining);
+    const { lines, rendered } = layoutView(this.graph, this.state);
+    this.lines = lines;
+    return rendered;
   }
 }
