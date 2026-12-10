@@ -1,0 +1,8 @@
+dist/
+out/
+node_modules/
+.vscode-test/
+*.vsix
+test/fixtures/
+scripts/models/
+package-lock.json
