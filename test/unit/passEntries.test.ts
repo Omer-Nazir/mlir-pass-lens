@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { loadDumpFile, readDumpText } from '../../src/core/dump/loadSource';
+import { buildPassEntries, type PassEntry } from '../../src/core/passes/passEntries';
+import { makeDumps } from './dumpBuilder';
+import { FIXTURES } from './fixture';
+
+const shape = (entries: PassEntry[]) =>
+  entries.map((e) => [e.order, e.before?.index ?? null, e.after?.index ?? null]);
+
+describe('buildPassEntries: pairing', () => {
+  it('pairs a Before with the next After of the same pass and scope', () => {
+    const dumps = makeDumps([
+      { when: 'Before', arg: 'cse', scope: 'f' },
+      { when: 'After', arg: 'cse', scope: 'f' },
+    ]);
+    expect(shape(buildPassEntries(dumps))).toEqual([[1, 0, 1]]);
+  });
+
+  it('leaves a Before unpaired when another Before of the pass comes first', () => {
+    const dumps = makeDumps([
+      { when: 'Before', arg: 'canonicalize', scope: 'f' },
+      { when: 'Before', arg: 'canonicalize', scope: 'f' },
+      { when: 'After', arg: 'canonicalize', scope: 'f' },
+    ]);
+    expect(shape(buildPassEntries(dumps))).toEqual([
+      [1, 0, null],
+      [2, 1, 2],
+    ]);
+  });
+
+  it('pairs per scope', () => {
+    const dumps = makeDumps([
+      { when: 'Before', arg: 'cse', scope: 'f' },
+      { when: 'Before', arg: 'cse', scope: 'g' },
+      { when: 'After', arg: 'cse', scope: 'f' },
+      { when: 'After', arg: 'cse', scope: 'g' },
+    ]);
+    expect(shape(buildPassEntries(dumps))).toEqual([
+      [1, 0, 2],
+      [2, 1, 3],
+    ]);
+  });
+
+  it('places a paired container entry after its nested passes', () => {
+    const dumps = makeDumps([
+      { when: 'Before', arg: 'adaptor', container: true },
+      { when: 'Before', arg: 'cse', scope: 'f' },
+      { when: 'After', arg: 'cse', scope: 'f' },
+      { when: 'After', arg: 'adaptor' },
+    ]);
+    const entries = buildPassEntries(dumps);
+    expect(shape(entries)).toEqual([
+      [1, 1, 2],
+      [2, 0, 3],
+    ]);
+    expect(entries.map((e) => e.isContainer)).toEqual([false, true]);
+  });
+});
+
+describe('buildPassEntries: unchanged', () => {
+  it('compares Before and After of a paired entry', () => {
+    const dumps = makeDumps([
+      { when: 'Before', arg: 'a', content: 'x' },
+      { when: 'After', arg: 'a', content: 'x' },
+      { when: 'Before', arg: 'b', content: 'x' },
+      { when: 'After', arg: 'b', content: 'y' },
+    ]);
+    expect(buildPassEntries(dumps).map((e) => e.unchanged)).toEqual([true, false]);
+  });
+
+  it('compares an After with the previous After of the same scope', () => {
+    const dumps = makeDumps([
+      { arg: 'a', scope: 'f', content: 'x' },
+      { arg: 'b', scope: 'g', content: 'x' },
+      { arg: 'c', scope: 'f', content: 'x' },
+      { arg: 'd', scope: 'g', content: 'z' },
+      { arg: 'e', scope: 'h', content: 'x' },
+    ]);
+    const entries = buildPassEntries(dumps);
+    expect(entries.map((e) => e.unchanged)).toEqual([false, false, true, false, false]);
+    expect(entries.map((e) => e.previous?.index ?? null)).toEqual([null, null, 0, 1, null]);
+  });
+
+  it('skips Before dumps when finding the previous dump', () => {
+    const dumps = makeDumps([
+      { arg: 'a', content: 'x' },
+      { when: 'Before', arg: 'b', content: 'y' },
+      { arg: 'c', content: 'x' },
+    ]);
+    const entries = buildPassEntries(dumps);
+    expect(entries.map((e) => e.previous?.index ?? null)).toEqual([null, 0, 0]);
+    expect(entries.map((e) => e.unchanged)).toEqual([false, false, true]);
+  });
+});
+
+describe('buildPassEntries on a single file', () => {
+  it('numbers entries from 1 after the input entry 0', async () => {
+    const source = await loadDumpFile(`${FIXTURES}/single/before-after.mlir`);
+    const entries = buildPassEntries(source.dumps);
+    expect(entries.map((e) => [e.order, e.primary.header.passArg])).toEqual([
+      [0, 'input'],
+      [1, 'canonicalize'],
+      [2, 'cse'],
+      [3, 'canonicalize'],
+    ]);
+    expect(entries.map((e) => e.unchanged)).toEqual([false, true, false, false]);
+    expect(entries[2]!.after).toBeUndefined();
+    expect(await readDumpText(source, entries[3]!.after!)).toContain('arith.constant 0');
+  });
+});

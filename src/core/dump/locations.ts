@@ -1,0 +1,54 @@
+const LOC_DEFINITION = /^\s*#loc[\w$.-]*\s*=/;
+
+/** `#loc…` alias definition lines carry only location info. */
+export function isLocDefinition(line: string): boolean {
+  return LOC_DEFINITION.test(line);
+}
+
+/** Removes every `loc(...)` (and the space before it) from one line. */
+export function stripLocations(line: string): string {
+  let at = line.indexOf('loc(');
+  if (at < 0) return line;
+  let out = '';
+  let copied = 0;
+  while (at >= 0) {
+    const prev = at > 0 ? line[at - 1]! : '';
+    if (/[\w$.#]/.test(prev)) {
+      at = line.indexOf('loc(', at + 4);
+      continue;
+    }
+    const close = matchingParen(line, at + 3);
+    if (close < 0) break;
+    const cut = prev === ' ' ? at - 1 : at;
+    out += line.slice(copied, cut);
+    copied = close + 1;
+    at = line.indexOf('loc(', copied);
+  }
+  return out + line.slice(copied);
+}
+
+/** Index of the `)` matching the `(` at `open`, skipping string literals; -1 if none. */
+function matchingParen(line: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      for (i++; i < line.length && line[i] !== '"'; i++) if (line[i] === '\\') i++;
+    } else if (ch === '(') depth++;
+    else if (ch === ')' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/** Text with locations removed: no `#loc` definition lines and no `loc(...)`. */
+export function stripLocationsFromText(text: string): string {
+  return text
+    .split('\n')
+    .filter((l) => !isLocDefinition(l))
+    .map(stripLocations)
+    .join('\n');
+}
+
+export function hasLocations(text: string): boolean {
+  return /(^|[^\w$.#])loc\(/m.test(text) || /^\s*#loc/m.test(text);
+}
