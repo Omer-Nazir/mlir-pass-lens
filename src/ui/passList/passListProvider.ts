@@ -25,7 +25,12 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   private readonly changed = new vscode.EventEmitter<PassListElement | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private roots: PassListElement[] = [];
+  private readonly parents = new Map<PassListElement, PassListElement>();
   hiddenCount = 0;
+  /** Filter terms; while non-empty, group ids live in their own namespace (see groupId). */
+  filter: string[] = [];
+  /** Bumped by Collapse All so every group gets a fresh, collapsed id. */
+  private collapseEpoch = 0;
 
   /** The chosen mode; `auto` resolves per source (SPEC §3.2). */
   mode: GroupingMode | 'auto' = 'auto';
@@ -38,10 +43,63 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
       mode: this.effectiveMode(),
       showUnchanged: this.showUnchanged,
       phases: this.session.phases,
+      filter: this.filter,
     });
     this.hiddenCount = tree.hiddenCount;
     this.roots = this.session.source?.log.length ? [...tree.nodes, { kind: 'log' }] : tree.nodes;
+    this.parents.clear();
+    const index = (nodes: readonly PassNode[], parent: PassNode | undefined): void => {
+      for (const node of nodes) {
+        if (parent) this.parents.set(node, parent);
+        if (node.kind === 'group') index(node.children, node);
+      }
+    };
+    index(tree.nodes, undefined);
     this.changed.fire(undefined);
+  }
+
+  collapseAll(): void {
+    this.collapseEpoch++;
+    this.refresh();
+  }
+
+  getParent(element: PassListElement): PassListElement | undefined {
+    return this.parents.get(element);
+  }
+
+  /** Finds the visible node of the entry whose primary dump has this index. */
+  findEntry(dumpIndex: number): PassListElement | undefined {
+    const search = (nodes: readonly PassListElement[]): PassListElement | undefined => {
+      for (const node of nodes) {
+        if (node.kind === 'entry' && node.entry.primary.index === dumpIndex) return node;
+        if (node.kind === 'group') {
+          const found = search(node.children);
+          if (found) return found;
+        }
+      }
+      return undefined;
+    };
+    return search(this.roots);
+  }
+
+  /**
+   * VS Code remembers expansion per id. Filtering uses separate ids (all
+   * expanded), so clearing the filter brings back the earlier expansion
+   * state; Collapse All moves to fresh ids that start collapsed.
+   */
+  private groupItem(group: GroupNode): vscode.TreeItem {
+    const filtering = this.filter.length > 0;
+    const collapsed = !filtering && this.collapseEpoch > 0;
+    const item = new vscode.TreeItem(
+      group.label,
+      collapsed
+        ? vscode.TreeItemCollapsibleState.Collapsed
+        : vscode.TreeItemCollapsibleState.Expanded,
+    );
+    item.id = filtering ? `filter:${group.id}` : `${this.collapseEpoch}:${group.id}`;
+    item.contextValue = 'passGroup';
+    item.description = groupDescription(group);
+    return item;
   }
 
   /** Phase modes are only offered when a profile applies. */
@@ -59,7 +117,7 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
 
   getTreeItem(element: PassListElement): vscode.TreeItem {
     if (element.kind === 'log') return this.logItem();
-    if (element.kind === 'group') return groupItem(element);
+    if (element.kind === 'group') return this.groupItem(element);
     return this.entryItem(element);
   }
 
@@ -125,14 +183,6 @@ function phaseReasonText(reason: PhaseReason): string {
     case 'inherited':
       return 'inherited';
   }
-}
-
-function groupItem(group: GroupNode): vscode.TreeItem {
-  const item = new vscode.TreeItem(group.label, vscode.TreeItemCollapsibleState.Expanded);
-  item.id = group.id;
-  item.contextValue = 'passGroup';
-  item.description = groupDescription(group);
-  return item;
 }
 
 export function groupDescription(group: GroupNode): string {

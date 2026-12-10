@@ -56,6 +56,65 @@
         "command": "mlirPassLens.revealInFile",
         "title": "Reveal in File",
         "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.openDumpFile",
+        "title": "Open Dump File\u2026",
+        "category": "MLIR Pass Lens",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "mlirPassLens.openDumpFolder",
+        "title": "Open Dump Folder\u2026",
+        "category": "MLIR Pass Lens",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "mlirPassLens.openAsDumpFile",
+        "title": "Open as Dump File",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.reload",
+        "title": "Reload",
+        "category": "MLIR Pass Lens",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "mlirPassLens.filter",
+        "title": "Filter",
+        "category": "MLIR Pass Lens",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "mlirPassLens.clearFilter",
+        "title": "Clear Filter",
+        "category": "MLIR Pass Lens",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "mlirPassLens.groupBy",
+        "title": "Group By\u2026",
+        "category": "MLIR Pass Lens",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "mlirPassLens.showUnchanged",
+        "title": "Show Unchanged Passes",
+        "category": "MLIR Pass Lens",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "mlirPassLens.hideUnchanged",
+        "title": "Hide Unchanged Passes",
+        "category": "MLIR Pass Lens",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "mlirPassLens.collapseAll",
+        "title": "Collapse All",
+        "category": "MLIR Pass Lens",
+        "icon": "$(collapse-all)"
       }
     ],
     "menus": {
@@ -75,6 +134,34 @@
         {
           "command": "mlirPassLens.revealInFile",
           "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.openAsDumpFile",
+          "when": "editorLangId == mlir || resourceExtname == .mlir"
+        },
+        {
+          "command": "mlirPassLens.reload",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.clearFilter",
+          "when": "mlirPassLens.filterActive"
+        },
+        {
+          "command": "mlirPassLens.groupBy",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.showUnchanged",
+          "when": "mlirPassLens.loaded && !mlirPassLens.showUnchanged"
+        },
+        {
+          "command": "mlirPassLens.hideUnchanged",
+          "when": "mlirPassLens.loaded && mlirPassLens.showUnchanged"
+        },
+        {
+          "command": "mlirPassLens.collapseAll",
+          "when": "mlirPassLens.loaded"
         }
       ],
       "view/item/context": [
@@ -92,6 +179,69 @@
           "command": "mlirPassLens.revealInFile",
           "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
           "group": "1_open@3"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "mlirPassLens.openDumpFile",
+          "when": "view == mlirPassLens.passList",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mlirPassLens.openDumpFolder",
+          "when": "view == mlirPassLens.passList",
+          "group": "navigation@2"
+        },
+        {
+          "command": "mlirPassLens.filter",
+          "when": "view == mlirPassLens.passList",
+          "group": "navigation@3"
+        },
+        {
+          "command": "mlirPassLens.clearFilter",
+          "when": "view == mlirPassLens.passList && mlirPassLens.filterActive",
+          "group": "navigation@4"
+        },
+        {
+          "command": "mlirPassLens.groupBy",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
+          "group": "navigation@5"
+        },
+        {
+          "command": "mlirPassLens.showUnchanged",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded && !mlirPassLens.showUnchanged",
+          "group": "navigation@6"
+        },
+        {
+          "command": "mlirPassLens.hideUnchanged",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded && mlirPassLens.showUnchanged",
+          "group": "navigation@6"
+        },
+        {
+          "command": "mlirPassLens.reload",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
+          "group": "overflow@1"
+        },
+        {
+          "command": "mlirPassLens.collapseAll",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
+          "group": "overflow@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "mlirPassLens.explorer",
+          "group": "navigation@90"
+        }
+      ],
+      "mlirPassLens.explorer": [
+        {
+          "command": "mlirPassLens.openDumpFile",
+          "when": "!explorerResourceIsFolder"
+        },
+        {
+          "command": "mlirPassLens.openDumpFolder",
+          "when": "explorerResourceIsFolder"
         }
       ]
     },
@@ -194,9 +344,20 @@
               }
             }
           }
+        },
+        "mlirPassLens.showUnchangedPasses": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show unchanged passes in the pass list, dimmed."
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "mlirPassLens.explorer",
+        "label": "MLIR Pass Lens"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

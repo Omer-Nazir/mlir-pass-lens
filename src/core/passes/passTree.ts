@@ -1,6 +1,7 @@
 import { type Scope, scopeLabel } from '../dump/header';
 import type { PhaseAssignment } from '../phases/assignPhases';
 import type { PassEntry } from './passEntries';
+import { matchesFilter } from './passFilter';
 
 export type GroupingMode = 'flat' | 'scope' | 'phase' | 'phase-scope';
 
@@ -30,6 +31,8 @@ export interface PassTreeOptions {
   showUnchanged: boolean;
   /** Needed by the phase modes; without it they fall back to flat. */
   phases?: PhaseAssignment;
+  /** Filter terms (SPEC §3.4); entries that don't match are left out entirely. */
+  filter?: readonly string[];
 }
 
 export interface PassTree {
@@ -42,7 +45,9 @@ export function isHideable(entry: PassEntry): boolean {
   return entry.unchanged || entry.isContainer;
 }
 
-export function buildPassTree(entries: readonly PassEntry[], options: PassTreeOptions): PassTree {
+export function buildPassTree(all: readonly PassEntry[], options: PassTreeOptions): PassTree {
+  const terms = options.filter ?? [];
+  const entries = terms.length > 0 ? all.filter((e) => matchesFilter(e, terms)) : all;
   const nodes = build(entries, options);
   const hiddenCount = options.showUnchanged ? 0 : entries.filter(isHideable).length;
   return { nodes, hiddenCount };
