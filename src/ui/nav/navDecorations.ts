@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Role } from '../../core/nav/dataflow';
 import type { DownState, LineStyles, UpState } from '../../core/nav/lineStyles';
+import { gapSummary } from '../../core/nav/render';
 
 const ROLES: Role[] = ['focus', 'producer', 'consumer', 'related'];
 const BADGES: Record<Role, string> = { focus: '◆', producer: '▲', consumer: '▼', related: '◇' };
@@ -55,10 +56,18 @@ export class NavDecorations implements vscode.Disposable {
     outlineColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
   });
   private readonly gutter = new Map<string, vscode.TextEditorDecorationType>();
+  /** The `⋯ 42 lines` summary after the line a gap folds under. */
+  private readonly gapSummary = vscode.window.createTextEditorDecorationType({
+    after: { color: new vscode.ThemeColor('editorInlayHint.foreground'), margin: '0 0 0 1em' },
+  });
 
   constructor(private readonly media: vscode.Uri) {}
 
-  apply(editor: vscode.TextEditor, styles: LineStyles): void {
+  apply(
+    editor: vscode.TextEditor,
+    styles: LineStyles,
+    gaps: readonly { line: number; count: number }[],
+  ): void {
     const doc = editor.document;
     const whole = (line: number) => new vscode.Range(line, 0, line, 0);
     const textStart = (line: number) => {
@@ -100,6 +109,17 @@ export class NavDecorations implements vscode.Disposable {
     );
     editor.setDecorations(this.context, [...styles.context].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
+    editor.setDecorations(
+      this.gapSummary,
+      gaps.map((g) => {
+        const end =
+          g.line < doc.lineCount ? doc.lineAt(g.line).range.end : new vscode.Position(g.line, 0);
+        return {
+          range: new vscode.Range(end, end),
+          renderOptions: { after: { contentText: gapSummary(g.count) } },
+        };
+      }),
+    );
 
     const byIcon = new Map<string, vscode.Range[]>();
     for (const [line, state] of styles.gutter) {
@@ -129,6 +149,7 @@ export class NavDecorations implements vscode.Disposable {
   dispose(): void {
     this.labelNeutral.dispose();
     this.trace.dispose();
+    this.gapSummary.dispose();
     for (const map of [
       this.line,
       this.badge,

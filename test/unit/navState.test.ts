@@ -62,13 +62,27 @@ describe('initial state', () => {
 
 describe('renderView', () => {
   const source = ['a', '  b', '  c', '  d', 'e'];
-  it('folds runs of hidden lines into gaps in file order', () => {
+  it('keeps the whole text in gaps mode and folds hidden runs under the line above', () => {
     const view = renderView(source, new Set([0, 4]), 'gaps');
-    expect(view.text.split('\n')).toEqual(['a', '  ⋯ 3 lines', '  b', '  c', '  d', 'e']);
-    expect(view.gaps).toEqual([{ line: 1, count: 3 }]);
-    expect(view.docLineOf.get(4)).toBe(5);
-    expect(view.docLineOf.get(2)).toBe(3);
+    expect(view.text).toBe(source.join('\n'));
+    expect(view.gaps).toEqual([{ line: 0, end: 3, count: 3 }]);
+    expect(view.docLineOf.get(2)).toBe(2);
+    expect(view.lines.map((l) => l.kind)).toEqual([
+      'source',
+      'hidden',
+      'hidden',
+      'hidden',
+      'source',
+    ]);
   });
+
+  it('folds a hidden run at the top under its own first line', () => {
+    expect(renderView(source, new Set([3, 4]), 'gaps').gaps).toEqual([
+      { line: 0, end: 2, count: 2 },
+    ]);
+    expect(renderView(source, new Set([1, 2, 3, 4]), 'gaps').gaps).toEqual([]);
+  });
+
   it('leaves hidden lines out entirely in hidden mode, leading lines first', () => {
     const view = renderView(source, new Set([0, 3, 4]), 'hidden', [3]);
     expect(view.text.split('\n')).toEqual(['  d', 'a', 'e']);

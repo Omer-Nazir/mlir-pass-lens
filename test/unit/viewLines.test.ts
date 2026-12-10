@@ -61,8 +61,8 @@ describe('viewLines', () => {
     const hidden = layout(5, 3, 'hidden').view.rendered.text.split('\n');
     expect(hidden.slice(0, 2)).toEqual([TEXT[0], TEXT[1]]);
     expect(hidden).not.toContain(TEXT[2]);
-    const gaps = layout(5, 3, 'gaps').view.rendered.text.split('\n');
-    expect(gaps[0]).toBe(TEXT[0]);
-    expect(gaps[2]).toBe('⋯ 1 line');
+    const gaps = layout(5, 3, 'gaps').view.rendered;
+    expect(gaps.text).toBe(TEXT.join('\n'));
+    expect(gaps.lines[2]).toEqual({ kind: 'hidden', source: 2 }); // the unused alias stays folded
   });
 });

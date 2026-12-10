@@ -3,10 +3,8 @@ import type { NavView } from './navView';
 
 export const NAV_SCHEME = 'mlir-pass-lens-nav';
 
-/** Read-only navigation documents, one per view, and the folding of their gaps. */
-export class NavDocumentProvider
-  implements vscode.TextDocumentContentProvider, vscode.FoldingRangeProvider, vscode.Disposable
-{
+/** Read-only navigation documents, one per view. */
+export class NavDocumentProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this.changed.event;
   private readonly views = new Map<string, NavView>();
@@ -34,15 +32,6 @@ export class NavDocumentProvider
 
   provideTextDocumentContent(uri: vscode.Uri): string {
     return this.get(uri)?.rendered.text ?? '// This navigation view is closed.\n';
-  }
-
-  provideFoldingRanges(document: vscode.TextDocument): vscode.FoldingRange[] {
-    const view = this.get(document.uri);
-    if (!view) return [];
-    return view.rendered.gaps.map(
-      (gap) =>
-        new vscode.FoldingRange(gap.line, gap.line + gap.count, vscode.FoldingRangeKind.Region),
-    );
   }
 
   dispose(): void {

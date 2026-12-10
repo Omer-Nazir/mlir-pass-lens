@@ -103,7 +103,8 @@ export function buildGraph(text: string): SsaGraph {
     const span: Span = { line: at.line, start: at.start, end: at.end };
     const value: Value = { id: values.length, name, def, span, region, uses: [] };
     values.push(value);
-    if (cursor) addName({ ...span, value, use: undefined });
+    // Object literals with a fixed shape: spreads here were a hot spot on large dumps.
+    if (cursor) addName({ line: at.line, start: at.start, end: at.end, value, use: undefined });
     return value;
   };
 

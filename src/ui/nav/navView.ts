@@ -24,6 +24,20 @@ export class NavView {
   readonly history = new History<NavState>();
   /** The focus vanished from the source: the view keeps its last good state and stops following edits. */
   detached = false;
+  /**
+   * Fold ranges this view created in its editor, by gap key. `empty`: the
+   * editor has none yet (just opened, or cleared). `unknown`: they may not
+   * match the rendered gaps; synced (cleared and rebuilt) when it is active.
+   */
+  folded: Set<string> | 'empty' | 'unknown' = 'empty';
+  /**
+   * The editor document version known to hold `rendered.text`: compared
+   * instead of the whole text, which VS Code rebuilds on every getText().
+   */
+  shownVersion: number | undefined;
+  /** Fold ranges of gaps that went away: unfolded, removed when the view is idle. */
+  readonly staleFolds = new Set<string>();
+  cleanupTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     readonly uri: vscode.Uri,
@@ -39,8 +53,18 @@ export class NavView {
   }
 
   setState(state: NavState): void {
+    const text = this.rendered.text;
     this.state = state;
     this.rendered = this.render();
+    if (this.rendered.text !== text) this.shownVersion = undefined;
+  }
+
+  /** Whether the editor's document shows the current rendering. */
+  shows(doc: { version: number; getText(): string }): boolean {
+    if (this.shownVersion === doc.version) return true;
+    if (doc.getText() !== this.rendered.text) return false;
+    this.shownVersion = doc.version;
+    return true;
   }
 
   /** Why each line is shown; read by decorations and hovers. */
