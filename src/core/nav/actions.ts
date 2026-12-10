@@ -17,6 +17,7 @@ import {
   focusOnValue,
   initialPoints,
   type NavState,
+  sameState,
   traceOf,
   visibleNodes,
 } from './navState';
@@ -91,8 +92,10 @@ export function collapseConsumers(graph: SsaGraph, state: NavState, target: Targ
 
 /** On an operand the target is the op using it; otherwise a named result counts alone. */
 function consumerValues(graph: SsaGraph, target: Target): Value[] {
-  if (!target.operand && target.value) return [target.value];
-  return definedValues(graph, target.node);
+  const values =
+    !target.operand && target.value ? [target.value] : definedValues(graph, target.node);
+  // A value without uses has no consumers to show.
+  return values.filter((v) => v.uses.length > 0);
 }
 
 /** The focus for Focus Here / Open in New View: the value under the cursor, else the op's first result. */
@@ -117,11 +120,6 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
 /** Reset View: the current focus back in its initial state; the remaining-IR mode stays. */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
   return { ...state, points: initialPoints(graph, state.focus.node), trace: undefined };
-}
-
-/** Whether producers of the target can be expanded at all (for menus and hovers). */
-export function hasProducers(graph: SsaGraph, target: Target): boolean {
-  return target.operand !== undefined || producerPoints(graph, target.node).length > 0;
 }
 
 /**
@@ -219,4 +217,37 @@ export function nextConnection(graph: SsaGraph, state: NavState): NavState | und
 
 export function clearTrace(state: NavState): NavState {
   return { ...state, trace: undefined };
+}
+
+/** Which actions apply to what the cursor is on (SPEC §7.2, §7.5), by the actions' own rules. */
+export interface ApplicableActions {
+  expandProducers: boolean;
+  expandOperand: boolean;
+  expandConsumers: boolean;
+  collapseProducers: boolean;
+  collapseOperand: boolean;
+  collapseConsumers: boolean;
+  /** Focus Here and Trace to Focus: not on the focus itself. */
+  notFocus: boolean;
+  onOperand: boolean;
+}
+
+export function applicableActions(
+  graph: SsaGraph,
+  state: NavState,
+  target: Target,
+): ApplicableActions {
+  const changes = (next: NavState) => !sameState(next, state);
+  const onNode = { ...target, operand: undefined };
+  return {
+    // The command expands only the operand when the cursor is on one.
+    expandProducers: changes(expandProducers(graph, state, target)),
+    expandOperand: target.operand !== undefined && changes(expandProducers(graph, state, target)),
+    expandConsumers: changes(expandConsumers(graph, state, target)),
+    collapseProducers: changes(collapseProducers(state, onNode)),
+    collapseOperand: changes(collapseOperand(state, target)),
+    collapseConsumers: changes(collapseConsumers(graph, state, target)),
+    notFocus: nodeKey(target.node) !== nodeKey(state.focus.node),
+    onOperand: target.operand !== undefined,
+  };
 }

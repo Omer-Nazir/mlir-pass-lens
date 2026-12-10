@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { dumpRangeAt } from '../../core/dump/dumpRange';
-import { parseHeader } from '../../core/dump/header';
+import { DUMP_HEADER_PREFIX, parseHeader } from '../../core/dump/header';
 import {
   collapseConsumers,
   definitionAt,
@@ -10,8 +10,9 @@ import {
   expandConsumers,
   expandProducers,
   focusHere,
+  type ApplicableActions,
+  applicableActions,
   focusOfTarget,
-  hasProducers,
   resetView,
   type Target,
   canNextConnection,
@@ -20,15 +21,7 @@ import {
   targetAt,
   traceOptions,
 } from '../../core/nav/actions';
-import {
-  definedValues,
-  nodeKey,
-  nodeLabel,
-  nodeLine,
-  nodeOpName,
-  pointKey,
-  producerPoints,
-} from '../../core/nav/dataflow';
+import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
 import {
@@ -46,6 +39,7 @@ import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
+import { GapFolds } from './gapFolds';
 import { NavDecorations } from './navDecorations';
 import { type HoverPosition, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
@@ -85,6 +79,7 @@ export class Navigation implements vscode.Disposable {
     extensionUri: vscode.Uri,
   ) {
     this.decorations = new NavDecorations(vscode.Uri.joinPath(extensionUri, 'media'));
+    this.updateDumpContext(vscode.window.activeTextEditor);
     this.status.command = 'mlirPassLens.viewActions';
     this.status.tooltip = 'Navigation view actions';
     this.disposables.push(
@@ -96,15 +91,14 @@ export class Navigation implements vscode.Disposable {
         this.updateHistoryContext();
         this.updateCursorContext();
         this.updateDumpContext(editor);
-        // A view changed while another editor was active: bring its folds in line.
+        // A view changed while another editor was active: catch up now.
         const view = this.activeView();
-        if (editor && view && view.folded === 'unknown') {
-          void this.run(
-            view,
-            () => undefined,
-            () => this.syncFolds(editor, view),
-          );
-        }
+        if (editor && view) void this.enqueue(view, () => this.activated(editor, view));
+      }),
+      session.onDidChange(() => this.updateDumpContext(vscode.window.activeTextEditor)),
+      vscode.workspace.onDidSaveTextDocument((doc) => {
+        const editor = vscode.window.activeTextEditor;
+        if (doc === editor?.document) this.updateDumpContext(editor);
       }),
       vscode.window.onDidChangeTextEditorSelection((e) => {
         if (e.textEditor === vscode.window.activeTextEditor) this.updateCursorContext();
@@ -116,7 +110,7 @@ export class Navigation implements vscode.Disposable {
       vscode.workspace.registerTextDocumentContentProvider(NAV_SCHEME, this.documents),
       vscode.workspace.onDidCloseTextDocument((doc) => {
         if (doc.uri.scheme !== NAV_SCHEME) return;
-        clearTimeout(this.documents.get(doc.uri)?.cleanupTimer);
+        this.documents.get(doc.uri)?.folds.dispose();
         this.documents.remove(doc.uri);
       }),
       vscode.workspace.onDidChangeTextDocument((e) => this.sourceChanged(e.document)),
@@ -336,9 +330,10 @@ export class Navigation implements vscode.Disposable {
   private updateCursorContext(): void {
     const view = this.activeView();
     const target = view && this.targetIn(view);
-    const keys = view && target ? cursorKeys(view, target) : {};
+    const applicable =
+      view && target ? applicableActions(view.graph, view.state, target) : undefined;
     for (const key of CURSOR_KEYS)
-      void setContext(`mlirPassLens.cursor.${key}`, keys[key] ?? false);
+      void setContext(`mlirPassLens.cursor.${key}`, applicable?.[key] ?? false);
   }
 
   /**
@@ -352,7 +347,7 @@ export class Navigation implements vscode.Disposable {
       doc !== undefined &&
       doc.uri.scheme === 'file' &&
       doc.uri.fsPath !== this.session.source?.path &&
-      doc.getText().includes('// -----// IR Dump');
+      doc.getText().includes(DUMP_HEADER_PREFIX);
     void setContext('mlirPassLens.editorIsOtherDump', isOtherDump);
   }
 
@@ -462,7 +457,15 @@ export class Navigation implements vscode.Disposable {
     // A .mlir path lets the MLIR language extension highlight the view.
     const name = title.endsWith('.mlir') ? title : `${title}.mlir`;
     const uri = vscode.Uri.from({ scheme: NAV_SCHEME, path: `/${this.nextId++}/${name}` });
-    return new NavView(uri, source, cache, initialState(cache.graph, focus, remaining));
+    const folds = new GapFolds((task) => this.enqueue(view, task));
+    const view: NavView = new NavView(
+      uri,
+      source,
+      cache,
+      initialState(cache.graph, focus, remaining),
+      folds,
+    );
+    return view;
   }
 
   private async open(view: NavView): Promise<void> {
@@ -485,16 +488,18 @@ export class Navigation implements vscode.Disposable {
    * changes are recorded for undo (SPEC §5.8); `cursorTo` puts the cursor
    * on a source line afterwards. A change that keeps the state is dropped.
    */
-  run(view: NavView, compute: () => Change | undefined, also?: () => Promise<void>): Promise<void> {
-    const task = async (): Promise<void> => {
+  run(view: NavView, compute: () => Change | undefined): Promise<void> {
+    return this.enqueue(view, async () => {
       const change = compute();
       if (change && !sameState(change.state, view.state)) await this.applyUpdate(view, change);
-      if (also) await also();
-    };
+    });
+  }
+
+  /** Runs a task on a view after the ones before it; a failed task never blocks later ones. */
+  private enqueue(view: NavView, task: () => Promise<void>): Promise<void> {
     const next = (this.pending.get(view) ?? Promise.resolve())
       .then(task)
       .catch((error: unknown) => {
-        // One failed update must not block the view's later ones.
         void vscode.window.showErrorMessage(`Navigation view update failed: ${errorText(error)}`);
       });
     this.pending.set(view, next);
@@ -514,29 +519,27 @@ export class Navigation implements vscode.Disposable {
     const cursorLine = editor && sourceAt(view.rendered, editor.selection.active.line);
     const cursorColumn = editor?.selection.active.character ?? 0;
     if (options.record ?? true) view.history.record(view.state, cursorLine);
-    const oldText = view.rendered.text;
-    view.setState(state);
+    const textChanged = view.setState(state);
     this.updateHistoryContext();
     this.updateStatus();
     this.updateCursorContext();
-    const textChanged = view.rendered.text !== oldText;
     if (textChanged) {
-      // Fold ranges belong to the old text: drop them before it changes.
-      if (view.folded !== 'empty') {
-        if (editor && editor === vscode.window.activeTextEditor) {
-          await clearFolds(editor);
-          view.folded = 'empty';
-        } else {
-          view.folded = 'unknown';
-        }
+      // Fold ranges belong to the old text: drop them before it changes. That
+      // needs the active editor; a view shown elsewhere keeps its old text and
+      // folds until it is activated.
+      if (editor && editor !== vscode.window.activeTextEditor) {
+        view.refreshPending = true;
+        return;
       }
+      if (editor) await view.folds.clear(editor);
+      else view.folds.invalidate();
       this.documents.refresh(view);
     }
     if (!editor) {
-      if (view.folded !== 'empty') view.folded = 'unknown';
+      view.folds.invalidate();
       return;
     }
-    if (textChanged) await waitForContent(editor.document, view.rendered.text);
+    if (textChanged) await waitForContent(editor.document, view);
     await this.syncFolds(editor, view);
     if (options.cursorTo !== undefined) {
       // Back on the op the change was about if it's still visible, else on the focus.
@@ -550,86 +553,32 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Makes the editor's folds match the rendered gaps (folded by default,
-   * SPEC §5.2), using manual fold ranges, which apply at once. A gap the
-   * user opened stays open, since unchanged gaps are left alone. Removing a
-   * manual range makes VS Code recompute its folds (~300 ms) before the
-   * next one can be created, so gaps that went away are only unfolded here
-   * and removed later, when the view is idle.
+   * A view's editor became active: apply a text change that waited for it
+   * (folds can only be rebuilt in the active editor), then bring the folds
+   * in line.
    */
-  private async syncFolds(editor: vscode.TextEditor, view: NavView): Promise<void> {
-    // Fold commands act on the active editor; others are synced when they become active.
-    if (editor !== vscode.window.activeTextEditor || !view.shows(editor.document)) {
-      if (view.folded !== 'empty') view.folded = 'unknown';
-      return;
+  private async activated(editor: vscode.TextEditor, view: NavView): Promise<void> {
+    if (view.refreshPending) {
+      // Same order as a refresh of the active view: drop the old ranges before
+      // the text swap, or VS Code maps them onto the new text and they clash.
+      view.refreshPending = false;
+      await view.folds.clear(editor);
+      this.documents.refresh(view);
+      await waitForContent(editor.document, view);
+      this.decorate(editor);
     }
-    // Clearing costs a fold recompute before the next create, so only when needed.
-    if (view.folded === 'unknown') await clearFolds(editor);
-    if (typeof view.folded === 'string') {
-      view.folded = new Set();
-      view.staleFolds.clear();
-    }
-    const folded = view.folded;
-    const wanted = new Map(view.rendered.gaps.map((g) => [gapKey(g), g]));
-    const selections = editor.selections;
-    const atLines = (keys: string[]) =>
-      keys.map((k) => new vscode.Selection(gapLine(k), 0, gapLine(k), 0));
-
-    const gone = [...folded].filter((k) => !wanted.has(k));
-    if (gone.length > 0) {
-      editor.selections = atLines(gone);
-      await vscode.commands.executeCommand('editor.unfold', { levels: 1 });
-      for (const k of gone) view.staleFolds.add(k);
-    }
-    const fresh = [...wanted.keys()].filter((k) => !folded.has(k));
-    const reused = fresh.filter((k) => view.staleFolds.has(k));
-    if (reused.length > 0) {
-      editor.selections = atLines(reused);
-      await vscode.commands.executeCommand('editor.fold', { levels: 1 });
-      for (const k of reused) view.staleFolds.delete(k);
-    }
-    const created = fresh.filter((k) => !reused.includes(k));
-    if (created.length > 0) {
-      const doc = editor.document;
-      editor.selections = created.map((k) => {
-        const g = wanted.get(k)!;
-        return new vscode.Selection(
-          g.line,
-          0,
-          g.end,
-          doc.lineAt(Math.min(g.end, doc.lineCount - 1)).text.length,
-        );
-      });
-      await vscode.commands.executeCommand('editor.createFoldingRangeFromSelection');
-    }
-    editor.selections = selections;
-    view.folded = new Set(wanted.keys());
-    if (view.staleFolds.size > 0) this.scheduleFoldCleanup(editor, view);
+    // Cheap when nothing changed: it only folds gaps the editor doesn't have yet.
+    await this.syncFolds(editor, view);
+    view.folds.resume(editor);
   }
 
-  /** Removes stale fold ranges once the view has been quiet for a moment. */
-  private scheduleFoldCleanup(editor: vscode.TextEditor, view: NavView): void {
-    clearTimeout(view.cleanupTimer);
-    view.cleanupTimer = setTimeout(() => {
-      void this.run(
-        view,
-        () => undefined,
-        async () => {
-          if (editor !== vscode.window.activeTextEditor || typeof view.folded === 'string') return;
-          // A range starting on a current gap's line would take that gap's fold with it.
-          const busy = new Set([...view.folded].map(gapLine));
-          const removable = [...view.staleFolds].filter((k) => !busy.has(gapLine(k)));
-          if (removable.length === 0) return;
-          const selections = editor.selections;
-          editor.selections = removable.map(
-            (k) => new vscode.Selection(gapLine(k), 0, gapLine(k), 0),
-          );
-          await vscode.commands.executeCommand('editor.removeManualFoldingRanges');
-          editor.selections = selections;
-          for (const k of removable) view.staleFolds.delete(k);
-        },
-      );
-    }, FOLD_CLEANUP_DELAY_MS);
+  /** Brings the editor's folds in line with the rendered gaps; fold commands need the active editor. */
+  private async syncFolds(editor: vscode.TextEditor, view: NavView): Promise<void> {
+    if (editor !== vscode.window.activeTextEditor || !view.shows(editor.document)) {
+      view.folds.invalidate();
+      return;
+    }
+    await view.folds.sync(editor, view.rendered.gaps);
   }
 
   private decorate(editor: vscode.TextEditor): void {
@@ -715,9 +664,9 @@ export class Navigation implements vscode.Disposable {
   }
 }
 
-/** Resolves once the document holds `text` (or after a short timeout). */
-function waitForContent(doc: vscode.TextDocument, text: string): Promise<void> {
-  if (doc.getText() === text) return Promise.resolve();
+/** Resolves once the document shows the view's current rendering (or after a short timeout). */
+function waitForContent(doc: vscode.TextDocument, view: NavView): Promise<void> {
+  if (view.shows(doc)) return Promise.resolve();
   return new Promise((resolve) => {
     const done = (): void => {
       listener.dispose();
@@ -725,7 +674,7 @@ function waitForContent(doc: vscode.TextDocument, text: string): Promise<void> {
       resolve();
     };
     const listener = vscode.workspace.onDidChangeTextDocument((e) => {
-      if (e.document === doc && doc.getText() === text) done();
+      if (e.document === doc && view.shows(doc)) done();
     });
     const timer = setTimeout(done, 1000);
   });
@@ -746,56 +695,13 @@ function placeCursor(
   return true;
 }
 
-/** Identifies a gap by its fold range. */
-function gapKey(gap: { line: number; end: number }): string {
-  return `${gap.line}:${gap.end}`;
-}
-
-function gapLine(key: string): number {
-  return Number(key.split(':')[0]);
-}
-
-/** Quiet time before stale fold ranges are removed (removal stalls the next fold change). */
-const FOLD_CLEANUP_DELAY_MS = 1500;
-
+/** The context keys of right-click entries that apply to the cursor (SPEC §7.5). */
 const CURSOR_KEYS = [
-  'canExpandProducers',
-  'onOperand',
-  'canExpandConsumers',
-  'producersExpanded',
-  'operandExpanded',
-  'consumersExpanded',
-  'onFocus',
-] as const;
-
-/** Which actions apply to the target under the cursor. */
-function cursorKeys(
-  view: NavView,
-  target: Target,
-): Partial<Record<(typeof CURSOR_KEYS)[number], boolean>> {
-  const { graph, state } = view;
-  const points = state.points;
-  const producers = producerPoints(graph, target.node);
-  const consumers = definedValues(graph, target.node).filter((v) => v.uses.length > 0);
-  const operandKey =
-    target.operand &&
-    pointKey({ kind: 'operand', op: target.operand.op.op, slot: target.operand.slot });
-  return {
-    canExpandProducers: hasProducers(graph, { ...target, operand: undefined }),
-    onOperand: target.operand !== undefined,
-    canExpandConsumers: consumers.length > 0,
-    producersExpanded: producers.some((p) => points.has(pointKey(p))),
-    operandExpanded: operandKey !== undefined && points.has(operandKey),
-    consumersExpanded: consumers.some((v) => points.has(pointKey({ kind: 'consumers', value: v }))),
-    onFocus: nodeKey(target.node) === nodeKey(state.focus.node),
-  };
-}
-
-/** Removes every manual fold range (and so every fold this extension made) in the editor. */
-async function clearFolds(editor: vscode.TextEditor): Promise<void> {
-  const selections = editor.selections;
-  const last = editor.document.lineCount - 1;
-  editor.selections = [new vscode.Selection(0, 0, last, editor.document.lineAt(last).text.length)];
-  await vscode.commands.executeCommand('editor.removeManualFoldingRanges');
-  editor.selections = selections;
-}
+  'expandProducers',
+  'expandOperand',
+  'expandConsumers',
+  'collapseProducers',
+  'collapseOperand',
+  'collapseConsumers',
+  'notFocus',
+] as const satisfies readonly (keyof ApplicableActions)[];

@@ -1,21 +1,12 @@
 import * as vscode from 'vscode';
 import {
   argumentOperand,
+  applicableActions,
   canNextConnection,
-  hasProducers,
   type Target,
   targetAt,
 } from '../../core/nav/actions';
-import {
-  definedValues,
-  type Node,
-  nodeKey,
-  nodeLabel,
-  nodeLine,
-  nodeOfValue,
-  pointKey,
-  producerPoints,
-} from '../../core/nav/dataflow';
+import { type Node, nodeKey, nodeLabel, nodeLine, nodeOfValue } from '../../core/nav/dataflow';
 import { nameAt } from '../../core/nav/focusAt';
 import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -74,10 +65,8 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
 
   if (name && target?.operand) {
     appendValue(md, graph, name.value, visible);
-    const expanded = view.state.points.has(
-      pointKey({ kind: 'operand', op: target.operand.op.op, slot: target.operand.slot }),
-    );
-    if (!expanded) md.appendMarkdown(link('Expand This Operand', 'mlirPassLens.expandOperand', at));
+    if (applicableActions(graph, view.state, target).expandOperand)
+      md.appendMarkdown(link('Expand This Operand', 'mlirPassLens.expandOperand', at));
     return new vscode.Hover(md);
   }
 
@@ -135,21 +124,12 @@ function appendNode(
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
   }
   const links: string[] = [];
-  const isFocus = nodeKey(node) === nodeKey(view.state.focus.node);
-  const producersExpanded = producerPoints(graph, node).every((p) =>
-    view.state.points.has(pointKey(p)),
-  );
-  if (hasProducers(graph, { ...target, operand: undefined }) && !producersExpanded) {
+  const applicable = applicableActions(graph, view.state, { ...target, operand: undefined });
+  if (applicable.expandProducers)
     links.push(link('Expand Producers', 'mlirPassLens.expandProducers', at));
-  }
-  const values = definedValues(graph, node).filter((v) => v.uses.length > 0);
-  if (
-    values.length > 0 &&
-    !values.every((v) => view.state.points.has(pointKey({ kind: 'consumers', value: v })))
-  ) {
+  if (applicable.expandConsumers)
     links.push(link('Expand Consumers', 'mlirPassLens.expandConsumers', at));
-  }
-  if (!isFocus) {
+  if (applicable.notFocus) {
     links.push(link('Focus Here', 'mlirPassLens.focusHere', at));
     links.push(link('Trace to Focus', 'mlirPassLens.traceToFocus', at));
   }

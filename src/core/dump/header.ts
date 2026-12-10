@@ -32,7 +32,9 @@ export function unknownHeader(when: When = 'After'): DumpHeader {
   };
 }
 
-const PREFIX = '// -----// IR Dump';
+/** How every dump header starts. */
+export const DUMP_HEADER_PREFIX = '// -----// IR Dump';
+const PREFIX = DUMP_HEADER_PREFIX;
 const SUFFIX = '//----- //';
 
 export function isHeaderLine(line: string): boolean {

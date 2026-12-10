@@ -16,6 +16,7 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
     menus: Record<string, (Contribution & { submenu?: string })[]>;
     keybindings: (Contribution & { key: string })[];
     views: Record<string, { id: string }[]>;
+    configuration: { properties: Record<string, { default: unknown; description?: string }> };
   };
 };
 const { commands, menus, keybindings, views } = manifest.contributes;
@@ -148,13 +149,7 @@ describe('package.json contributions (SPEC §7, §8)', () => {
 });
 
 describe('settings (SPEC §8)', () => {
-  const properties = (
-    JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
-      contributes: {
-        configuration: { properties: Record<string, { default: unknown; description?: string }> };
-      };
-    }
-  ).contributes.configuration.properties;
+  const properties = manifest.contributes.configuration.properties;
 
   it('declares exactly the spec settings with their defaults', () => {
     expect(Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, v.default]))).toEqual({

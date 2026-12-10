@@ -66,7 +66,7 @@ export class NavDecorations implements vscode.Disposable {
   apply(
     editor: vscode.TextEditor,
     styles: LineStyles,
-    gaps: readonly { line: number; count: number }[],
+    gaps: readonly { line: number; end: number }[],
   ): void {
     const doc = editor.document;
     const whole = (line: number) => new vscode.Range(line, 0, line, 0);
@@ -116,7 +116,7 @@ export class NavDecorations implements vscode.Disposable {
           g.line < doc.lineCount ? doc.lineAt(g.line).range.end : new vscode.Position(g.line, 0);
         return {
           range: new vscode.Range(end, end),
-          renderOptions: { after: { contentText: gapSummary(g.count) } },
+          renderOptions: { after: { contentText: gapSummary(g.end - g.line) } },
         };
       }),
     );

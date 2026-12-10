@@ -14,10 +14,8 @@ type NavLine =
 interface Gap {
   /** Document line of the fold's first line (the line above the hidden run). */
   line: number;
-  /** Last hidden document line. */
+  /** Last hidden document line; `end - line` lines are folded. */
   end: number;
-  /** Number of folded lines. */
-  count: number;
 }
 
 export interface RenderedView {
@@ -68,7 +66,7 @@ export function renderView(
       // Folded under the line above; a run at the very top folds under its own first line.
       const line = start > 0 ? start - 1 : start;
       const end = i - 1;
-      if (end > line) gaps.push({ line, end, count: end - line });
+      if (end > line) gaps.push({ line, end });
     }
   }
   // In gaps mode the text is the whole source whatever is shown: join it once.

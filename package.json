@@ -594,37 +594,37 @@
         },
         {
           "command": "mlirPassLens.expandProducers",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.canExpandProducers",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.expandProducers",
           "group": "1_expand@1"
         },
         {
           "command": "mlirPassLens.expandOperand",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.onOperand",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.expandOperand",
           "group": "1_expand@2"
         },
         {
           "command": "mlirPassLens.expandConsumers",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.canExpandConsumers",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.expandConsumers",
           "group": "1_expand@3"
         },
         {
           "command": "mlirPassLens.collapseProducers",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.producersExpanded",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.collapseProducers",
           "group": "2_collapse@1"
         },
         {
           "command": "mlirPassLens.collapseOperand",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.operandExpanded",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.collapseOperand",
           "group": "2_collapse@2"
         },
         {
           "command": "mlirPassLens.collapseConsumers",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.consumersExpanded",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.collapseConsumers",
           "group": "2_collapse@3"
         },
         {
           "command": "mlirPassLens.focusHere",
-          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.cursor.onFocus",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus",
           "group": "3_focus@1"
         },
         {
@@ -659,7 +659,7 @@
         },
         {
           "command": "mlirPassLens.traceToFocus",
-          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.cursor.onFocus",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus",
           "group": "4_trace@1"
         },
         {

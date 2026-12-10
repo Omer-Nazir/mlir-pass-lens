@@ -65,7 +65,7 @@ describe('renderView', () => {
   it('keeps the whole text in gaps mode and folds hidden runs under the line above', () => {
     const view = renderView(source, new Set([0, 4]), 'gaps');
     expect(view.text).toBe(source.join('\n'));
-    expect(view.gaps).toEqual([{ line: 0, end: 3, count: 3 }]);
+    expect(view.gaps).toEqual([{ line: 0, end: 3 }]);
     expect(view.docLineOf.get(2)).toBe(2);
     expect(view.lines.map((l) => l.kind)).toEqual([
       'source',
@@ -77,9 +77,7 @@ describe('renderView', () => {
   });
 
   it('folds a hidden run at the top under its own first line', () => {
-    expect(renderView(source, new Set([3, 4]), 'gaps').gaps).toEqual([
-      { line: 0, end: 2, count: 2 },
-    ]);
+    expect(renderView(source, new Set([3, 4]), 'gaps').gaps).toEqual([{ line: 0, end: 2 }]);
     expect(renderView(source, new Set([1, 2, 3, 4]), 'gaps').gaps).toEqual([]);
   });
 

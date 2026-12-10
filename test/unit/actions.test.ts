@@ -124,3 +124,38 @@ describe('no-op changes', () => {
     expect(sameState(state, collapseOperand(state, at(4, 2)))).toBe(true); // not on an operand
   });
 });
+
+describe('applicableActions', () => {
+  it('reports what each action would change', async () => {
+    const { applicableActions } = await import('../../src/core/nav/actions');
+    const state = start(4); // focus %3: producers and consumers expanded
+    expect(applicableActions(graph, state, at(4, 2))).toMatchObject({
+      expandProducers: false,
+      collapseProducers: true,
+      expandConsumers: false,
+      collapseConsumers: true,
+      notFocus: false,
+      onOperand: false,
+    });
+    expect(applicableActions(graph, state, at(3, 2))).toMatchObject({
+      expandProducers: true,
+      collapseProducers: false,
+      notFocus: true,
+    });
+    expect(applicableActions(graph, state, at(4, 18))).toMatchObject({
+      onOperand: true,
+      expandOperand: true,
+    });
+  });
+});
+
+describe('consumers of values without uses', () => {
+  it('offers nothing to expand', async () => {
+    const { applicableActions } = await import('../../src/core/nav/actions');
+    const g = buildGraph(['%x = foo.make : i32', '%dead = foo.use %x : i32'].join('\n'));
+    const state = initialState(g, focusAt(g, 0, 0)!, 'gaps');
+    const dead = targetAt(g, 1, 2)!;
+    expect(applicableActions(g, state, dead).expandConsumers).toBe(false);
+    expect(expandConsumers(g, state, dead)).toEqual(state);
+  });
+});
