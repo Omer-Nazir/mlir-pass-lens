@@ -15,9 +15,87 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "onLanguage:mlir"
+    "onLanguage:mlir",
+    "onView:mlirPassLens.passList"
   ],
-  "contributes": {},
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mlirPassLens",
+          "title": "MLIR Pass Lens",
+          "icon": "media/passes.svg"
+        }
+      ]
+    },
+    "views": {
+      "mlirPassLens": [
+        {
+          "id": "mlirPassLens.passList",
+          "name": "Passes"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "mlirPassLens.openPass",
+        "title": "Open Pass",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.openAfter",
+        "title": "Open After",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.openBefore",
+        "title": "Open Before",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.revealInFile",
+        "title": "Reveal in File",
+        "category": "MLIR Pass Lens"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "mlirPassLens.openPass",
+          "when": "false"
+        },
+        {
+          "command": "mlirPassLens.openAfter",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.openBefore",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.revealInFile",
+          "when": "mlirPassLens.loaded"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "mlirPassLens.openAfter",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bhasAfter\\b/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "mlirPassLens.openBefore",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpaired\\b/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "mlirPassLens.revealInFile",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
+          "group": "1_open@3"
+        }
+      ]
+    }
+  },
   "scripts": {
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
