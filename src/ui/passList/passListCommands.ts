@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Dump } from '../../core/dump/dump';
 import { dumpFilePath } from '../../core/dump/loadSource';
+import { diffBeforeAfter, diffWithPrevious } from '../compare/compareCommands';
 import { openDump } from '../dumpDocuments';
 import type { Session } from '../session';
 import type { PassListElement } from './passListProvider';
@@ -32,6 +33,14 @@ export function registerPassListCommands(
     vscode.commands.registerCommand(
       'mlirPassLens.openBefore',
       withEntry((entry) => openDump(session, entry.before ?? entry.primary)),
+    ),
+    vscode.commands.registerCommand(
+      'mlirPassLens.diffWithPrevious',
+      withEntry((entry) => diffWithPrevious(session, entry)),
+    ),
+    vscode.commands.registerCommand(
+      'mlirPassLens.diffBeforeAfter',
+      withEntry((entry) => diffBeforeAfter(session, entry)),
     ),
     vscode.commands.registerCommand(
       'mlirPassLens.revealInFile',

@@ -115,6 +115,18 @@
         "title": "Collapse All",
         "category": "MLIR Pass Lens",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "mlirPassLens.diffWithPrevious",
+        "title": "Diff with Previous",
+        "category": "MLIR Pass Lens",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "mlirPassLens.diffBeforeAfter",
+        "title": "Diff Before / After",
+        "category": "MLIR Pass Lens",
+        "icon": "$(diff-multiple)"
       }
     ],
     "menus": {
@@ -162,6 +174,14 @@
         {
           "command": "mlirPassLens.collapseAll",
           "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.diffWithPrevious",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.diffBeforeAfter",
+          "when": "mlirPassLens.loaded"
         }
       ],
       "view/item/context": [
@@ -179,6 +199,26 @@
           "command": "mlirPassLens.revealInFile",
           "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
           "group": "1_open@3"
+        },
+        {
+          "command": "mlirPassLens.diffWithPrevious",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
+          "group": "2_compare@1"
+        },
+        {
+          "command": "mlirPassLens.diffBeforeAfter",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpaired\\b/",
+          "group": "2_compare@2"
+        },
+        {
+          "command": "mlirPassLens.diffWithPrevious",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "mlirPassLens.diffBeforeAfter",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpaired\\b/",
+          "group": "inline@2"
         }
       ],
       "view/title": [
