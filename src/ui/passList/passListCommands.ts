@@ -6,7 +6,7 @@ import type { Session } from '../session';
 import type { PassListElement } from './passListProvider';
 import type { PassEntry } from '../../core/passes/passEntries';
 
-export function entryOf(element: PassListElement | undefined): PassEntry | undefined {
+function entryOf(element: PassListElement | undefined): PassEntry | undefined {
   return element?.kind === 'entry' ? element.entry : undefined;
 }
 
@@ -24,15 +24,11 @@ export function registerPassListCommands(
       if (entry) await action(entry);
       else void vscode.window.showInformationMessage('Select a pass in the pass list first.');
     };
+  const openAfter = withEntry((entry) => openDump(session, entry.after ?? entry.primary));
   return [
-    vscode.commands.registerCommand(
-      'mlirPassLens.openPass',
-      withEntry((entry) => openDump(session, entry.after ?? entry.primary)),
-    ),
-    vscode.commands.registerCommand(
-      'mlirPassLens.openAfter',
-      withEntry((entry) => openDump(session, entry.after ?? entry.primary)),
-    ),
+    // A click opens the After dump, or the Before when that is all there is.
+    vscode.commands.registerCommand('mlirPassLens.openPass', openAfter),
+    vscode.commands.registerCommand('mlirPassLens.openAfter', openAfter),
     vscode.commands.registerCommand(
       'mlirPassLens.openBefore',
       withEntry((entry) => openDump(session, entry.before ?? entry.primary)),

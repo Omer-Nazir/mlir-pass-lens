@@ -1,5 +1,5 @@
 import type { Dump } from '../dump/dump';
-import type { PhaseProfile, PhaseRule } from './profile';
+import type { PhaseProfile, PhaseRule, RestartRule } from './profile';
 
 export const START_PHASE = 'start';
 
@@ -47,16 +47,13 @@ export function assignPhases(dumps: readonly Dump[], profile: PhaseProfile): Pha
   let current = START_PHASE;
   let run = 1;
 
+  const window = Math.max(profile.lookAhead, profile.restart?.confirm ?? 1);
   units.forEach((unit, i) => {
     const candidate = unit.candidate;
     let reason: PhaseReason = { kind: 'inherited' };
     if (candidate) {
-      const next = nextClassified(
-        units,
-        i,
-        Math.max(profile.lookAhead, profile.restart?.confirm ?? 1),
-      );
-      if (isRestart(candidate, next, current, profile, rank)) {
+      const next = nextClassified(units, i, window);
+      if (isRestart(candidate, next, current, profile.restart, rank)) {
         run++;
         current = candidate.phase;
         reason = { kind: 'rule', ...candidate };
@@ -140,10 +137,9 @@ function isRestart(
   candidate: Candidate,
   next: readonly Candidate[],
   current: string,
-  profile: PhaseProfile,
+  restart: RestartRule | undefined,
   rank: (phase: string) => number,
 ): boolean {
-  const restart = profile.restart;
   if (!restart || current === START_PHASE) return false;
   const early = (c: Candidate): boolean => rank(c.phase) <= rank(restart.earlyUntil);
   if (!early(candidate) || rank(current) < rank(restart.lateFrom)) return false;

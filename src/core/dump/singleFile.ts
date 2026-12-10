@@ -1,5 +1,5 @@
 import { type DumpHeader, isHeaderLine, parseHeader, type Scope } from './header';
-import { appendLine, type TextRange } from './textRange';
+import { appendLine, mergeRanges, type TextRange } from './textRange';
 
 export interface RawDump {
   /** Undefined for the preamble (IR before the first header). */
@@ -53,12 +53,9 @@ export function indexSingleFile(input: Uint8Array): SingleFileIndex {
     const nl = bytes.indexOf(NEWLINE, pos);
     let end = nl < 0 ? bytes.length : nl + 1;
     const first = bytes[pos]!;
-    const blank = isBlankLine(bytes, pos, end);
     let lineCount = 1;
 
-    if (blank) {
-      appendLine(inIr ? current.body : log, pos, end, line);
-    } else if (first === SPACE || first === TAB) {
+    if (isBlankLine(bytes, pos, end) || first === SPACE || first === TAB) {
       appendLine(inIr ? current.body : log, pos, end, line);
     } else {
       const text = decoder.decode(bytes.subarray(pos, end)).replace(/\r?\n$/, '');
@@ -116,22 +113,12 @@ function countNewlines(bytes: Buffer, start: number, end: number): number {
   return n;
 }
 
-function mergeRanges(ranges: TextRange[]): TextRange[] {
-  const merged: TextRange[] = [];
-  for (const r of ranges) {
-    const last = merged[merged.length - 1];
-    if (last && last.end === r.start) last.end = r.end;
-    else merged.push({ ...r });
-  }
-  return merged;
-}
-
 /**
  * A single-threaded pass manager runs a nested pipeline on one op at a time,
  * so dumps for ops of the same kind come in contiguous blocks. Returning to
  * an op of that kind after moving on to a sibling means threads interleaved.
  */
-export function detectInterleaving(dumps: readonly RawDump[]): boolean {
+function detectInterleaving(dumps: readonly RawDump[]): boolean {
   let opName: string | undefined;
   let symbol: string | undefined;
   let finished = new Set<string | undefined>();

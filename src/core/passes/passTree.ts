@@ -1,5 +1,5 @@
 import { type Scope, scopeLabel } from '../dump/header';
-import type { PhaseAssignment } from '../phases/assignPhases';
+import { type PhaseAssignment, START_PHASE } from '../phases/assignPhases';
 import type { PassEntry } from './passEntries';
 import { matchesFilter } from './passFilter';
 
@@ -27,7 +27,7 @@ export interface GroupNode {
 export type PassNode = EntryNode | GroupNode;
 
 export interface PassTreeOptions {
-  mode: GroupingMode;
+  mode: GroupingMode | 'auto';
   showUnchanged: boolean;
   /** Needed by the phase modes; without it they fall back to flat. */
   phases?: PhaseAssignment;
@@ -41,25 +41,48 @@ export interface PassTree {
   hiddenCount: number;
 }
 
-export function isHideable(entry: PassEntry): boolean {
+function isHideable(entry: PassEntry): boolean {
   return entry.unchanged || entry.isContainer;
+}
+
+function isHidden(entry: PassEntry, options: PassTreeOptions): boolean {
+  return !options.showUnchanged && isHideable(entry);
+}
+
+/** Containers don't count as changes; hidden passes are counted, not listed. */
+function countEntry(group: GroupNode, entry: PassEntry, options: PassTreeOptions): void {
+  if (!entry.isContainer) group.passCount++;
+  if (isHidden(entry, options)) group.hiddenCount++;
+}
+
+const PHASE_MODES: readonly GroupingMode[] = ['phase', 'phase-scope'];
+
+/** Modes offered for a source: the phase modes need a phase profile. */
+export function availableModes(hasPhases: boolean): GroupingMode[] {
+  return hasPhases ? ['flat', 'scope', ...PHASE_MODES] : ['flat', 'scope'];
+}
+
+/** `auto` is phase-then-scope when a profile applies, else flat; unavailable modes fall back to flat. */
+export function resolveMode(requested: GroupingMode | 'auto', hasPhases: boolean): GroupingMode {
+  if (requested === 'auto') return hasPhases ? 'phase-scope' : 'flat';
+  return availableModes(hasPhases).includes(requested) ? requested : 'flat';
 }
 
 export function buildPassTree(all: readonly PassEntry[], options: PassTreeOptions): PassTree {
   const terms = options.filter ?? [];
   const entries = terms.length > 0 ? all.filter((e) => matchesFilter(e, terms)) : all;
   const nodes = build(entries, options);
-  const hiddenCount = options.showUnchanged ? 0 : entries.filter(isHideable).length;
+  const hiddenCount = entries.filter((e) => isHidden(e, options)).length;
   return { nodes, hiddenCount };
 }
 
 function build(entries: readonly PassEntry[], options: PassTreeOptions): PassNode[] {
-  const { mode, phases } = options;
-  if (mode === 'scope') return byScope(entries, options, 'scope:');
-  if ((mode === 'phase' || mode === 'phase-scope') && phases) {
-    return byPhase(entries, options, phases);
-  }
-  return flat(entries, options);
+  const { phases } = options;
+  const mode = resolveMode(options.mode, phases !== undefined);
+  const resolved = { ...options, mode };
+  if (mode === 'scope') return byScope(entries, resolved, 'scope:');
+  if (PHASE_MODES.includes(mode) && phases) return byPhase(entries, resolved, phases);
+  return flat(entries, resolved);
 }
 
 /**
@@ -73,7 +96,7 @@ function byPhase(
 ): PassNode[] {
   const groups: { group: GroupNode; entries: PassEntry[] }[] = [];
   for (const entry of entries) {
-    const { run, phase } = phases.byDump[entry.primary.index] ?? { run: 1, phase: 'start' };
+    const { run, phase } = phases.byDump[entry.primary.index] ?? { run: 1, phase: START_PHASE };
     const id = `phase:${run}:${phase}`;
     let last = groups[groups.length - 1];
     if (last?.group.id !== id) {
@@ -84,10 +107,7 @@ function byPhase(
     last.entries.push(entry);
   }
   for (const { group, entries: inGroup } of groups) {
-    for (const entry of inGroup) {
-      if (!entry.isContainer) group.passCount++;
-      if (isHideable(entry) && !options.showUnchanged) group.hiddenCount++;
-    }
+    for (const entry of inGroup) countEntry(group, entry, options);
     group.children =
       options.mode === 'phase-scope'
         ? byScope(inGroup, options, `${group.id}/scope:`)
@@ -101,12 +121,12 @@ function flat(entries: readonly PassEntry[], options: PassTreeOptions): PassNode
 }
 
 function entryNode(entry: PassEntry, options: PassTreeOptions): EntryNode[] {
-  const hideable = isHideable(entry);
-  if (hideable && !options.showUnchanged) return [];
-  return [{ kind: 'entry', entry, dimmed: hideable }];
+  if (isHidden(entry, options)) return [];
+  return [{ kind: 'entry', entry, dimmed: isHideable(entry) }];
 }
 
-const TOP_LEVEL = 'top level';
+/** Label for the top-level operation when a dump has no scope. */
+export const TOP_LEVEL = 'top level';
 
 /**
  * One group per scope, nested the way the scopes nest. Inside a group,
@@ -120,7 +140,6 @@ function byScope(
 ): PassNode[] {
   const root: GroupNode = makeGroup(idPrefix, TOP_LEVEL);
   const groups = new Map<string, GroupNode>();
-  const placed = new Set<GroupNode>();
 
   for (const entry of entries) {
     const path: readonly Scope[] = entry.primary.scopePath;
@@ -134,16 +153,11 @@ function byScope(
       if (!group) {
         group = makeGroup(id, segment);
         groups.set(id, group);
-      }
-      if (!placed.has(group)) {
         parent.children.push(group);
-        placed.add(group);
       }
       parent = group;
     }
-    const hideable = isHideable(entry);
-    if (!entry.isContainer) parent.passCount++;
-    if (hideable && !options.showUnchanged) parent.hiddenCount++;
+    countEntry(parent, entry, options);
     parent.children.push(...entryNode(entry, options));
   }
   for (const group of root.children) if (group.kind === 'group') addNestedCounts(group);
@@ -164,7 +178,7 @@ function makeGroup(id: string, label: string): GroupNode {
 }
 
 /** Drops groups with nothing visible inside; their hidden passes still count upward. */
-export function pruneEmpty(nodes: PassNode[]): PassNode[] {
+function pruneEmpty(nodes: PassNode[]): PassNode[] {
   return nodes.filter((node) => {
     if (node.kind === 'entry') return true;
     node.children = pruneEmpty(node.children);

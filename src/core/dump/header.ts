@@ -21,6 +21,17 @@ export interface DumpHeader {
 
 export const UNKNOWN_PASS = 'Unknown pass';
 
+export function unknownHeader(when: When = 'After'): DumpHeader {
+  return {
+    when,
+    passName: UNKNOWN_PASS,
+    passArg: '',
+    options: '',
+    scope: undefined,
+    failed: false,
+  };
+}
+
 const PREFIX = '// -----// IR Dump';
 const SUFFIX = '//----- //';
 
@@ -44,14 +55,7 @@ export function parseHeader(line: string): DumpHeader {
   const inner = trimmed.slice(PREFIX.length, trimmed.length - SUFFIX.length).trim();
   const whenMatch = /^(Before|After)\b\s*/.exec(inner);
   const when: When = whenMatch?.[1] === 'Before' ? 'Before' : 'After';
-  const unknown: DumpHeader = {
-    when,
-    passName: UNKNOWN_PASS,
-    passArg: '',
-    options: '',
-    scope: undefined,
-    failed: false,
-  };
+  const unknown = unknownHeader(when);
   if (!whenMatch) return unknown;
 
   let rest = inner.slice(whenMatch[0].length);

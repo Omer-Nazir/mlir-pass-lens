@@ -1,7 +1,7 @@
 import { open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Dump, INPUT_HEADER, scopePathKey } from './dump';
-import { fingerprintRanges, fingerprintText } from './fingerprint';
+import { fingerprintRanges } from './fingerprint';
 import { indexSingleFile } from './singleFile';
 import type { TextRange } from './textRange';
 import { buildTreeDumps } from './treeFolder';
@@ -36,37 +36,46 @@ export async function loadDumpFile(path: string): Promise<LoadedSource> {
       source: { kind: 'range', headerLine: raw.headerLine, body: raw.body },
     };
   });
+  shareTopLevelScope(dumps);
   return { kind: 'file', path, dumps, log: index.log, interleaved: index.interleaved };
+}
+
+/**
+ * The input IR has no header. When passes on the top-level module print
+ * `('builtin.module' operation)`, give the input that scope too, so it is the
+ * previous dump of the first module pass and sits in the same scope group.
+ */
+function shareTopLevelScope(dumps: Dump[]): void {
+  const input = dumps[0];
+  const scope = dumps.find((d) => !d.isInput)?.header.scope;
+  if (!input?.isInput || scope?.opName !== 'builtin.module' || scope.symbol !== undefined) return;
+  input.scopePath = [scope];
+  input.scopeKey = scopePathKey(input.scopePath);
 }
 
 /** Loads a tree folder; undefined when the picked folder holds no tree. */
 export async function loadDumpFolder(picked: string): Promise<LoadedSource | undefined> {
   const root = await findTreeRoot(picked);
   if (root === undefined) return undefined;
-  const treeDumps = buildTreeDumps(await readTreeFiles(root));
-  const dumps: Dump[] = [];
-  for (const [i, t] of treeDumps.entries()) {
-    const text = await readFile(join(root, t.relPath), 'utf8');
-    dumps.push({
-      index: i,
-      header: t.header,
-      isInput: false,
-      scopePath: t.scopePath,
-      scopeKey: scopePathKey(t.scopePath),
-      numberPath: t.numberPath,
-      isContainer: t.isContainer,
-      fingerprint: fingerprintText(t.hasHeaderLine ? dropFirstLine(text) : text),
-      source: { kind: 'file', relPath: t.relPath, hasHeaderLine: t.hasHeaderLine },
-    });
-  }
+  const dumps: Dump[] = buildTreeDumps(await readTreeFiles(root)).map((t, i) => ({
+    index: i,
+    header: t.header,
+    isInput: false,
+    scopePath: t.scopePath,
+    scopeKey: scopePathKey(t.scopePath),
+    numberPath: t.numberPath,
+    isContainer: t.isContainer,
+    fingerprint: t.fingerprint,
+    source: { kind: 'file', relPath: t.relPath, bodyStart: t.bodyStart },
+  }));
   return { kind: 'folder', path: root, dumps, log: [], interleaved: false };
 }
 
 /** Reads one dump's IR text, without its header line. */
 export async function readDumpText(source: LoadedSource, dump: Dump): Promise<string> {
   if (dump.source.kind === 'file') {
-    const text = await readFile(join(source.path, dump.source.relPath), 'utf8');
-    return dump.source.hasHeaderLine ? dropFirstLine(text) : text;
+    const bytes = await readFile(join(source.path, dump.source.relPath));
+    return bytes.subarray(dump.source.bodyStart).toString('utf8');
   }
   return readRanges(source.path, dump.source.body);
 }
@@ -81,22 +90,18 @@ export function dumpFilePath(source: LoadedSource, dump: Dump): string {
 }
 
 async function readRanges(path: string, ranges: readonly TextRange[]): Promise<string> {
+  const total = ranges.reduce((n, r) => n + r.end - r.start, 0);
+  const buffer = Buffer.allocUnsafe(total);
   const handle = await open(path, 'r');
   try {
-    const parts: Uint8Array[] = [];
+    let offset = 0;
     for (const r of ranges) {
-      const buffer = Buffer.alloc(r.end - r.start);
-      await handle.read(buffer, 0, buffer.length, r.start);
-      parts.push(buffer);
+      await handle.read(buffer, offset, r.end - r.start, r.start);
+      offset += r.end - r.start;
     }
-    // Ranges hold whole lines, so no multi-byte character is split.
-    return Buffer.concat(parts).toString('utf8');
   } finally {
     await handle.close();
   }
-}
-
-function dropFirstLine(text: string): string {
-  const nl = text.indexOf('\n');
-  return nl < 0 ? '' : text.slice(nl + 1);
+  // Ranges hold whole lines, so no multi-byte character is split.
+  return buffer.toString('utf8');
 }

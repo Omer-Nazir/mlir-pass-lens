@@ -11,14 +11,14 @@ export class DumpDocumentProvider implements vscode.TextDocumentContentProvider 
   constructor(private readonly session: Session) {}
 
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
-    const [generation, index] = uri.path.split('/').slice(1);
     const source = this.session.source;
+    const [generation, index] = uri.path.split('/').slice(1);
     if (!source || Number(generation) !== this.session.generation) {
       return '// This dump belongs to a source that is no longer loaded.\n';
     }
     try {
       if (index === 'log') return await readLogText(source);
-      const dump = this.session.dumpAt(Number(generation), Number(index));
+      const dump = dumpOfUri(this.session, uri);
       return dump ? await readDumpText(source, dump) : '';
     } catch (error) {
       void vscode.window.showErrorMessage(`Could not read dump: ${errorText(error)}`);

@@ -15,6 +15,8 @@ const decoder = new TextDecoder('utf-8');
 export function fingerprintRanges(input: Uint8Array, ranges: readonly TextRange[]): string {
   const bytes = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
   const hash = createHash('sha1');
+  // Blank lines are held back so trailing ones (separators before the next header) don't count.
+  let pendingBlank = 0;
   for (const range of ranges) {
     // Clean lines are hashed in contiguous runs; only special lines break a run.
     let runStart = range.start;
@@ -28,6 +30,17 @@ export function fingerprintRanges(input: Uint8Array, ranges: readonly TextRange[
       const hasLoc = nextLoc >= 0 && nextLoc < lineEnd;
       const trailing = lineEnd > pos && isTrailingSpace(bytes[lineEnd - 1]!);
       const noNewline = lineEnd === range.end;
+      if (isBlank(bytes, pos, lineEnd)) {
+        hash.update(bytes.subarray(runStart, pos));
+        pendingBlank++;
+        runStart = lineEnd + 1;
+        pos = lineEnd + 1;
+        continue;
+      }
+      if (pendingBlank > 0) {
+        hash.update('\n'.repeat(pendingBlank));
+        pendingBlank = 0;
+      }
       if (hasLoc || trailing || noNewline || startsWithLocDef(bytes, pos, lineEnd)) {
         hash.update(bytes.subarray(runStart, pos));
         const line = decoder.decode(bytes.subarray(pos, lineEnd));
@@ -49,6 +62,11 @@ export function fingerprintText(text: string): string {
 function indexWithin(bytes: Buffer, needle: Buffer, from: number, to: number): number {
   const at = bytes.subarray(from, to).indexOf(needle);
   return at < 0 ? -1 : from + at;
+}
+
+function isBlank(bytes: Buffer, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) if (!isTrailingSpace(bytes[i]!)) return false;
+  return true;
 }
 
 function isTrailingSpace(b: number): boolean {

@@ -24,7 +24,6 @@ export interface PassEntry {
 export function buildPassEntries(dumps: readonly Dump[]): PassEntry[] {
   const pendingBefore = new Map<string, Dump>();
   const pairedWith = new Map<Dump, Dump>();
-  const pairedBefores = new Set<Dump>();
   for (const dump of dumps) {
     if (dump.isInput) continue;
     const key = pairKey(dump);
@@ -34,12 +33,12 @@ export function buildPassEntries(dumps: readonly Dump[]): PassEntry[] {
       const before = pendingBefore.get(key);
       if (before) {
         pairedWith.set(dump, before);
-        pairedBefores.add(before);
         pendingBefore.delete(key);
       }
     }
   }
 
+  const pairedBefores = new Set(pairedWith.values());
   const lastAfter = new Map<string, Dump>();
   const entries: PassEntry[] = [];
   let order = 1;
@@ -48,20 +47,16 @@ export function buildPassEntries(dumps: readonly Dump[]): PassEntry[] {
     const isAfter = dump.header.when === 'After';
     const before = isAfter ? pairedWith.get(dump) : dump;
     const after = isAfter ? dump : undefined;
+    // The input dump comes first, so it never has a Before or a previous dump.
     const previous = lastAfter.get(dump.scopeKey);
-    const unchanged =
-      before && after
-        ? before.fingerprint === after.fingerprint
-        : after !== undefined &&
-          previous !== undefined &&
-          previous.fingerprint === after.fingerprint;
+    const baseline = before ?? previous;
     entries.push({
       order: dump.isInput ? 0 : order++,
-      before: dump.isInput ? undefined : before,
+      before,
       after,
       primary: dump,
-      previous: dump.isInput ? undefined : previous,
-      unchanged: !dump.isInput && unchanged,
+      previous,
+      unchanged: after !== undefined && baseline?.fingerprint === after.fingerprint,
       isContainer: dump.isContainer || (before?.isContainer ?? false),
     });
     if (after) lastAfter.set(dump.scopeKey, after);

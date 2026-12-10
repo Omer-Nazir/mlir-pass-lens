@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
-import type { GroupingMode } from '../../core/passes/passTree';
+import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
 import { errorText, type Session } from '../session';
 import { registerPassListCommands } from './passListCommands';
@@ -138,9 +138,7 @@ export class PassListView implements vscode.Disposable {
   }
 
   private async pickGrouping(): Promise<void> {
-    const modes: GroupingMode[] = this.session.phases
-      ? ['flat', 'scope', 'phase', 'phase-scope']
-      : ['flat', 'scope'];
+    const modes = availableModes(this.session.phases !== undefined);
     const current = this.provider.effectiveMode();
     const choice = await vscode.window.showQuickPick(
       modes.map((mode) => ({

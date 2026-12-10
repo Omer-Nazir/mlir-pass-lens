@@ -7,7 +7,14 @@ export interface PhaseProfileSpec {
   nestedPriority?: string[];
   containerPasses?: string;
   lookAhead?: number;
-  restart?: { earlyUntil: string; lateFrom: string; confirm: number };
+  restart?: RestartRule;
+}
+
+/** Detects a new pipeline run (SPEC §3.2.1 step 3b). */
+export interface RestartRule {
+  earlyUntil: string;
+  lateFrom: string;
+  confirm: number;
 }
 
 export interface PhaseRule {
@@ -23,7 +30,7 @@ export interface PhaseProfile {
   nestedPriority: Set<string>;
   containerPasses: RegExp | undefined;
   lookAhead: number;
-  restart: { earlyUntil: string; lateFrom: string; confirm: number } | undefined;
+  restart: RestartRule | undefined;
 }
 
 export type CompileResult = { profile: PhaseProfile } | { error: string };

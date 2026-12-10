@@ -15,7 +15,7 @@ const OUT = join(FIXTURES, 'tree/out');
 const IR = join(OUT, 'ir');
 
 function file(relPath: string, firstLine = '', mtimeMs = 0): TreeFileInfo {
-  return { relPath, mtimeMs, firstLine, firstOpLine: undefined };
+  return { relPath, mtimeMs, firstLine, firstOpLine: undefined, bodyStart: 0, fingerprint: '' };
 }
 
 describe('parseTreeFileName', () => {
@@ -120,12 +120,22 @@ describe('buildTreeDumps', () => {
     expect(scopeLabel(dump!.header.scope)).toBe('func.func @other');
   });
 
+  it('uses the header scope for a file in the root folder', () => {
+    const [dump] = buildTreeDumps([
+      file(
+        '3_cse.mlir',
+        "// -----// IR Dump After CSE (cse) ('func.func' operation: @f) //----- //",
+      ),
+    ]);
+    expect(dump!.scopePath.map(scopeLabel)).toEqual(['func.func @f']);
+  });
+
   it('falls back to the folder path for scope and the file name for the argument', () => {
     const [dump] = buildTreeDumps([
       file('builtin_module_no-symbol-name/func_func_main/5_cse.mlir', 'func.func @main() {'),
     ]);
     expect(dump!.header.passArg).toBe('cse');
-    expect(dump!.hasHeaderLine).toBe(false);
+    expect(dump!.bodyStart).toBe(0);
     expect(scopeLabel(dump!.header.scope)).toBe('func.func @main');
     expect(dump!.scopePath.map(scopeLabel)).toEqual(['builtin.module', 'func.func @main']);
   });

@@ -43,6 +43,12 @@ describe('fingerprintText', () => {
     expect(fingerprintText(a)).toBe(fingerprintText(b));
     expect(fingerprintText('module {\n}\n')).toBe(fingerprintText('module {\n}'));
   });
+  it('ignores trailing blank lines but not blank lines inside', () => {
+    expect(fingerprintText('module {\n}\n\n\n')).toBe(fingerprintText('module {\n}\n'));
+    expect(fingerprintText('a\n  \nb\n')).toBe(fingerprintText('a\n\nb\n'));
+    expect(fingerprintText('a\n\nb\n')).not.toBe(fingerprintText('a\nb\n'));
+  });
+
   it('detects real changes', () => {
     expect(fingerprintText('%0 = foo.bar\n')).not.toBe(fingerprintText('%0 = foo.baz\n'));
     expect(fingerprintText('a\nb\n')).not.toBe(fingerprintText('ab\n'));

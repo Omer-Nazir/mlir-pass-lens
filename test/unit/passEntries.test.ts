@@ -135,4 +135,21 @@ describe('markContainerPasses', () => {
       ['adaptor', false],
     ]);
   });
+
+  it('does not count the input or another container as a nested pass', () => {
+    const dumps = makeDumps([{ arg: 'input' }, { arg: 'adaptor' }]);
+    dumps[0]!.isInput = true;
+    const entries = buildPassEntries(dumps);
+    markContainerPasses(entries, dumps, adaptor);
+    expect(entries[1]!.isContainer).toBe(false);
+  });
+});
+
+describe('input IR scope', () => {
+  it('shares the builtin.module scope of the first pass', async () => {
+    const source = await loadDumpFile(`${FIXTURES}/single/module-scope.mlir`);
+    const entries = buildPassEntries(source.dumps);
+    expect(source.dumps[0]!.scopeKey).toBe('builtin.module');
+    expect(entries[1]!.unchanged).toBe(true);
+  });
 });

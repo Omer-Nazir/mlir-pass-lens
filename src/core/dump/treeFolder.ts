@@ -1,4 +1,4 @@
-import { type DumpHeader, isHeaderLine, parseHeader, type Scope, UNKNOWN_PASS } from './header';
+import { type DumpHeader, isHeaderLine, parseHeader, type Scope, unknownHeader } from './header';
 
 /** What the reader learned about one `.mlir` file in a tree folder. */
 export interface TreeFileInfo {
@@ -9,6 +9,10 @@ export interface TreeFileInfo {
   firstLine: string;
   /** The first column-0 op line after the header, used to decode the folder name. */
   firstOpLine: string | undefined;
+  /** Byte offset where the IR starts (after the header line, if any). */
+  bodyStart: number;
+  /** Normalised content hash of the IR. */
+  fingerprint: string;
 }
 
 export interface TreeDump {
@@ -16,8 +20,9 @@ export interface TreeDump {
   /** Number path from the file name; undefined when the name doesn't match. */
   numberPath: number[] | undefined;
   header: DumpHeader;
-  /** True when the file starts with a dump header line (to drop it from the text). */
-  hasHeaderLine: boolean;
+  /** Byte offset where the IR starts (after the header line, if any). */
+  bodyStart: number;
+  fingerprint: string;
   /** Enclosing scopes from the folder path, outermost first; the last is the dump's scope. */
   scopePath: Scope[];
   /** Its number path is a proper prefix of another dump's. */
@@ -100,51 +105,46 @@ export function buildTreeDumps(files: readonly TreeFileInfo[]): TreeDump[] {
  * Decodes every folder once, using the op printed by a file directly inside
  * it, so a folder above a deeper file decodes the same way as its own files.
  */
-function decodeFolders(files: readonly TreeFileInfo[]): Map<string, Scope> {
+function decodeFolders(files: readonly TreeFileInfo[]): Map<string, Scope[]> {
   const printedOp = new Map<string, string>();
   for (const f of files) {
     const folder = f.relPath.slice(0, Math.max(0, f.relPath.lastIndexOf('/')));
     if (f.firstOpLine !== undefined && !printedOp.has(folder)) printedOp.set(folder, f.firstOpLine);
   }
-  const scopes = new Map<string, Scope>();
+  // Scope path of every folder, outermost first, built from its parent's.
+  const scopePaths = new Map<string, Scope[]>([['', []]]);
   for (const f of files) {
-    const segments = f.relPath.split('/').slice(0, -1);
-    for (let i = 0; i < segments.length; i++) {
-      const folder = segments.slice(0, i + 1).join('/');
-      if (!scopes.has(folder)) {
-        scopes.set(folder, parseScopeFolder(segments[i]!, printedOp.get(folder)));
+    let folder = '';
+    for (const segment of f.relPath.split('/').slice(0, -1)) {
+      const parent = scopePaths.get(folder)!;
+      folder = folder ? `${folder}/${segment}` : segment;
+      if (!scopePaths.has(folder)) {
+        scopePaths.set(folder, [...parent, parseScopeFolder(segment, printedOp.get(folder))]);
       }
     }
   }
-  return scopes;
+  return scopePaths;
 }
 
-function toTreeDump(file: TreeFileInfo, folderScopes: Map<string, Scope>): TreeDump {
-  const segments = file.relPath.split('/');
-  const fileName = segments.pop() ?? '';
-  const parsedName = parseTreeFileName(fileName);
-  const hasHeaderLine = isHeaderLine(file.firstLine);
-  const header: DumpHeader = hasHeaderLine
+function toTreeDump(file: TreeFileInfo, folderScopes: Map<string, Scope[]>): TreeDump {
+  const slash = file.relPath.lastIndexOf('/');
+  const parsedName = parseTreeFileName(file.relPath.slice(slash + 1));
+  const header: DumpHeader = isHeaderLine(file.firstLine)
     ? parseHeader(file.firstLine)
-    : {
-        when: 'After',
-        passName: UNKNOWN_PASS,
-        passArg: '',
-        options: '',
-        scope: undefined,
-        failed: false,
-      };
+    : unknownHeader();
   if (!header.passArg && parsedName) header.passArg = parsedName.passArg;
 
-  const scopePath = segments.map((_, i) => folderScopes.get(segments.slice(0, i + 1).join('/'))!);
-  if (header.scope) scopePath[scopePath.length - 1] = header.scope;
+  const scopePath = [...folderScopes.get(file.relPath.slice(0, Math.max(0, slash)))!];
+  // The header wins over the folder; a file in the root folder has no folder scope.
+  if (header.scope) scopePath.splice(Math.max(0, scopePath.length - 1), 1, header.scope);
   else header.scope = scopePath[scopePath.length - 1];
 
   return {
     relPath: file.relPath,
     numberPath: parsedName?.numberPath,
     header,
-    hasHeaderLine,
+    bodyStart: file.bodyStart,
+    fingerprint: file.fingerprint,
     scopePath,
     isContainer: false,
   };

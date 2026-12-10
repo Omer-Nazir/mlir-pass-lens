@@ -4,7 +4,12 @@ import type { Scope } from '../../src/core/dump/header';
 import { buildPassEntries } from '../../src/core/passes/passEntries';
 import { assignPhases } from '../../src/core/phases/assignPhases';
 import { compileProfile } from '../../src/core/phases/profile';
-import { buildPassTree, type PassNode } from '../../src/core/passes/passTree';
+import {
+  availableModes,
+  buildPassTree,
+  type PassNode,
+  resolveMode,
+} from '../../src/core/passes/passTree';
 import { makeDumps } from './dumpBuilder';
 
 function render(nodes: readonly PassNode[], indent = ''): string[] {
@@ -147,6 +152,17 @@ describe('buildPassTree by phase', () => {
     ]);
   });
 
+  it('uses phase-then-scope groups for auto when a profile applies', () => {
+    const dumps = makeDumps([{ arg: 't-a', scope: 'f' }]);
+    const phases = assignPhases(dumps, profile);
+    const auto = buildPassTree(buildPassEntries(dumps), {
+      mode: 'auto',
+      showUnchanged: false,
+      phases,
+    });
+    expect(render(auto.nodes)).toEqual(['[a] 1/0', '  [func.func @f] 1/0', '    #1 t-a']);
+  });
+
   it('labels groups by run when the pipeline restarts', () => {
     const dumps = makeDumps([{ arg: 't-a' }, { arg: 't-b' }, { arg: 't-a' }]);
     const phases = assignPhases(dumps, profile);
@@ -160,5 +176,16 @@ describe('buildPassTree by phase', () => {
       '[Run 1 › b] 1/0',
       '[Run 2 › a] 1/0',
     ]);
+  });
+});
+
+describe('grouping modes', () => {
+  it('resolves auto and drops phase modes without a profile', () => {
+    expect(resolveMode('auto', true)).toBe('phase-scope');
+    expect(resolveMode('auto', false)).toBe('flat');
+    expect(resolveMode('phase', false)).toBe('flat');
+    expect(resolveMode('scope', false)).toBe('scope');
+    expect(availableModes(false)).toEqual(['flat', 'scope']);
+    expect(availableModes(true)).toEqual(['flat', 'scope', 'phase', 'phase-scope']);
   });
 });

@@ -1,10 +1,10 @@
-import { type DumpHeader, type Scope, scopeLabel } from './header';
+import { type DumpHeader, type Scope, scopeLabel, unknownHeader } from './header';
 import type { TextRange } from './textRange';
 
 /** Where a dump's text lives: a range of a single file, or a file in a tree folder. */
 export type DumpSource =
   | { kind: 'range'; headerLine: number; body: TextRange[] }
-  | { kind: 'file'; relPath: string; hasHeaderLine: boolean };
+  | { kind: 'file'; relPath: string; bodyStart: number };
 
 export interface Dump {
   /** Position in execution order. */
@@ -25,14 +25,7 @@ export interface Dump {
   source: DumpSource;
 }
 
-export const INPUT_HEADER: DumpHeader = {
-  when: 'After',
-  passName: 'Input',
-  passArg: 'input',
-  options: '',
-  scope: undefined,
-  failed: false,
-};
+export const INPUT_HEADER: DumpHeader = { ...unknownHeader(), passName: 'Input', passArg: 'input' };
 
 export function scopePathKey(scopePath: readonly Scope[]): string {
   return scopePath.map(scopeLabel).join(' > ');

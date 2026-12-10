@@ -8,6 +8,8 @@ import {
   type GroupingMode,
   type GroupNode,
   type PassNode,
+  resolveMode,
+  TOP_LEVEL,
 } from '../../core/passes/passTree';
 import { dumpFilePath } from '../../core/dump/loadSource';
 import { entryTitle, logUri } from '../dumpDocuments';
@@ -40,7 +42,7 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
 
   refresh(): void {
     const tree = buildPassTree(this.session.entries, {
-      mode: this.effectiveMode(),
+      mode: this.mode,
       showUnchanged: this.showUnchanged,
       phases: this.session.phases,
       filter: this.filter,
@@ -102,12 +104,8 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
     return item;
   }
 
-  /** Phase modes are only offered when a profile applies. */
   effectiveMode(): GroupingMode {
-    const hasPhases = this.session.phases !== undefined;
-    if (this.mode === 'auto') return hasPhases ? 'phase-scope' : 'flat';
-    if ((this.mode === 'phase' || this.mode === 'phase-scope') && !hasPhases) return 'flat';
-    return this.mode;
+    return resolveMode(this.mode, this.session.phases !== undefined);
   }
 
   getChildren(element?: PassListElement): PassListElement[] {
@@ -159,7 +157,7 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
     const header = entry.primary.header;
     const lines = [`**${header.passName}**`];
     if (header.options) lines.push(`Options: \`${header.options}\``);
-    lines.push(`Scope: ${scopeLabel(header.scope) || 'top level'}`);
+    lines.push(`Scope: ${scopeLabel(header.scope) || TOP_LEVEL}`);
     const source = this.session.source;
     if (source) lines.push(`File: ${dumpFilePath(source, entry.primary)}`);
     if (entry.primary.numberPath) lines.push(`Number path: ${entry.primary.numberPath.join('_')}`);
@@ -185,7 +183,7 @@ function phaseReasonText(reason: PhaseReason): string {
   }
 }
 
-export function groupDescription(group: GroupNode): string {
+function groupDescription(group: GroupNode): string {
   const passes = `${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}`;
   return group.hiddenCount > 0 ? `${passes} · ${group.hiddenCount} unchanged hidden` : passes;
 }
