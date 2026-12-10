@@ -1,4 +1,5 @@
 import type * as vscode from 'vscode';
+import { type LineStyles, lineStyles } from '../../core/nav/lineStyles';
 import type { NavState } from '../../core/nav/navState';
 import type { RenderedView } from '../../core/nav/render';
 import { layoutView, type ViewLines } from '../../core/nav/viewLines';
@@ -40,10 +41,12 @@ export class NavView {
 
   /** Why each line is shown; read by decorations and hovers. */
   lines!: ViewLines;
+  styles!: LineStyles;
 
   private render(): RenderedView {
     const { lines, rendered } = layoutView(this.graph, this.state);
     this.lines = lines;
+    this.styles = lineStyles(this.graph, this.state, lines, rendered);
     return rendered;
   }
 }

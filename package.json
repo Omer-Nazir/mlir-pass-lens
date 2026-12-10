@@ -537,6 +537,88 @@
         "id": "mlirPassLens.editor",
         "label": "MLIR Pass Lens"
       }
+    ],
+    "colors": [
+      {
+        "id": "mlirPassLens.focusBackground",
+        "description": "Navigation view: line background of the focus.",
+        "defaults": {
+          "dark": "#f2c94c26",
+          "light": "#f2c94c40",
+          "highContrast": "#f2c94c40",
+          "highContrastLight": "#f2c94c40"
+        }
+      },
+      {
+        "id": "mlirPassLens.focusForeground",
+        "description": "Navigation view: focus badge.",
+        "defaults": {
+          "dark": "#e2b93b",
+          "light": "#a07800",
+          "highContrast": "#ffd700",
+          "highContrastLight": "#a07800"
+        }
+      },
+      {
+        "id": "mlirPassLens.producerBackground",
+        "description": "Navigation view: line background of producers.",
+        "defaults": {
+          "dark": "#3794ff22",
+          "light": "#3794ff26",
+          "highContrast": "#3794ff40",
+          "highContrastLight": "#3794ff26"
+        }
+      },
+      {
+        "id": "mlirPassLens.producerForeground",
+        "description": "Navigation view: producer badge and region bar.",
+        "defaults": {
+          "dark": "#3794ff",
+          "light": "#0066bf",
+          "highContrast": "#6fc3ff",
+          "highContrastLight": "#0066bf"
+        }
+      },
+      {
+        "id": "mlirPassLens.consumerBackground",
+        "description": "Navigation view: line background of consumers.",
+        "defaults": {
+          "dark": "#ff8c0022",
+          "light": "#ff8c0026",
+          "highContrast": "#ff8c0040",
+          "highContrastLight": "#ff8c0026"
+        }
+      },
+      {
+        "id": "mlirPassLens.consumerForeground",
+        "description": "Navigation view: consumer badge and region bar.",
+        "defaults": {
+          "dark": "#ff8c00",
+          "light": "#b35c00",
+          "highContrast": "#ffa940",
+          "highContrastLight": "#b35c00"
+        }
+      },
+      {
+        "id": "mlirPassLens.relatedBackground",
+        "description": "Navigation view: line background of related ops.",
+        "defaults": {
+          "dark": "#a970ff1a",
+          "light": "#a970ff1f",
+          "highContrast": "#a970ff40",
+          "highContrastLight": "#a970ff1f"
+        }
+      },
+      {
+        "id": "mlirPassLens.relatedForeground",
+        "description": "Navigation view: related badge and region bar.",
+        "defaults": {
+          "dark": "#a970ff",
+          "light": "#7a3dd1",
+          "highContrast": "#c9a3ff",
+          "highContrastLight": "#7a3dd1"
+        }
+      }
     ]
   },
   "scripts": {

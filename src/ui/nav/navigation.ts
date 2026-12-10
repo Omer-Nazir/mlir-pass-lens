@@ -8,6 +8,7 @@ import { rebaseState } from '../../core/nav/rebase';
 import { GraphCache } from '../../core/ssa/graphCache';
 import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import type { Session } from '../session';
+import { NavDecorations } from './navDecorations';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 
@@ -17,9 +18,19 @@ export class Navigation implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private nextId = 1;
 
-  constructor(private readonly session: Session) {
+  private readonly decorations: NavDecorations;
+
+  constructor(
+    private readonly session: Session,
+    extensionUri: vscode.Uri,
+  ) {
+    this.decorations = new NavDecorations(vscode.Uri.joinPath(extensionUri, 'media'));
     this.disposables.push(
       this.documents,
+      this.decorations,
+      vscode.window.onDidChangeVisibleTextEditors((editors) => {
+        for (const editor of editors) this.decorate(editor);
+      }),
       vscode.workspace.registerTextDocumentContentProvider(NAV_SCHEME, this.documents),
       vscode.languages.registerFoldingRangeProvider({ scheme: NAV_SCHEME }, this.documents),
       vscode.workspace.onDidCloseTextDocument((doc) => {
@@ -107,6 +118,7 @@ export class Navigation implements vscode.Disposable {
       viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
       preview: false,
     });
+    this.decorate(editor);
     await this.foldGaps(editor, view);
   }
 
@@ -117,7 +129,20 @@ export class Navigation implements vscode.Disposable {
     const editor = vscode.window.visibleTextEditors.find(
       (e) => e.document.uri.toString() === view.uri.toString(),
     );
-    if (editor) await this.foldGaps(editor, view);
+    if (!editor) return;
+    // The editor shows the new content only after the change event; decorate after it.
+    await waitForContent(editor.document, view.rendered.text);
+    this.decorate(editor);
+    await this.foldGaps(editor, view);
+  }
+
+  private decorate(editor: vscode.TextEditor): void {
+    const view =
+      editor.document.uri.scheme === NAV_SCHEME
+        ? this.documents.get(editor.document.uri)
+        : undefined;
+    if (view && editor.document.getText() === view.rendered.text)
+      this.decorations.apply(editor, view.styles);
   }
 
   /** Gaps are folded by default (SPEC §5.2). */
@@ -206,4 +231,20 @@ function focusTitle(focus: Focus): string {
 function retarget(from: GraphCache, to: GraphCache, focus: Focus): Focus {
   const moved = rebaseState(from.graph, to.graph, { focus, points: new Map(), remaining: 'gaps' });
   return moved?.focus ?? focus;
+}
+
+/** Resolves once the document holds `text` (or after a short timeout). */
+function waitForContent(doc: vscode.TextDocument, text: string): Promise<void> {
+  if (doc.getText() === text) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = (): void => {
+      listener.dispose();
+      clearTimeout(timer);
+      resolve();
+    };
+    const listener = vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.document === doc && doc.getText() === text) done();
+    });
+    const timer = setTimeout(done, 1000);
+  });
 }
