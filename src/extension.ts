@@ -14,7 +14,10 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   const updateView = (): void => {
     passList.refresh();
-    view.description = passList.hiddenCount > 0 ? `${passList.hiddenCount} unchanged hidden` : '';
+    const parts: string[] = [];
+    if (session.phases) parts.push(`${session.phases.profile.name} profile`);
+    if (passList.hiddenCount > 0) parts.push(`${passList.hiddenCount} unchanged hidden`);
+    view.description = parts.join(' · ');
     void vscode.commands.executeCommand('setContext', 'mlirPassLens.loaded', !!session.source);
   };
 

@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 import type { Dump } from '../core/dump/dump';
 import { type LoadedSource, loadDumpFile, loadDumpFolder } from '../core/dump/loadSource';
+import { markContainerPasses } from '../core/passes/containerPasses';
 import { buildPassEntries, type PassEntry } from '../core/passes/passEntries';
+import { assignPhases, type PhaseAssignment } from '../core/phases/assignPhases';
+import { selectProfile } from '../core/phases/profile';
+import { builtInProfiles, userProfiles } from './phaseProfiles';
 
 /** The one loaded dump source and its pass entries. Loading another replaces it. */
 export class Session implements vscode.Disposable {
@@ -10,6 +14,8 @@ export class Session implements vscode.Disposable {
 
   source: LoadedSource | undefined;
   entries: PassEntry[] = [];
+  /** Phases from the first profile that applies, if any. */
+  phases: PhaseAssignment | undefined;
   /** Bumped on every load, so URIs of replaced dumps never resolve to new content. */
   generation = 0;
   private readonly entryByDump = new Map<Dump, PassEntry>();
@@ -58,6 +64,15 @@ export class Session implements vscode.Disposable {
     }
     this.source = source;
     this.entries = buildPassEntries(source.dumps);
+    this.phases = undefined;
+    const passArgs = source.dumps.map((d) => d.header.passArg);
+    const profile = selectProfile(userProfiles(), builtInProfiles(), passArgs);
+    if (profile) {
+      this.phases = assignPhases(source.dumps, profile);
+      if (profile.containerPasses) {
+        markContainerPasses(this.entries, source.dumps, profile.containerPasses);
+      }
+    }
     this.entryByDump.clear();
     for (const entry of this.entries) {
       if (entry.before) this.entryByDump.set(entry.before, entry);

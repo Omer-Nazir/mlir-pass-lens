@@ -1,7 +1,8 @@
 import { type Scope, scopeLabel } from '../dump/header';
+import type { PhaseAssignment } from '../phases/assignPhases';
 import type { PassEntry } from './passEntries';
 
-export type GroupingMode = 'flat' | 'scope';
+export type GroupingMode = 'flat' | 'scope' | 'phase' | 'phase-scope';
 
 export interface EntryNode {
   kind: 'entry';
@@ -27,6 +28,8 @@ export type PassNode = EntryNode | GroupNode;
 export interface PassTreeOptions {
   mode: GroupingMode;
   showUnchanged: boolean;
+  /** Needed by the phase modes; without it they fall back to flat. */
+  phases?: PhaseAssignment;
 }
 
 export interface PassTree {
@@ -40,9 +43,52 @@ export function isHideable(entry: PassEntry): boolean {
 }
 
 export function buildPassTree(entries: readonly PassEntry[], options: PassTreeOptions): PassTree {
-  const nodes = options.mode === 'flat' ? flat(entries, options) : byScope(entries, options);
+  const nodes = build(entries, options);
   const hiddenCount = options.showUnchanged ? 0 : entries.filter(isHideable).length;
   return { nodes, hiddenCount };
+}
+
+function build(entries: readonly PassEntry[], options: PassTreeOptions): PassNode[] {
+  const { mode, phases } = options;
+  if (mode === 'scope') return byScope(entries, options, 'scope:');
+  if ((mode === 'phase' || mode === 'phase-scope') && phases) {
+    return byPhase(entries, options, phases);
+  }
+  return flat(entries, options);
+}
+
+/**
+ * One group per (run, phase). Phases only move forward within a run, so
+ * groups in execution order are already in pipeline order.
+ */
+function byPhase(
+  entries: readonly PassEntry[],
+  options: PassTreeOptions,
+  phases: PhaseAssignment,
+): PassNode[] {
+  const groups: { group: GroupNode; entries: PassEntry[] }[] = [];
+  for (const entry of entries) {
+    const { run, phase } = phases.byDump[entry.primary.index] ?? { run: 1, phase: 'start' };
+    const id = `phase:${run}:${phase}`;
+    let last = groups[groups.length - 1];
+    if (last?.group.id !== id) {
+      const label = phases.runCount > 1 ? `Run ${run} › ${phase}` : phase;
+      last = { group: makeGroup(id, label), entries: [] };
+      groups.push(last);
+    }
+    last.entries.push(entry);
+  }
+  for (const { group, entries: inGroup } of groups) {
+    for (const entry of inGroup) {
+      if (!entry.isContainer) group.passCount++;
+      if (isHideable(entry) && !options.showUnchanged) group.hiddenCount++;
+    }
+    group.children =
+      options.mode === 'phase-scope'
+        ? byScope(inGroup, options, `${group.id}/scope:`)
+        : flat(inGroup, options);
+  }
+  return pruneEmpty(groups.map((g) => g.group));
 }
 
 function flat(entries: readonly PassEntry[], options: PassTreeOptions): PassNode[] {
@@ -62,8 +108,12 @@ const TOP_LEVEL = 'top level';
  * entries and sub-groups are interleaved in execution order, a sub-group
  * placed where its first pass ran.
  */
-function byScope(entries: readonly PassEntry[], options: PassTreeOptions): PassNode[] {
-  const root: GroupNode = makeGroup('scope:', TOP_LEVEL);
+function byScope(
+  entries: readonly PassEntry[],
+  options: PassTreeOptions,
+  idPrefix: string,
+): PassNode[] {
+  const root: GroupNode = makeGroup(idPrefix, TOP_LEVEL);
   const groups = new Map<string, GroupNode>();
   const placed = new Set<GroupNode>();
 
@@ -72,7 +122,7 @@ function byScope(entries: readonly PassEntry[], options: PassTreeOptions): PassN
     // Single files give top-level dumps no scope; they still get a group.
     const segments = path.length > 0 ? path.map(scopeLabel) : [TOP_LEVEL];
     let parent = root;
-    let id = 'scope:';
+    let id = idPrefix;
     for (const segment of segments) {
       id += `/${segment}`;
       let group = groups.get(id);

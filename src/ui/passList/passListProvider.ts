@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { scopeLabel } from '../../core/dump/header';
 import type { PassEntry } from '../../core/passes/passEntries';
+import type { PhaseReason } from '../../core/phases/assignPhases';
 import {
   buildPassTree,
   type EntryNode,
@@ -26,19 +27,29 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   private roots: PassListElement[] = [];
   hiddenCount = 0;
 
-  mode: GroupingMode = 'flat';
+  /** The chosen mode; `auto` resolves per source (SPEC §3.2). */
+  mode: GroupingMode | 'auto' = 'auto';
   showUnchanged = false;
 
   constructor(private readonly session: Session) {}
 
   refresh(): void {
     const tree = buildPassTree(this.session.entries, {
-      mode: this.mode,
+      mode: this.effectiveMode(),
       showUnchanged: this.showUnchanged,
+      phases: this.session.phases,
     });
     this.hiddenCount = tree.hiddenCount;
     this.roots = this.session.source?.log.length ? [...tree.nodes, { kind: 'log' }] : tree.nodes;
     this.changed.fire(undefined);
+  }
+
+  /** Phase modes are only offered when a profile applies. */
+  effectiveMode(): GroupingMode {
+    const hasPhases = this.session.phases !== undefined;
+    if (this.mode === 'auto') return hasPhases ? 'phase-scope' : 'flat';
+    if ((this.mode === 'phase' || this.mode === 'phase-scope') && !hasPhases) return 'flat';
+    return this.mode;
   }
 
   getChildren(element?: PassListElement): PassListElement[] {
@@ -94,12 +105,25 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
     const source = this.session.source;
     if (source) lines.push(`File: ${dumpFilePath(source, entry.primary)}`);
     if (entry.primary.numberPath) lines.push(`Number path: ${entry.primary.numberPath.join('_')}`);
+    const phase = this.session.phases?.byDump[entry.primary.index];
+    if (phase) lines.push(`Phase: ${phase.phase} (${phaseReasonText(phase.reason)})`);
     if (entry.isContainer) lines.push('Container: repeats the changes of its nested passes');
     else if (entry.unchanged) lines.push('Unchanged');
     if (header.failed) lines.push('Failed');
     const md = new vscode.MarkdownString(lines.join('\n\n'));
     md.supportHtml = false;
     return md;
+  }
+}
+
+function phaseReasonText(reason: PhaseReason): string {
+  switch (reason.kind) {
+    case 'rule':
+      return `rule \`${reason.rule.match.source}\``;
+    case 'heldBack':
+      return `inherited; rule \`${reason.rule.match.source}\` matched ${reason.rule.phase}, but look-ahead held it back`;
+    case 'inherited':
+      return 'inherited';
   }
 }
 

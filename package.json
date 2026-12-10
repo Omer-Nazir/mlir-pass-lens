@@ -94,6 +94,108 @@
           "group": "1_open@3"
         }
       ]
+    },
+    "configuration": {
+      "title": "MLIR Pass Lens",
+      "properties": {
+        "mlirPassLens.passListGrouping": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "flat",
+            "scope",
+            "phase",
+            "phase-scope"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "By phase, then scope when a phase profile applies, otherwise flat",
+            "One list in execution order",
+            "A group per scope",
+            "A group per phase",
+            "Phase groups split into scope groups"
+          ],
+          "description": "How the pass list is grouped."
+        },
+        "mlirPassLens.phaseProfiles": {
+          "type": "array",
+          "default": [],
+          "description": "Extra phase profiles. A profile with the same name as a built-in one replaces it.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "detect",
+              "phases",
+              "rules"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "detect": {
+                "type": "string",
+                "description": "Regex; the profile applies when a pass argument matches."
+              },
+              "phases": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Phase names in pipeline order."
+              },
+              "rules": {
+                "type": "array",
+                "description": "First matching rule wins.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "match",
+                    "phase"
+                  ],
+                  "properties": {
+                    "match": {
+                      "type": "string"
+                    },
+                    "phase": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "nestedPriority": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "containerPasses": {
+                "type": "string"
+              },
+              "lookAhead": {
+                "type": "integer",
+                "minimum": 1,
+                "default": 3
+              },
+              "restart": {
+                "type": "object",
+                "properties": {
+                  "earlyUntil": {
+                    "type": "string"
+                  },
+                  "lateFrom": {
+                    "type": "string"
+                  },
+                  "confirm": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "scripts": {

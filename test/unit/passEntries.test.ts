@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadDumpFile, readDumpText } from '../../src/core/dump/loadSource';
+import { markContainerPasses } from '../../src/core/passes/containerPasses';
 import { buildPassEntries, type PassEntry } from '../../src/core/passes/passEntries';
 import { makeDumps } from './dumpBuilder';
 import { FIXTURES } from './fixture';
@@ -106,5 +107,32 @@ describe('buildPassEntries on a single file', () => {
     expect(entries.map((e) => e.unchanged)).toEqual([false, true, false, false]);
     expect(entries[2]!.after).toBeUndefined();
     expect(await readDumpText(source, entries[3]!.after!)).toContain('arith.constant 0');
+  });
+});
+
+describe('markContainerPasses', () => {
+  const adaptor = /^adaptor$/;
+  it('marks a named container only when nested passes were dumped', () => {
+    const dumps = makeDumps([
+      { arg: 'cse', scope: 'f' },
+      { arg: 'adaptor' },
+      { arg: 'adaptor' },
+      { when: 'Before', arg: 'adaptor' },
+      { when: 'Before', arg: 'cse', scope: 'f' },
+      { when: 'After', arg: 'cse', scope: 'f' },
+      { when: 'After', arg: 'adaptor' },
+      { when: 'Before', arg: 'adaptor' },
+      { when: 'After', arg: 'adaptor' },
+    ]);
+    const entries = buildPassEntries(dumps);
+    markContainerPasses(entries, dumps, adaptor);
+    expect(entries.map((e) => [e.primary.header.passArg, e.isContainer])).toEqual([
+      ['cse', false],
+      ['adaptor', true],
+      ['adaptor', false],
+      ['cse', false],
+      ['adaptor', true],
+      ['adaptor', false],
+    ]);
   });
 });

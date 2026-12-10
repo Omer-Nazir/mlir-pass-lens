@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Dump } from '../../src/core/dump/dump';
 import type { Scope } from '../../src/core/dump/header';
 import { buildPassEntries } from '../../src/core/passes/passEntries';
+import { assignPhases } from '../../src/core/phases/assignPhases';
+import { compileProfile } from '../../src/core/phases/profile';
 import { buildPassTree, type PassNode } from '../../src/core/passes/passTree';
 import { makeDumps } from './dumpBuilder';
 
@@ -97,6 +99,66 @@ describe('buildPassTree', () => {
       '  #1 a',
       '[func.func @f] 2/1',
       '  #2 b',
+    ]);
+  });
+});
+
+describe('buildPassTree by phase', () => {
+  const profile = (() => {
+    const r = compileProfile({
+      name: 't',
+      detect: '^t-',
+      phases: ['a', 'b'],
+      rules: [
+        { match: '^t-a', phase: 'a' },
+        { match: '^t-b', phase: 'b' },
+      ],
+      lookAhead: 1,
+      restart: { earlyUntil: 'a', lateFrom: 'b', confirm: 1 },
+    });
+    if ('error' in r) throw new Error(r.error);
+    return r.profile;
+  })();
+
+  it('groups by phase with start hidden when empty', () => {
+    const dumps = makeDumps([
+      { arg: 'cse' },
+      { arg: 't-a' },
+      { arg: 'x', content: 'content-1' },
+      { arg: 't-b', scope: 'f' },
+    ]);
+    const entries = buildPassEntries(dumps);
+    const phases = assignPhases(dumps, profile);
+    expect(
+      render(buildPassTree(entries, { mode: 'phase', showUnchanged: false, phases }).nodes),
+    ).toEqual(['[start] 1/0', '  #1 cse', '[a] 2/1', '  #2 t-a', '[b] 1/0', '  #4 t-b']);
+    expect(
+      render(buildPassTree(entries, { mode: 'phase-scope', showUnchanged: false, phases }).nodes),
+    ).toEqual([
+      '[start] 1/0',
+      '  [top level] 1/0',
+      '    #1 cse',
+      '[a] 2/1',
+      '  [top level] 2/1',
+      '    #2 t-a',
+      '[b] 1/0',
+      '  [func.func @f] 1/0',
+      '    #4 t-b',
+    ]);
+  });
+
+  it('labels groups by run when the pipeline restarts', () => {
+    const dumps = makeDumps([{ arg: 't-a' }, { arg: 't-b' }, { arg: 't-a' }]);
+    const phases = assignPhases(dumps, profile);
+    const tree = buildPassTree(buildPassEntries(dumps), {
+      mode: 'phase',
+      showUnchanged: false,
+      phases,
+    });
+    expect(render(tree.nodes).filter((l) => l.startsWith('['))).toEqual([
+      '[Run 1 › a] 1/0',
+      '[Run 1 › b] 1/0',
+      '[Run 2 › a] 1/0',
     ]);
   });
 });
