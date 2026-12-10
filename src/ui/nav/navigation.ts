@@ -1,0 +1,209 @@
+import { basename } from 'node:path';
+import * as vscode from 'vscode';
+import { dumpRangeAt } from '../../core/dump/dumpRange';
+import { parseHeader } from '../../core/dump/header';
+import { focusAt } from '../../core/nav/focusAt';
+import { type Focus, initialState, type NavState, type RemainingIr } from '../../core/nav/navState';
+import { rebaseState } from '../../core/nav/rebase';
+import { GraphCache } from '../../core/ssa/graphCache';
+import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
+import type { Session } from '../session';
+import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
+import { type NavSource, NavView } from './navView';
+
+/** Opens navigation views and keeps them in step with their state and source. */
+export class Navigation implements vscode.Disposable {
+  readonly documents = new NavDocumentProvider();
+  private readonly disposables: vscode.Disposable[] = [];
+  private nextId = 1;
+
+  constructor(private readonly session: Session) {
+    this.disposables.push(
+      this.documents,
+      vscode.workspace.registerTextDocumentContentProvider(NAV_SCHEME, this.documents),
+      vscode.languages.registerFoldingRangeProvider({ scheme: NAV_SCHEME }, this.documents),
+      vscode.workspace.onDidCloseTextDocument((doc) => {
+        if (doc.uri.scheme === NAV_SCHEME) this.documents.remove(doc.uri);
+      }),
+      vscode.workspace.onDidChangeTextDocument((e) => this.sourceChanged(e.document)),
+      vscode.commands.registerCommand('mlirPassLens.navigateValue', () =>
+        this.navigateFromEditor(),
+      ),
+      vscode.commands.registerCommand('mlirPassLens.toggleRemainingIr', () =>
+        this.withActiveView((view) =>
+          this.update(view, {
+            ...view.state,
+            remaining: view.state.remaining === 'gaps' ? 'hidden' : 'gaps',
+          }),
+        ),
+      ),
+    );
+  }
+
+  /** The view shown in the active editor, if it is a navigation view. */
+  activeView(): NavView | undefined {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    return uri?.scheme === NAV_SCHEME ? this.documents.get(uri) : undefined;
+  }
+
+  withActiveView(action: (view: NavView) => unknown): unknown {
+    const view = this.activeView();
+    return view ? action(view) : undefined;
+  }
+
+  /** Navigate Value: a new view focused on the value or op under the cursor (SPEC §5.1). */
+  private async navigateFromEditor(): Promise<void> {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) return;
+    const doc = editor.document;
+    const lines = doc.getText().split(/\r?\n/);
+    const cursor = editor.selection.active;
+    // Single-file dumps: only the dump that holds the cursor is analysed.
+    const range = dumpRangeAt(lines, cursor.line);
+    const cache = new GraphCache(lines.slice(range.start, range.end + 1).join('\n'));
+    const focus = focusAt(cache.graph, cursor.line - range.start, cursor.character);
+    if (!focus) {
+      void vscode.window.showInformationMessage(
+        'Put the cursor on an SSA value or an op line first.',
+      );
+      return;
+    }
+    const label = this.sourceLabel(doc, lines, range.start);
+    await this.open(this.createView({ uri: doc.uri, startLine: range.start, label }, cache, focus));
+  }
+
+  /** Opens a view on `focus` in a new tab with its own state (Open in New View, SPEC §5.6). */
+  async openNewView(from: NavView, focus: Focus): Promise<void> {
+    // Its own cache, so a source edit rebuilds and rebases each view once.
+    const cache = new GraphCache(from.graph.structure.scanned.lines.join('\n'));
+    await this.open(this.createView(from.source, cache, retarget(from.cache, cache, focus)));
+  }
+
+  private createView(source: NavSource, cache: GraphCache, focus: Focus): NavView {
+    const remaining = vscode.workspace
+      .getConfiguration('mlirPassLens')
+      .get<RemainingIr>('navigation.remainingIr', 'gaps');
+    const title = `${focusTitle(focus)} · ${source.label}`.replace(/[/\\]/g, '_');
+    // A .mlir path lets the MLIR language extension highlight the view.
+    const name = title.endsWith('.mlir') ? title : `${title}.mlir`;
+    const uri = vscode.Uri.from({ scheme: NAV_SCHEME, path: `/${this.nextId++}/${name}` });
+    // Each view gets its own cache: a source edit rebuilds and rebases each view once.
+    const own = new GraphCache(cache.graph.structure.scanned.lines.join('\n'));
+    return new NavView(
+      uri,
+      source,
+      own,
+      initialState(own.graph, retarget(cache, own, focus), remaining),
+    );
+  }
+
+  private async open(view: NavView): Promise<void> {
+    this.documents.add(view);
+    const beside = vscode.workspace
+      .getConfiguration('mlirPassLens')
+      .get<boolean>('navigation.openBeside', false);
+    const doc = await vscode.workspace.openTextDocument(view.uri);
+    const editor = await vscode.window.showTextDocument(doc, {
+      viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
+      preview: false,
+    });
+    await this.foldGaps(editor, view);
+  }
+
+  /** Applies a new state to a view and re-renders it. */
+  async update(view: NavView, state: NavState): Promise<void> {
+    view.setState(state);
+    this.documents.refresh(view);
+    const editor = vscode.window.visibleTextEditors.find(
+      (e) => e.document.uri.toString() === view.uri.toString(),
+    );
+    if (editor) await this.foldGaps(editor, view);
+  }
+
+  /** Gaps are folded by default (SPEC §5.2). */
+  private async foldGaps(editor: vscode.TextEditor, view: NavView): Promise<void> {
+    if (view.rendered.gaps.length === 0) return;
+    // Folding ranges are recomputed after the content changes; wait for that.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (vscode.window.activeTextEditor !== editor) return;
+    await vscode.commands.executeCommand('editor.fold', {
+      selectionLines: view.rendered.gaps.map((g) => g.line),
+      levels: 1,
+    });
+  }
+
+  /**
+   * A source document changed: rebuild the graph of views on it and carry
+   * their state over (SPEC §6 intro). If the focus is gone, keep the last
+   * good view and say so.
+   */
+  private sourceChanged(doc: vscode.TextDocument): void {
+    if (doc.uri.scheme === NAV_SCHEME) return;
+    for (const view of this.documents.all()) {
+      if (view.source.uri.toString() !== doc.uri.toString()) continue;
+      const lines = doc.getText().split(/\r?\n/);
+      const range = dumpRangeAt(lines, Math.min(view.source.startLine, lines.length - 1));
+      const old = view.graph;
+      if (!view.cache.update(lines.slice(range.start, range.end + 1).join('\n'))) continue;
+      const state = rebaseState(old, view.graph, view.state);
+      if (state) {
+        void this.update(view, state);
+        continue;
+      }
+      view.cache.rollback();
+      void vscode.window
+        .showWarningMessage(
+          'The focus of a navigation view no longer exists in its source.',
+          'Close',
+          'Pick new focus',
+        )
+        .then((choice) => this.focusLost(view, choice));
+    }
+  }
+
+  private async focusLost(view: NavView, choice: string | undefined): Promise<void> {
+    if (choice === 'Close') {
+      const tab = vscode.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .find(
+          (t) =>
+            t.input instanceof vscode.TabInputText &&
+            t.input.uri.toString() === view.uri.toString(),
+        );
+      if (tab) await vscode.window.tabGroups.close(tab);
+    } else if (choice === 'Pick new focus') {
+      await vscode.window.showTextDocument(view.source.uri);
+      void vscode.window.showInformationMessage(
+        'Put the cursor on a value and run Navigate Value.',
+      );
+    }
+  }
+
+  /** The pass argument of the dump, or the file name (SPEC §5.1 tab title). */
+  private sourceLabel(doc: vscode.TextDocument, lines: readonly string[], start: number): string {
+    if (doc.uri.scheme === DUMP_SCHEME) {
+      const dump = dumpOfUri(this.session, doc.uri);
+      if (dump) return dump.header.passArg;
+    }
+    if (start > 0) {
+      const header = parseHeader(lines[start - 1]!);
+      if (header.passArg) return header.passArg;
+    }
+    return basename(doc.uri.path);
+  }
+
+  dispose(): void {
+    for (const d of this.disposables) d.dispose();
+  }
+}
+
+function focusTitle(focus: Focus): string {
+  if (focus.value) return focus.value.name;
+  return focus.node.kind === 'op' ? focus.node.op.name : focus.node.value.name;
+}
+
+/** The same focus in another cache's graph (built from the same text). */
+function retarget(from: GraphCache, to: GraphCache, focus: Focus): Focus {
+  const moved = rebaseState(from.graph, to.graph, { focus, points: new Map(), remaining: 'gaps' });
+  return moved?.focus ?? focus;
+}

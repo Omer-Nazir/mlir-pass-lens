@@ -28,6 +28,8 @@ export interface Region {
    * declare its arguments (`} count(%arg2: index) -> (index) {`).
    */
   opener: { start: number; end: number } | undefined;
+  /** The `}` statement that closes it; undefined in truncated text. */
+  closer: { start: number; end: number } | undefined;
 }
 
 export interface Block {
@@ -74,6 +76,7 @@ export function parseStructure(text: string): IrStructure {
     } else if (st.kind === 'close') {
       if (open.length === 1) continue; // A stray `}`: nothing to close.
       const region = open.pop()!;
+      region.closer = { start: st.startLine, end: st.endLine };
       const owner = region.owner!;
       owner.endLine = st.endLine;
       if (st.opensRegion) {
@@ -103,7 +106,7 @@ export function parseStructure(text: string): IrStructure {
 }
 
 function newRegion(owner: Op | undefined, index: number, parent: Block | undefined): Region {
-  const region: Region = { owner, index, blocks: [], parent, opener: undefined };
+  const region: Region = { owner, index, blocks: [], parent, opener: undefined, closer: undefined };
   owner?.regions.push(region);
   newBlock(region);
   return region;

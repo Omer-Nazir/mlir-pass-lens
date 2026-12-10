@@ -1,0 +1,63 @@
+import type { SsaGraph, Value } from '../ssa/graph';
+import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
+import type { Op } from '../ssa/structure';
+import { type Node, type Point, pointKey } from './dataflow';
+import type { Focus, NavState } from './navState';
+
+/**
+ * Carries a view's state to a rebuilt graph (SPEC §6 intro): the focus and
+ * each expansion point are found again by their identity keys; points that
+ * no longer resolve are dropped. Undefined when the focus itself is gone.
+ */
+export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavState | undefined {
+  const op = (o: Op): Op | undefined => findOp(to, opKey(from, o));
+  const value = (v: Value): Value | undefined => findValue(to, valueKey(from, v));
+  const node = (n: Node): Node | undefined => {
+    if (n.kind === 'op') {
+      const found = op(n.op);
+      return found && { kind: 'op', op: found };
+    }
+    const found = value(n.value);
+    return found && { kind: 'argument', value: found };
+  };
+
+  const focusNode = node(state.focus.node);
+  if (!focusNode) return undefined;
+  const focusValue = state.focus.value && value(state.focus.value);
+  if (state.focus.value && !focusValue) return undefined;
+  const focus: Focus = { node: focusNode, value: focusValue };
+
+  const points = new Map<string, Point>();
+  for (const point of state.points.values()) {
+    const moved = rebasePoint(point, op, value, to);
+    if (moved) points.set(pointKey(moved), moved);
+  }
+  return { ...state, focus, points };
+}
+
+function rebasePoint(
+  point: Point,
+  op: (o: Op) => Op | undefined,
+  value: (v: Value) => Value | undefined,
+  to: SsaGraph,
+): Point | undefined {
+  switch (point.kind) {
+    case 'producers': {
+      const found = op(point.op);
+      return found && { kind: 'producers', op: found };
+    }
+    case 'operand': {
+      const found = op(point.op);
+      if (!found || point.slot >= to.info[found.id]!.operands.length) return undefined;
+      return { kind: 'operand', op: found, slot: point.slot };
+    }
+    case 'argumentProducer': {
+      const found = value(point.value);
+      return found && { kind: 'argumentProducer', value: found };
+    }
+    case 'consumers': {
+      const found = value(point.value);
+      return found && { kind: 'consumers', value: found };
+    }
+  }
+}

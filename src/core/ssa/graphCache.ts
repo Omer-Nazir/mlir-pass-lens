@@ -18,13 +18,24 @@ export class GraphCache {
     this.graph = buildGraph(text);
   }
 
+  private previous: { text: string; graph: SsaGraph } | undefined;
+
   /** Rebuilds when the text differs; returns whether it did. */
   update(text: string): boolean {
     if (text === this.text) return false;
+    this.previous = { text: this.text, graph: this.graph };
     this.text = text;
     this.graph = buildGraph(text);
     this.builds++;
     return true;
+  }
+
+  /** Goes back to the graph before the last update, to keep the last good view. */
+  rollback(): void {
+    if (!this.previous) return;
+    this.text = this.previous.text;
+    this.graph = this.previous.graph;
+    this.previous = undefined;
   }
 }
 

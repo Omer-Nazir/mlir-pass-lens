@@ -154,6 +154,17 @@
         "title": "Show Locations",
         "category": "MLIR Pass Lens",
         "icon": "$(eye-closed)"
+      },
+      {
+        "command": "mlirPassLens.navigateValue",
+        "title": "Navigate Value",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.toggleRemainingIr",
+        "title": "Show / Hide Remaining IR",
+        "category": "MLIR Pass Lens",
+        "icon": "$(fold)"
       }
     ],
     "menus": {
@@ -229,6 +240,14 @@
         {
           "command": "mlirPassLens.keepLocations",
           "when": "mlirPassLens.stripLocations"
+        },
+        {
+          "command": "mlirPassLens.navigateValue",
+          "when": "editorLangId == mlir || resourceExtname == .mlir"
+        },
+        {
+          "command": "mlirPassLens.toggleRemainingIr",
+          "when": "resourceScheme == mlir-pass-lens-nav"
         }
       ],
       "view/item/context": [
@@ -356,6 +375,30 @@
           "command": "mlirPassLens.keepLocations",
           "when": "resourceScheme == mlir-pass-lens-dump && isInDiffEditor && mlirPassLens.diffHasLocations && mlirPassLens.stripLocations",
           "group": "navigation@1"
+        },
+        {
+          "command": "mlirPassLens.toggleRemainingIr",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "navigation@1"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "mlirPassLens.editor",
+          "group": "navigation@90",
+          "when": "editorLangId == mlir || resourceExtname == .mlir"
+        }
+      ],
+      "mlirPassLens.editor": [
+        {
+          "command": "mlirPassLens.navigateValue",
+          "when": "resourceScheme != mlir-pass-lens-nav",
+          "group": "1_navigate@1"
+        },
+        {
+          "command": "mlirPassLens.openAsDumpFile",
+          "when": "resourceScheme == file",
+          "group": "1_navigate@2"
         }
       ]
     },
@@ -468,12 +511,30 @@
           "type": "boolean",
           "default": true,
           "description": "Strip loc(...) and #loc lines in diffs opened by MLIR Pass Lens. The diff title-bar toggle updates it."
+        },
+        "mlirPassLens.navigation.remainingIr": {
+          "type": "string",
+          "enum": [
+            "gaps",
+            "hidden"
+          ],
+          "default": "gaps",
+          "description": "Initial mode for new navigation views: the rest of the IR as folded gaps, or hidden."
+        },
+        "mlirPassLens.navigation.openBeside": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open navigation views beside the source instead of in the same group."
         }
       }
     },
     "submenus": [
       {
         "id": "mlirPassLens.explorer",
+        "label": "MLIR Pass Lens"
+      },
+      {
+        "id": "mlirPassLens.editor",
         "label": "MLIR Pass Lens"
       }
     ]

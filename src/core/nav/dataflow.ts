@@ -1,0 +1,179 @@
+import { producersOf, type SsaGraph, type Value } from '../ssa/graph';
+import type { Op } from '../ssa/structure';
+
+/**
+ * A node of the navigation graph: an op, or a block argument (which has no
+ * producer op and is shown where it is declared, SPEC §6.4).
+ */
+export type Node = { kind: 'op'; op: Op } | { kind: 'argument'; value: Value };
+
+export function nodeKey(node: Node): string {
+  return node.kind === 'op' ? `op:${node.op.id}` : `arg:${node.value.id}`;
+}
+
+/** The node that defines a value: its op, or the argument itself. */
+export function nodeOfValue(value: Value): Node {
+  return value.def.kind === 'result'
+    ? { kind: 'op', op: value.def.op }
+    : { kind: 'argument', value };
+}
+
+/**
+ * An expansion point (SPEC §5.4). Producer points are an op (all its
+ * operands and captures), one operand slot, or a bound block argument (walk
+ * through to its operand). Consumer points are values (results, or a block
+ * argument).
+ */
+export type Point =
+  | { kind: 'producers'; op: Op }
+  | { kind: 'operand'; op: Op; slot: number }
+  | { kind: 'argumentProducer'; value: Value }
+  | { kind: 'consumers'; value: Value };
+
+export function pointKey(point: Point): string {
+  switch (point.kind) {
+    case 'producers':
+      return `P:${point.op.id}`;
+    case 'operand':
+      return `O:${point.op.id}:${point.slot}`;
+    case 'argumentProducer':
+      return `A:${point.value.id}`;
+    case 'consumers':
+      return `C:${point.value.id}`;
+  }
+}
+
+/** The node an expansion point belongs to. */
+export function pointOwner(point: Point): Node {
+  switch (point.kind) {
+    case 'producers':
+    case 'operand':
+      return { kind: 'op', op: point.op };
+    case 'argumentProducer':
+      return { kind: 'argument', value: point.value };
+    case 'consumers':
+      return nodeOfValue(point.value);
+  }
+}
+
+/** The value a bound block argument stands for (`%acc` → `%init`), if any. */
+export function boundValue(graph: SsaGraph, value: Value): Value | undefined {
+  if (value.def.kind !== 'argument' || !value.def.binding) return undefined;
+  const { op, operand } = value.def.binding;
+  return graph.info[op.id]!.operands[operand];
+}
+
+/** The nodes one step away along an expansion point's edges. */
+export function pointTargets(graph: SsaGraph, point: Point): Node[] {
+  switch (point.kind) {
+    case 'producers':
+      return producersOf(graph, point.op).map((p) => nodeOfValue(p.value));
+    case 'operand': {
+      const value = graph.info[point.op.id]!.operands[point.slot];
+      return value ? [nodeOfValue(value)] : [];
+    }
+    case 'argumentProducer': {
+      const value = boundValue(graph, point.value);
+      return value ? [nodeOfValue(value)] : [];
+    }
+    case 'consumers':
+      return uniqueNodes(point.value.uses.map((u) => ({ kind: 'op', op: u.op })));
+  }
+}
+
+/** Every producer point a node has (for roles and the gutter). */
+export function producerPoints(graph: SsaGraph, node: Node): Point[] {
+  if (node.kind === 'op')
+    return producersOf(graph, node.op).length > 0 ? [{ kind: 'producers', op: node.op }] : [];
+  return boundValue(graph, node.value) ? [{ kind: 'argumentProducer', value: node.value }] : [];
+}
+
+/** The values a node defines: an op's results, or the argument. */
+export function definedValues(graph: SsaGraph, node: Node): Value[] {
+  return node.kind === 'op' ? graph.info[node.op.id]!.results : [node.value];
+}
+
+/** Every consumer point a node has. */
+export function consumerPoints(graph: SsaGraph, node: Node): Point[] {
+  return definedValues(graph, node)
+    .filter((v) => v.uses.length > 0)
+    .map((value) => ({ kind: 'consumers', value }));
+}
+
+/** Producer edges: the nodes this node depends on directly. */
+export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
+  return producerPoints(graph, node).flatMap((p) => pointTargets(graph, p));
+}
+
+/**
+ * Consumer edges: users of the node's values, plus block arguments bound to
+ * them (`%init` flows on into `%acc`).
+ */
+export function consumerNeighbours(
+  graph: SsaGraph,
+  node: Node,
+  boundTo: Map<Value, Value[]>,
+): Node[] {
+  const values = definedValues(graph, node);
+  return uniqueNodes([
+    ...values.flatMap((v) => v.uses.map((u): Node => ({ kind: 'op', op: u.op }))),
+    ...values.flatMap((v) =>
+      (boundTo.get(v) ?? []).map((arg): Node => ({ kind: 'argument', value: arg })),
+    ),
+  ]);
+}
+
+/** Block arguments bound to each value, the reverse of `boundValue`. */
+export function bindingIndex(graph: SsaGraph): Map<Value, Value[]> {
+  const index = new Map<Value, Value[]>();
+  for (const value of graph.values) {
+    const bound = boundValue(graph, value);
+    if (!bound) continue;
+    const list = index.get(bound);
+    if (list) list.push(value);
+    else index.set(bound, [value]);
+  }
+  return index;
+}
+
+export type Role = 'focus' | 'producer' | 'consumer' | 'related';
+
+/**
+ * Roles relative to the focus in the whole data-flow graph (SPEC §5.5),
+ * independent of how a node was revealed: producers are what the focus
+ * depends on transitively, consumers what depends on it; anything else is
+ * related.
+ */
+export function computeRoles(graph: SsaGraph, focus: Node): Map<string, Role> {
+  const roles = new Map<string, Role>();
+  const boundTo = bindingIndex(graph);
+  const walk = (neighbours: (n: Node) => Node[], role: Role): void => {
+    const queue = [focus];
+    while (queue.length > 0) {
+      for (const next of neighbours(queue.pop()!)) {
+        const key = nodeKey(next);
+        if (roles.has(key)) continue;
+        roles.set(key, role);
+        queue.push(next);
+      }
+    }
+  };
+  roles.set(nodeKey(focus), 'focus');
+  walk((n) => producerNeighbours(graph, n), 'producer');
+  walk((n) => consumerNeighbours(graph, n, boundTo), 'consumer');
+  return roles;
+}
+
+export function roleOf(roles: Map<string, Role>, node: Node): Role {
+  return roles.get(nodeKey(node)) ?? 'related';
+}
+
+function uniqueNodes(nodes: Node[]): Node[] {
+  const seen = new Set<string>();
+  return nodes.filter((n) => {
+    const key = nodeKey(n);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
