@@ -14,7 +14,7 @@ import {
   type Target,
   targetAt,
 } from '../../core/nav/actions';
-import { focusAt } from '../../core/nav/focusAt';
+import { focusAt, nameAt } from '../../core/nav/focusAt';
 import { type Focus, initialState, type NavState, type RemainingIr } from '../../core/nav/navState';
 import { rebaseState } from '../../core/nav/rebase';
 import { GraphCache } from '../../core/ssa/graphCache';
@@ -87,6 +87,11 @@ export class Navigation implements vscode.Disposable {
           if (result) await this.update(at.view, result);
         }),
       ),
+      vscode.languages.registerDefinitionProvider(
+        { scheme: NAV_SCHEME },
+        { provideDefinition: (doc, position) => this.definition(doc, position) },
+      ),
+      vscode.commands.registerCommand('mlirPassLens.revealInSource', () => this.revealInSource()),
       vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepHistory('undo')),
       vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepHistory('redo')),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateHistoryContext()),
@@ -94,6 +99,45 @@ export class Navigation implements vscode.Disposable {
         this.withActiveView((view) => this.update(view, resetView(view.graph, view.state))),
       ),
     ];
+  }
+
+  /**
+   * Go to Definition inside the view (SPEC §5.2). A hidden definition is
+   * revealed by expanding that operand, so undo hides it again.
+   */
+  private async definition(
+    doc: vscode.TextDocument,
+    position: vscode.Position,
+  ): Promise<vscode.Location | undefined> {
+    const view = this.documents.get(doc.uri);
+    const at = view && sourcePosition(view, position);
+    if (!view || !at) return undefined;
+    const name = nameAt(view.graph, at.line, at.character);
+    if (!name) return undefined;
+    const def = name.value.span;
+    if (!isShown(view, def.line) && name.use) {
+      const target = targetAt(view.graph, at.line, at.character);
+      if (target) await this.update(view, expandProducers(view.graph, view.state, target));
+    }
+    const line = view.rendered.docLineOf.get(def.line);
+    if (line === undefined) return undefined;
+    return new vscode.Location(view.uri, new vscode.Range(line, def.start, line, def.end));
+  }
+
+  /** Reveal in Source: the current line in the original dump or file (SPEC §5.2). */
+  private async revealInSource(): Promise<void> {
+    const editor = vscode.window.activeTextEditor;
+    const view = this.activeView();
+    if (!editor || !view) return;
+    const line = view.rendered.lines[editor.selection.active.line];
+    if (!line) return;
+    const source = (line.kind === 'gap' ? line.start : line.source) + view.source.startLine;
+    const character = line.kind === 'gap' ? 0 : editor.selection.active.character;
+    const position = new vscode.Position(source, character);
+    await vscode.window.showTextDocument(view.source.uri, {
+      selection: new vscode.Range(position, position),
+      preview: true,
+    });
   }
 
   private async stepHistory(direction: 'undo' | 'redo'): Promise<void> {
@@ -380,4 +424,10 @@ export function placeCursor(
 function focusLine(view: NavView): number {
   const node = view.state.focus.node;
   return node.kind === 'op' ? node.op.startLine : node.value.span.line;
+}
+
+/** Whether a source line is shown in the view (in the document and not in a gap). */
+function isShown(view: NavView, source: number): boolean {
+  const doc = view.rendered.docLineOf.get(source);
+  return doc !== undefined && view.rendered.lines[doc]?.kind === 'source';
 }

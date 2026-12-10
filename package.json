@@ -223,6 +223,12 @@
         "title": "Redo",
         "category": "MLIR Pass Lens",
         "enablement": "mlirPassLens.canRedo"
+      },
+      {
+        "command": "mlirPassLens.revealInSource",
+        "title": "Reveal in Source",
+        "category": "MLIR Pass Lens",
+        "icon": "$(go-to-file)"
       }
     ],
     "menus": {
@@ -349,6 +355,10 @@
         },
         {
           "command": "mlirPassLens.redo",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.revealInSource",
           "when": "resourceScheme == mlir-pass-lens-nav"
         }
       ],
@@ -497,6 +507,11 @@
           "command": "mlirPassLens.redo",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "1_history@2"
+        },
+        {
+          "command": "mlirPassLens.revealInSource",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "2_source@1"
         }
       ],
       "editor/context": [
@@ -576,6 +591,11 @@
           "command": "mlirPassLens.redo",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "5_view@3"
+        },
+        {
+          "command": "mlirPassLens.revealInSource",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "6_source@1"
         }
       ]
     },
