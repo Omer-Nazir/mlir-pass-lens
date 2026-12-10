@@ -1,7 +1,12 @@
 import * as vscode from 'vscode';
 import type { Dump } from '../../core/dump/dump';
 import { dumpFilePath } from '../../core/dump/loadSource';
-import { diffBeforeAfter, diffWithPrevious } from '../compare/compareCommands';
+import {
+  compareEntries,
+  compareInOrder,
+  diffBeforeAfter,
+  diffWithPrevious,
+} from '../compare/compareCommands';
 import { openDump } from '../dumpDocuments';
 import type { Session } from '../session';
 import type { PassListElement } from './passListProvider';
@@ -25,6 +30,12 @@ export function registerPassListCommands(
       if (entry) await action(entry);
       else void vscode.window.showInformationMessage('Select a pass in the pass list first.');
     };
+  // Select for Compare marks an entry of the current load; a reload forgets it.
+  let marked: { entry: PassEntry; generation: number } | undefined;
+  const setMarked = (value: typeof marked): void => {
+    marked = value;
+    void vscode.commands.executeCommand('setContext', 'mlirPassLens.compareMarked', !!value);
+  };
   const openAfter = withEntry((entry) => openDump(session, entry.after ?? entry.primary));
   return [
     // A click opens the After dump, or the Before when that is all there is.
@@ -43,6 +54,35 @@ export function registerPassListCommands(
       withEntry((entry) => diffBeforeAfter(session, entry)),
     ),
     vscode.commands.registerCommand(
+      'mlirPassLens.compareSelected',
+      async (element?: PassListElement, selected?: readonly PassListElement[]) => {
+        const entries = (selected ?? view.selection).map(entryOf).filter(isDefined);
+        if (entries.length !== 2) {
+          void vscode.window.showInformationMessage('Select exactly two passes to compare.');
+          return;
+        }
+        await compareInOrder(session, entries[0]!, entries[1]!);
+      },
+    ),
+    vscode.commands.registerCommand(
+      'mlirPassLens.selectForCompare',
+      withEntry(async (entry) => setMarked({ entry, generation: session.generation })),
+    ),
+    vscode.commands.registerCommand(
+      'mlirPassLens.compareWithSelected',
+      withEntry(async (entry) => {
+        if (!marked || marked.generation !== session.generation) {
+          setMarked(undefined);
+          void vscode.window.showInformationMessage('Use Select for Compare on a pass first.');
+          return;
+        }
+        await compareEntries(session, marked.entry, entry);
+      }),
+    ),
+    session.onDidChange(() => {
+      if (marked && marked.generation !== session.generation) setMarked(undefined);
+    }),
+    vscode.commands.registerCommand(
       'mlirPassLens.revealInFile',
       withEntry((entry) => revealInFile(session, entry.primary)),
     ),
@@ -60,4 +100,8 @@ async function revealInFile(session: Session, dump: Dump): Promise<void> {
     selection: new vscode.Range(position, position),
     preview: true,
   });
+}
+
+function isDefined<T>(value: T | undefined): value is T {
+  return value !== undefined;
 }

@@ -127,6 +127,21 @@
         "title": "Diff Before / After",
         "category": "MLIR Pass Lens",
         "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "mlirPassLens.compareSelected",
+        "title": "Compare Selected",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.selectForCompare",
+        "title": "Select for Compare",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.compareWithSelected",
+        "title": "Compare with Selected",
+        "category": "MLIR Pass Lens"
       }
     ],
     "menus": {
@@ -182,6 +197,18 @@
         {
           "command": "mlirPassLens.diffBeforeAfter",
           "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.compareSelected",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.selectForCompare",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.compareWithSelected",
+          "when": "mlirPassLens.compareMarked"
         }
       ],
       "view/item/context": [
@@ -219,6 +246,21 @@
           "command": "mlirPassLens.diffBeforeAfter",
           "when": "view == mlirPassLens.passList && viewItem =~ /\\bpaired\\b/",
           "group": "inline@2"
+        },
+        {
+          "command": "mlirPassLens.compareSelected",
+          "when": "view == mlirPassLens.passList && listDoubleSelection && viewItem =~ /\\bpassEntry\\b/",
+          "group": "2_compare@3"
+        },
+        {
+          "command": "mlirPassLens.selectForCompare",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
+          "group": "2_compare@4"
+        },
+        {
+          "command": "mlirPassLens.compareWithSelected",
+          "when": "view == mlirPassLens.passList && mlirPassLens.compareMarked && viewItem =~ /\\bpassEntry\\b/",
+          "group": "2_compare@5"
         }
       ],
       "view/title": [

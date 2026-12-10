@@ -74,3 +74,28 @@ export async function diffBeforeAfter(session: Session, entry: PassEntry): Promi
     scopeLabel(entry.after.header.scope),
   );
 }
+
+function entrySide(entry: PassEntry): DiffSide {
+  return { dump: entry.after ?? entry.primary, view: {}, label: entryTitle(entry) };
+}
+
+/** The scope for a diff title: shown when both sides share it. */
+function sharedScope(a: PassEntry, b: PassEntry): string {
+  const left = scopeLabel(a.primary.header.scope);
+  return left === scopeLabel(b.primary.header.scope) ? left : '';
+}
+
+/** Compares two entries: `left` and `right` as given. */
+export async function compareEntries(
+  session: Session,
+  left: PassEntry,
+  right: PassEntry,
+): Promise<void> {
+  await openDiff(session, entrySide(left), entrySide(right), sharedScope(left, right));
+}
+
+/** Compares two entries with the earlier one on the left. */
+export async function compareInOrder(session: Session, a: PassEntry, b: PassEntry): Promise<void> {
+  const [left, right] = a.primary.index <= b.primary.index ? [a, b] : [b, a];
+  await compareEntries(session, left, right);
+}
