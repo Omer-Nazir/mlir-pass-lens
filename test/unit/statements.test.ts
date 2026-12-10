@@ -59,6 +59,11 @@ describe('scanText', () => {
     expect(shape(r.statements)).toEqual(['op:0-0', 'op:1-1', 'op:2-2', 'op:3-3']);
   });
 
+  it('counts brackets across the whole first line', () => {
+    const r = scan(['%1 = foo.call(%a {k = 1}', '  foo.bar %b) : i32', '%2 = foo.op : i32']);
+    expect(shape(r.statements)).toEqual(['op:0-1', 'op:2-2']);
+  });
+
   it('continues a region-less op after a trailing comma or open bracket', () => {
     const r = scan([
       '%0:2 = util.assume.int %a[<umin = 0>, <umax = 9>],',
@@ -148,6 +153,12 @@ describe('scanText', () => {
       { name: '!ty', startLine: 2, endLine: 2, uses: ['#enc'] },
     ]);
     expect(shape(r.statements)).toEqual(['op:4-4{', 'close:5-5']);
+  });
+
+  it('keeps aliases whose names merely start with loc, and closes one-line blobs', () => {
+    const r = scan(['#local_cfg = #x.cfg', '{-# dialect_resources: {} #-}', 'module {', '}']);
+    expect(r.aliases.map((a) => a.name)).toEqual(['#local_cfg']);
+    expect(shape(r.statements)).toEqual(['op:2-2{', 'close:3-3']);
   });
 
   it('ignores comments and trailing comments', () => {

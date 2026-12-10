@@ -47,6 +47,15 @@ export function opNameOfLine(line: string): string | undefined {
   return name === 'module' ? 'builtin.module' : name;
 }
 
+/**
+ * The op's own symbol on its header line, without `@`: the first `@name` or
+ * `@"name"` (later ones are references in operands or attributes).
+ */
+export function symbolOfLine(line: string): string | undefined {
+  const match = /^[^@]*@(?:"((?:[^"\\]|\\.)*)"|([\w$.-]+))/.exec(line);
+  return match?.[1] ?? match?.[2];
+}
+
 /** A symbol-less `builtin.module`: the top-level op of a single-file dump. */
 export function isTopLevelModuleScope(scope: Scope | undefined): boolean {
   return scope?.opName === 'builtin.module' && scope.symbol === undefined;

@@ -31,6 +31,11 @@ describe('buildGraph', () => {
     expect(a1!.uses.map((u) => u.op.startLine)).toEqual([1]);
   });
 
+  it('maps the cursor on a result group to its first result once', () => {
+    const g = graphOf('%a:2 = foo.two : i32, i32');
+    expect(g.namesByLine.get(0)!.map((n) => n.value.name)).toEqual(['%a#0']);
+  });
+
   it('treats results listed one by one as results 0, 1, …', () => {
     const g = graphOf('%a, %b = foo.two : i32, i32', '%x = foo.use %b : i32');
     expect(g.info[0]!.results.map((v) => v.name)).toEqual(['%a', '%b']);
@@ -88,11 +93,11 @@ describe('buildGraph', () => {
       '}',
     );
     const acc = valueAt(g, 0, '%acc');
-    expect(acc.def).toMatchObject({ kind: 'argument', binding: { operand: 3, out: false } });
+    expect(acc.def).toMatchObject({ kind: 'argument', binding: { operand: 3, kind: 'binding' } });
     expect(valueAt(g, 0, '%iv').def).toMatchObject({ kind: 'argument', binding: undefined });
     const out = valueAt(g, 4, '%out');
-    expect(out.def).toMatchObject({ binding: { operand: 2, out: true } });
-    expect(valueAt(g, 4, '%in_0').def).toMatchObject({ binding: { operand: 1, out: false } });
+    expect(out.def).toMatchObject({ binding: { operand: 2, kind: 'outs' } });
+    expect(valueAt(g, 4, '%in_0').def).toMatchObject({ binding: { operand: 1, kind: 'ins' } });
   });
 
   it('gives no binding when region argument and operand counts differ', () => {

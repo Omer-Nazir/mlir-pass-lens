@@ -1,3 +1,4 @@
+import { isLocAlias } from '../dump/locations';
 import { stringLiteralEnd } from '../dump/stringLiteral';
 
 /**
@@ -5,7 +6,7 @@ import { stringLiteralEnd } from '../dump/stringLiteral';
  * becomes some sequence of statements, never an exception.
  */
 
-export type StatementKind =
+type StatementKind =
   /** An op; `opensRegion` when its header ends by opening a region. */
   | 'op'
   /** A block label, `^bb0(...):`. */
@@ -48,9 +49,14 @@ const OPENERS = '([{';
 const CLOSERS = ')]}';
 const ALIAS_DEF = /^([#!][A-Za-z_][\w$.-]*)\s*=/;
 const ALIAS_USE = /(?<![\w$.])[#!][A-Za-z_][\w$.-]*/g;
-/** How the rest of a wrapped op starts; no op or label starts like this. */
+/**
+ * How the rest of a wrapped op starts; no op or label starts like this:
+ * an operator or closer, a keyword group like `outs(` or `iter_args(` (op
+ * names have a dot, or are followed by operands, not `(`), or an operand
+ * `%x` that isn't a result list followed by `=`.
+ */
 const CONTINUES =
-  /^\s*(?:->|:|[)\][]|(?:ins|outs|iter_args|shared_outs)\s*\(|attributes\b|%(?![\w$.#-]+(?::\d+)?(?:\s*,\s*%[\w$.#-]+(?::\d+)?)*\s*=))/;
+  /^\s*(?:->|:|[)\][]|[A-Za-z_][\w$]*\s*\(|attributes\b|%(?![\w$.#-]+(?::\d+)?(?:\s*,\s*%[\w$.#-]+(?::\d+)?)*\s*=))/;
 /** A `key = value` entry of a multi-line attribute dict, as opposed to an op or label. */
 const DICT_ENTRY = /^\s*(?:[A-Za-z_][\w$.-]*|"[^"]*")\s*=(?!=)/;
 
@@ -73,7 +79,7 @@ export function scanText(text: string): ScannedText {
       const end = continuationEnd(clean, i, []);
       const name = ALIAS_DEF.exec(code)![1]!;
       // Locations are not aliases a reader needs (SPEC §6.2).
-      if (!name.startsWith('#loc')) {
+      if (!isLocAlias(name)) {
         aliases.push({
           name,
           startLine: i,
@@ -86,7 +92,8 @@ export function scanText(text: string): ScannedText {
     }
     if (code.startsWith('}')) {
       const tail = regionTails.pop() ?? [];
-      const end = continuationEnd(clean, i, tail, 1);
+      // The `}` belongs to the region being closed, not to the op's tail.
+      const end = continuationEnd(clean, i, tail, clean[i]!.indexOf('}') + 1);
       if (end.opensRegion) regionTails.push(end.stack);
       statements.push({
         kind: 'close',
@@ -120,19 +127,18 @@ interface StatementEnd {
  * not followed by `=`). A `{` left open at
  * the end of a line opens a region unless the next line is a `key = value`
  * dict entry, in which case the dict belongs to the statement.
- * `skip` columns at the start of the first line are not counted (the `}` of
- * a close statement, which belongs to the region being closed).
+ * Brackets on the first line are counted from `firstColumn`.
  */
 function continuationEnd(
   clean: readonly string[],
   start: number,
   initial: readonly string[],
-  skip = 0,
+  firstColumn = 0,
 ): StatementEnd {
   const stack = [...initial];
   for (let i = start; i < clean.length; i++) {
     const line = clean[i]!;
-    countBrackets(i === start ? line.slice(line.indexOf('}') + skip) : line, stack);
+    countBrackets(line, i === start ? firstColumn : 0, stack);
     const trimmed = line.trimEnd();
     if (stack[stack.length - 1] === '{' && trimmed.endsWith('{')) {
       const next = nextCodeLine(clean, i + 1);
@@ -153,12 +159,17 @@ function continuationEnd(
 }
 
 /** Counts `()[]{}` (never `<>`, which `->` and `>=` unbalance) into a stack; stray closers are ignored. */
-function countBrackets(code: string, stack: string[]): void {
-  for (const ch of code) {
-    if (OPENERS.includes(ch)) stack.push(ch);
-    else if (CLOSERS.includes(ch)) {
-      const opener = OPENERS[CLOSERS.indexOf(ch)];
-      const at = stack.lastIndexOf(opener!);
+function countBrackets(code: string, from: number, stack: string[]): void {
+  for (let i = from; i < code.length; i++) {
+    const ch = code[i]!;
+    const open = OPENERS.indexOf(ch);
+    if (open >= 0) {
+      stack.push(ch);
+      continue;
+    }
+    const close = CLOSERS.indexOf(ch);
+    if (close >= 0) {
+      const at = stack.lastIndexOf(OPENERS[close]!);
       if (at >= 0) stack.length = at;
     }
   }
@@ -174,7 +185,7 @@ function aliasUses(clean: readonly string[], start: number, end: number, self: s
   for (let i = start; i <= end; i++) {
     const code = i === start ? clean[i]!.slice(clean[i]!.indexOf('=') + 1) : clean[i]!;
     for (const match of code.matchAll(ALIAS_USE)) {
-      if (match[0] !== self && !match[0].startsWith('#loc')) uses.add(match[0]);
+      if (match[0] !== self && !isLocAlias(match[0])) uses.add(match[0]);
     }
   }
   return [...uses];
@@ -192,7 +203,7 @@ function cleanLines(lines: readonly string[]): string[] {
     const line = lines[i]!;
     // Anchored tests read only leading characters of possibly huge blob lines.
     if (inBlob || BLOB_OPEN.test(line)) {
-      inBlob = !BLOB_CLOSE.test(line);
+      inBlob = !BLOB_CLOSE.test(line) && !endsWithBlobClose(line);
       clean[i] = '';
       continue;
     }
@@ -201,23 +212,27 @@ function cleanLines(lines: readonly string[]): string[] {
   return clean;
 }
 
+/** `#-}` at the end of a line, read from the end so a huge blob line isn't scanned. */
+function endsWithBlobClose(line: string): boolean {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+  return line.slice(Math.max(0, end - 3), end) === '#-}';
+}
+
 function blankStringsAndComments(line: string): string {
   if (!line.includes('"') && !line.includes('//')) return line;
   let out = '';
+  let copied = 0;
   for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
+    const ch = line[i];
     if (ch === '"') {
-      const j = stringLiteralEnd(line, i);
-      out +=
-        '"' +
-        ' '.repeat(Math.max(0, Math.min(j, line.length) - i - 1)) +
-        (j < line.length ? '"' : '');
-      i = j;
+      const close = Math.min(stringLiteralEnd(line, i), line.length);
+      out += line.slice(copied, i + 1) + ' '.repeat(Math.max(0, close - i - 1));
+      copied = close;
+      i = close;
     } else if (ch === '/' && line[i + 1] === '/') {
-      return out + ' '.repeat(line.length - i);
-    } else {
-      out += ch;
+      return out + line.slice(copied, i) + ' '.repeat(line.length - i);
     }
   }
-  return out;
+  return out + line.slice(copied);
 }

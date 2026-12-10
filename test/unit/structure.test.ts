@@ -19,7 +19,7 @@ describe('parseStructure', () => {
 
   it('recognises ops by structure, including unknown custom ops', () => {
     expect(ir.ops.map((o) => o.name)).toEqual([
-      'module',
+      'builtin.module',
       'func.func',
       'arith.addf',
       'test.generic',
@@ -43,7 +43,7 @@ describe('parseStructure', () => {
       [6, ['func.return']],
     ]);
     expect(ir.ops[0]!.endLine).toBe(9);
-    expect(ir.root.blocks[0]!.ops.map((o) => o.name)).toEqual(['module']);
+    expect(ir.root.blocks[0]!.ops.map((o) => o.name)).toEqual(['builtin.module']);
     expect(blocks[1]!.ops[0]!.block.region.owner).toBe(func);
   });
 

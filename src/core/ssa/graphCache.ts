@@ -1,6 +1,6 @@
-import { isHeaderLine } from '../dump/header';
+import { symbolOfLine } from '../dump/header';
 import { buildGraph, type SsaGraph, type Value } from './graph';
-import type { Op } from './structure';
+import type { Block, Op } from './structure';
 
 /**
  * The graph of one navigation view (SPEC §6 intro): built once, read by
@@ -28,64 +28,65 @@ export class GraphCache {
   }
 }
 
+interface Keys {
+  values: Map<string, Value>;
+  ops: Map<string, Op>;
+  ofValue: Map<Value, string>;
+  ofOp: Map<Op, string>;
+}
+
+const keysByGraph = new WeakMap<SsaGraph, Keys>();
+
 /**
- * Identifies a value across rebuilds: its name plus the name and symbol of
- * every enclosing op, so `%0` in `@f` and `%0` in `@g` stay apart.
+ * Identity keys for values and ops, built once per graph. Every op on the
+ * path from the top is named by its op name, symbol, the region and block it
+ * sits in, and its position among same-named siblings there, so `%0` in `@f`
+ * and `%0` in `@g`, or `%arg3` in two sibling loops, stay apart. The printer
+ * renumbers names per region, so names alone repeat.
  */
+function keysOf(graph: SsaGraph): Keys {
+  let keys = keysByGraph.get(graph);
+  if (keys) return keys;
+  keys = { values: new Map(), ops: new Map(), ofValue: new Map(), ofOp: new Map() };
+  const blockKey = (block: Block): string =>
+    `${block.region.owner ? keys!.ofOp.get(block.region.owner)! : ''}:r${block.region.index}b${block.index}`;
+
+  // Ops come in text order, so an enclosing op always gets its key first.
+  const counts = new Map<Block, Map<string, number>>();
+  for (const op of graph.structure.ops) {
+    const symbol = symbolOfLine(graph.structure.scanned.lines[op.startLine] ?? '');
+    const name = symbol === undefined ? op.name : `${op.name}@${symbol}`;
+    let perBlock = counts.get(op.block);
+    if (!perBlock) counts.set(op.block, (perBlock = new Map()));
+    const ordinal = perBlock.get(name) ?? 0;
+    perBlock.set(name, ordinal + 1);
+    const key = `${blockKey(op.block)}>${name}#${ordinal}`;
+    keys.ofOp.set(op, key);
+    keys.ops.set(key, op);
+  }
+  for (const value of graph.values) {
+    const block = value.def.kind === 'argument' ? value.def.block : value.def.op.block;
+    const key = `${blockKey(block)}/${value.name}`;
+    keys.ofValue.set(value, key);
+    if (!keys.values.has(key)) keys.values.set(key, value);
+  }
+  keysByGraph.set(graph, keys);
+  return keys;
+}
+
 export function valueKey(graph: SsaGraph, value: Value): string {
-  const owner = value.def.kind === 'result' ? value.def.op.block.region.owner : value.region.owner;
-  return `${enclosingKey(graph, owner)}/${value.name}`;
+  return keysOf(graph).ofValue.get(value)!;
 }
 
 /** Finds the value with this key, if it still exists. */
 export function findValue(graph: SsaGraph, key: string): Value | undefined {
-  return graph.values.find((v) => valueKey(graph, v) === key);
+  return keysOf(graph).values.get(key);
 }
 
-/** Identifies an op across rebuilds: its first result's key, or its place among its parent's ops. */
 export function opKey(graph: SsaGraph, op: Op): string {
-  const first = graph.info[op.id]!.results[0];
-  if (first) return valueKey(graph, first);
-  const siblings = op.block.ops.filter((o) => o.name === op.name);
-  return `${enclosingKey(graph, op.block.region.owner)}/${op.name}#${siblings.indexOf(op)}`;
+  return keysOf(graph).ofOp.get(op)!;
 }
 
 export function findOp(graph: SsaGraph, key: string): Op | undefined {
-  return graph.structure.ops.find((op) => opKey(graph, op) === key);
-}
-
-function enclosingKey(graph: SsaGraph, op: Op | undefined): string {
-  const parts: string[] = [];
-  for (let current = op; current; current = current.block.region.owner) {
-    const header = graph.structure.scanned.lines[current.startLine] ?? '';
-    const symbol = /@[\w$.-]+|@"[^"]*"/.exec(header)?.[0] ?? '';
-    parts.unshift(`${current.name}${symbol}`);
-  }
-  return parts.join('>');
-}
-
-/**
- * The lines of the dump that contains `line` (SPEC §5.1, §6): from the line
- * after the header before it to the line before the next header. A text
- * without headers is analysed whole.
- */
-export function dumpRangeAt(
-  lines: readonly string[],
-  line: number,
-): { start: number; end: number } {
-  let start = 0;
-  for (let i = Math.min(line, lines.length - 1); i >= 0; i--) {
-    if (isHeaderLine(lines[i]!)) {
-      start = i + 1;
-      break;
-    }
-  }
-  let end = lines.length - 1;
-  for (let i = Math.max(line + 1, start); i < lines.length; i++) {
-    if (isHeaderLine(lines[i]!)) {
-      end = i - 1;
-      break;
-    }
-  }
-  return { start, end };
+  return keysOf(graph).ops.get(key);
 }

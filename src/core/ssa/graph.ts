@@ -17,7 +17,7 @@ export type ValueDef =
       block: Block;
       index: number;
       declaration: Declaration;
-      /** For `iter_args`/`shared_outs` bindings and `ins`/`outs` region arguments: the operand it stands for. */
+      /** The operand it stands for (SPEC §6.4); producer walks continue there. */
       binding: (ArgumentBinding & { op: Op }) | undefined;
     };
 
@@ -58,8 +58,8 @@ export interface OpInfo {
 /** A name on a line: a definition or a use, for mapping the cursor to a value. */
 export interface NameAt extends Span {
   value: Value;
-  /** Set for uses: the op whose header holds it, and its slot index there. */
-  use: { op: Op; operand: number } | undefined;
+  /** Set for uses: the use, and the slot's index in its site's operands. */
+  use: { use: Use; operand: number } | undefined;
 }
 
 export interface SsaGraph {
@@ -67,6 +67,8 @@ export interface SsaGraph {
   /** Indexed by op id. */
   info: OpInfo[];
   values: Value[];
+  /** Arguments of each block that has any, in order. */
+  blockArguments: Map<Block, Value[]>;
   /** Names by line, sorted by column. */
   namesByLine: Map<number, NameAt[]>;
 }
@@ -77,6 +79,7 @@ export function buildGraph(text: string): SsaGraph {
   const values: Value[] = [];
   const defsByRegion = new Map<Region, Map<string, Value>>();
   const namesByLine = new Map<number, NameAt[]>();
+  const blockArguments = new Map<Block, Value[]>();
 
   const addName = (name: NameAt): void => {
     const list = namesByLine.get(name.line);
@@ -89,11 +92,18 @@ export function buildGraph(text: string): SsaGraph {
     // The first definition of a name in a region wins; a reprinted name is broken IR anyway.
     if (!defs.has(key)) defs.set(key, value);
   };
-  const newValue = (name: string, def: ValueDef, at: Span, region: Region): Value => {
+  /** `cursor`: the definition is what the cursor finds at this span (once per result group). */
+  const newValue = (
+    name: string,
+    def: ValueDef,
+    at: Span,
+    region: Region,
+    cursor = true,
+  ): Value => {
     const span: Span = { line: at.line, start: at.start, end: at.end };
     const value: Value = { id: values.length, name, def, span, region, uses: [] };
     values.push(value);
-    addName({ ...span, value, use: undefined });
+    if (cursor) addName({ ...span, value, use: undefined });
     return value;
   };
 
@@ -104,12 +114,8 @@ export function buildGraph(text: string): SsaGraph {
     for (const r of header.results) {
       for (let k = 0; k < r.count; k++) {
         const name = r.count > 1 ? `${r.name}#${k}` : r.name;
-        const value = newValue(
-          name,
-          { kind: 'result', op, index: results.length },
-          r,
-          op.block.region,
-        );
+        const def: ValueDef = { kind: 'result', op, index: results.length };
+        const value = newValue(name, def, r, op.block.region, k === 0);
         define(op.block.region, `${r.name}#${k}`, value);
         if (k === 0) define(op.block.region, r.name, value);
         results.push(value);
@@ -128,46 +134,56 @@ export function buildGraph(text: string): SsaGraph {
             ? parseLabel(clean, block.labelLine, block.labelEndLine ?? block.labelLine)
             : []),
         ];
-        const labelArgs = declarations.filter((d) => d.kind === 'typed');
+        const typedCount = declarations.filter((d) => d.kind === 'typed').length;
+        let typedIndex = 0;
+        const args: Value[] = [];
         const regionArgs =
           block === entry && block.labelLine !== undefined
-            ? insOutsBindings(header, labelArgs.length)
+            ? insOutsBindings(header, typedCount)
             : undefined;
         declarations.forEach((declaration, index) => {
           let binding: (ArgumentBinding & { op: Op }) | undefined;
           if (declaration.kind === 'binding' && declaration.boundOperand !== undefined) {
-            binding = { op, operand: declaration.boundOperand, out: false };
-          } else if (regionArgs && declaration.kind === 'typed') {
-            const mapped = regionArgs[labelArgs.indexOf(declaration)];
+            binding = { op, operand: declaration.boundOperand, kind: 'binding' };
+          } else if (declaration.kind === 'typed') {
+            const mapped = regionArgs?.[typedIndex++];
             if (mapped) binding = { op, ...mapped };
           }
           const def: ValueDef = { kind: 'argument', block, index, declaration, binding };
-          define(region, declaration.name, newValue(declaration.name, def, declaration, region));
+          const value = newValue(declaration.name, def, declaration, region);
+          define(region, declaration.name, value);
+          args.push(value);
         });
+        if (args.length > 0) blockArguments.set(block, args);
       }
     }
   }
 
   // Pass 2: resolve each use from its own region outwards.
+  const captured = new Map<Op, Set<Value>>();
   for (const opInfo of info) {
     const { op, header } = opInfo;
     header.operands.forEach((slot, operand) => {
       const value = resolve(slot.name, op.block.region, defsByRegion);
       opInfo.operands.push(value);
       if (!value) return; // Unresolved (e.g. truncated text): ignored.
-      addName({ line: slot.line, start: slot.start, end: slot.end, value, use: { op, operand } });
       const user = ancestorIn(op, value.region) ?? op;
-      const captured = user !== op;
-      value.uses.push({ op: user, site: op, slot, captured });
-      if (captured) {
-        const owner = info[user.id]!;
-        if (!owner.captures.includes(value)) owner.captures.push(value);
+      const use: Use = { op: user, site: op, slot, captured: user !== op };
+      value.uses.push(use);
+      addName({ line: slot.line, start: slot.start, end: slot.end, value, use: { use, operand } });
+      if (use.captured) {
+        let seen = captured.get(user);
+        if (!seen) captured.set(user, (seen = new Set()));
+        if (!seen.has(value)) {
+          seen.add(value);
+          info[user.id]!.captures.push(value);
+        }
       }
     });
   }
 
   for (const list of namesByLine.values()) list.sort((a, b) => a.start - b.start);
-  return { structure, info, values, namesByLine };
+  return { structure, info, values, blockArguments, namesByLine };
 }
 
 function resolve(
@@ -199,26 +215,14 @@ export interface Producer {
 /** An op's producers: its operands' values, then the values it captures (SPEC §6.1). */
 export function producersOf(graph: SsaGraph, op: Op): Producer[] {
   const info = graph.info[op.id]!;
-  const seen = new Set<Value>();
-  const producers: Producer[] = [];
+  const producers = new Map<Value, Producer>();
   for (const value of info.operands) {
-    if (value && !seen.has(value)) {
-      seen.add(value);
-      producers.push({ value, captured: false });
-    }
+    if (value && !producers.has(value)) producers.set(value, { value, captured: false });
   }
   for (const value of info.captures) {
-    if (!seen.has(value)) {
-      seen.add(value);
-      producers.push({ value, captured: true });
-    }
+    if (!producers.has(value)) producers.set(value, { value, captured: true });
   }
-  return producers;
-}
-
-/** The op that defines a value: the result's op, or none for a block argument. */
-export function definingOp(value: Value): Op | undefined {
-  return value.def.kind === 'result' ? value.def.op : undefined;
+  return [...producers.values()];
 }
 
 /** Ops using any of this op's results, in text order. */

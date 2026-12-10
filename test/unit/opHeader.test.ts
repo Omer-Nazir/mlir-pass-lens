@@ -66,6 +66,12 @@ describe('parseOpHeader', () => {
     expect(names(forall.operands)).toEqual(['%c4', '%c8', '%x']);
   });
 
+  it('declares affine.for induction variables with constant bounds', () => {
+    expect(header('affine.for %i = 0 to 128 {').declarations.map((d) => [d.name, d.kind])).toEqual([
+      ['%i', 'induction'],
+    ]);
+  });
+
   it('keeps generic operand lists as uses', () => {
     const h = header('%0 = "test.op"(%a, %b) ({', '');
     expect(names(h.operands)).toEqual(['%a', '%b']);
@@ -91,9 +97,9 @@ describe('insOutsBindings', () => {
   it('maps region arguments to ins then outs operands', () => {
     const h = header('%r = linalg.generic ins(%3, %5 : f32, f32) outs(%4 : f32) {');
     expect(insOutsBindings(h, 3)).toEqual([
-      { operand: 0, out: false },
-      { operand: 1, out: false },
-      { operand: 2, out: true },
+      { operand: 0, kind: 'ins' },
+      { operand: 1, kind: 'ins' },
+      { operand: 2, kind: 'outs' },
     ]);
   });
 

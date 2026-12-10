@@ -1,3 +1,4 @@
+import { opNameOfLine } from '../dump/header';
 import { scanText, type ScannedText } from './statements';
 
 export interface Op {
@@ -75,18 +76,13 @@ export function parseStructure(text: string): IrStructure {
       const block = lastBlock(current());
       const op: Op = {
         id: ops.length,
-        name: '',
+        name: opName(scanned.lines[st.startLine]!, block.region.owner),
         startLine: st.startLine,
         headerEndLine: st.endLine,
         endLine: st.endLine,
         block,
         regions: [],
       };
-      op.name = opName(
-        scanned.clean[st.startLine]!,
-        scanned.lines[st.startLine]!,
-        block.region.owner,
-      );
       ops.push(op);
       block.ops.push(op);
       if (st.opensRegion) open.push(newRegion(op, 0, block));
@@ -116,23 +112,13 @@ function newBlock(region: Region): Block {
   return block;
 }
 
-const RESULTS = /^\s*%[^=]*=\s*/;
-
 /**
  * The quoted name of the generic form, otherwise the first token after the
- * results. A name without a dot gets the enclosing op's dialect.
+ * results (SPEC §6.3). A name without a dot gets the enclosing op's dialect.
  */
-function opName(clean: string, line: string, enclosing: Op | undefined): string {
-  const results = RESULTS.exec(clean)?.[0].length ?? 0;
-  const rest = clean.slice(results).trimStart();
-  const at = clean.length - rest.length;
-  if (rest.startsWith('"')) {
-    const close = line.indexOf('"', at + 1);
-    return close > at ? line.slice(at + 1, close) : 'unknown';
-  }
-  const token = /^[A-Za-z_][\w.$]*/.exec(rest)?.[0];
-  if (!token) return 'unknown';
-  if (token.includes('.') || !enclosing) return token;
-  const dialect = enclosing.name.split('.')[0];
-  return dialect && enclosing.name.includes('.') ? `${dialect}.${token}` : token;
+function opName(line: string, enclosing: Op | undefined): string {
+  const name = opNameOfLine(line.trimStart());
+  if (!name) return 'unknown';
+  if (name.includes('.') || !enclosing?.name.includes('.')) return name;
+  return `${enclosing.name.split('.')[0]}.${name}`;
 }

@@ -9,7 +9,7 @@ export interface Span {
   end: number;
 }
 
-export type OperandGroup = 'ins' | 'outs' | 'plain';
+type OperandGroup = 'ins' | 'outs' | 'plain';
 
 /** A use of a value in the header: `%x`, or `%x#1` for one result of a group. */
 export interface OperandSlot extends Span {
@@ -17,7 +17,7 @@ export interface OperandSlot extends Span {
   group: OperandGroup;
 }
 
-export type DeclarationKind =
+type DeclarationKind =
   /** `%x: type`, in a signature, region signature or block label. */
   | 'typed'
   /** An induction variable: `scf.for %iv = ...`, `scf.forall (%i, %j) in ...`. */
@@ -45,7 +45,6 @@ export interface ParsedHeader {
   declarations: Declaration[];
 }
 
-const SSA = /%[\w$.-]+(?:#\d+)?/g;
 const RESULT_LIST = /^(\s*)((?:%[\w$.-]+(?::\d+)?\s*,\s*)*%[\w$.-]+(?::\d+)?)\s*=/;
 
 /** Parses the header lines `[start, end]` of an op. */
@@ -77,6 +76,7 @@ export function parseLabel(clean: readonly string[], start: number, end: number)
 
 interface JoinedText {
   value: string;
+  /** Maps offsets to line and column; offsets must not decrease between calls. */
   span(from: number, to: number): Span;
 }
 
@@ -87,12 +87,14 @@ function joinLines(clean: readonly string[], start: number, end: number): Joined
     offsets.push(value.length);
     value += (clean[line] ?? '') + '\n';
   }
+  let cursor = 0;
   return {
     value,
     span(from: number, to: number): Span {
-      let i = offsets.length - 1;
-      while (i > 0 && offsets[i]! > from) i--;
-      return { line: start + i, start: from - offsets[i]!, end: to - offsets[i]! };
+      if (offsets[cursor]! > from) cursor = 0;
+      while (cursor + 1 < offsets.length && offsets[cursor + 1]! <= from) cursor++;
+      const base = offsets[cursor]!;
+      return { line: start + cursor, start: from - base, end: to - base };
     },
   };
 }
@@ -100,10 +102,35 @@ function joinLines(clean: readonly string[], start: number, end: number): Joined
 interface Group {
   /** The identifier right before the `(`, e.g. `ins`, `iter_args`; empty if none. */
   keyword: string;
-  /** Names seen directly inside, for `(%i, %j) in` induction variables. */
-  names: { name: string; at: number }[];
-  /** Something other than a bare `%name` list appeared inside. */
-  mixed: boolean;
+  /** Offset of the `(`. */
+  open: number;
+  /** Names directly inside, classified when the group closes. */
+  slots: OperandSlot[];
+}
+
+/** Only these characters matter; the loop jumps between them. */
+const INTERESTING = /[()%]/g;
+/** A group holding nothing but `%name`s, as in `scf.forall (%i, %j) in`. */
+const BARE_NAMES = /^[\s,]*(?:%[\w$.-]+(?:#\d+)?[\s,]*)*$/;
+// Sticky, so each test reads only at the given position.
+const SSA_AT = /%[\w$.-]+(?:#\d+)?/y;
+const TYPED_AFTER = /:(?!\d)/y;
+const BINDS_AFTER = /\s*=\s*%/y;
+const ASSIGNED_AFTER = /\s*=(?!=)/y;
+const DECLARES_AFTER = /\s*(?:in\b|=)/y;
+
+function stickyTest(re: RegExp, text: string, at: number): boolean {
+  re.lastIndex = at;
+  return re.test(text);
+}
+
+/** The identifier ending right before `at` (spaces allowed), e.g. `outs` in `outs (`. */
+function keywordBefore(text: string, at: number, from: number): string {
+  let end = at;
+  while (end > from && (text[end - 1] === ' ' || text[end - 1] === '\t')) end--;
+  let start = end;
+  while (start > from && /[\w$]/.test(text[start - 1]!)) start--;
+  return /^[A-Za-z_]/.test(text.slice(start, end)) ? text.slice(start, end) : '';
 }
 
 /**
@@ -119,8 +146,6 @@ function readNames(
   const operands: OperandSlot[] = [];
   const declarations: Declaration[] = [];
   const groups: Group[] = [];
-  /** Names in a `(...)` group, classified when the group closes. */
-  const pending = new Map<Group, OperandSlot[]>();
   let bindingFor: Declaration | undefined;
   /** Bound operands by declaration; turned into indices once operands are sorted. */
   const bound = new Map<Declaration, OperandSlot>();
@@ -133,72 +158,58 @@ function readNames(
     return 'plain';
   };
 
-  let i = from;
-  while (i < value.length) {
-    const ch = value[i]!;
-    if (ch === '(') {
-      const keyword =
-        /([A-Za-z_][\w$]*)\s*$/.exec(value.slice(Math.max(from, i - 40), i))?.[1] ?? '';
-      const group: Group = { keyword, names: [], mixed: false };
-      if (groups.length > 0) groups[groups.length - 1]!.mixed = true;
-      groups.push(group);
-      pending.set(group, []);
-      i++;
-      continue;
-    }
-    if (ch === ')') {
-      const group = groups.pop();
-      if (group)
-        closeGroup(group, value.slice(i + 1), pending.get(group) ?? [], operands, declarations);
-      i++;
-      continue;
-    }
-    if (ch !== '%') {
-      if (!/[\s,]/.test(ch) && groups.length > 0) groups[groups.length - 1]!.mixed = true;
-      i++;
-      continue;
-    }
-    SSA.lastIndex = i;
-    const m = SSA.exec(value);
-    if (!m || m.index !== i) {
-      i++;
-      continue;
-    }
-    const name = m[0];
-    const end = i + name.length;
-    const after = value.slice(end);
-    const span = text.span(i, end);
+  INTERESTING.lastIndex = from;
+  for (let m = INTERESTING.exec(value); m; m = INTERESTING.exec(value)) {
+    const i = m.index;
     const inGroup = groups[groups.length - 1];
-    if (/^:(?!\d)/.test(after)) {
+    if (m[0] === '(') {
+      groups.push({ keyword: keywordBefore(value, i, from), open: i, slots: [] });
+      continue;
+    }
+    if (m[0] === ')') {
+      const group = groups.pop();
+      if (!group) continue;
+      const declares =
+        group.slots.length > 0 &&
+        stickyTest(DECLARES_AFTER, value, i + 1) &&
+        BARE_NAMES.test(value.slice(group.open + 1, i));
+      closeGroup(group, declares, operands, declarations);
+      continue;
+    }
+    SSA_AT.lastIndex = i;
+    const name = SSA_AT.exec(value)?.[0];
+    if (!name) continue;
+    const end = i + name.length;
+    INTERESTING.lastIndex = end;
+    const span = text.span(i, end);
+    if (stickyTest(TYPED_AFTER, value, end)) {
       declarations.push({ name, kind: 'typed', boundOperand: undefined, ...span });
-      if (inGroup) inGroup.mixed = true;
-    } else if (/^\s*=\s*%/.test(after)) {
-      // `%acc = %init` binds inside a group; `scf.for %iv = %lb` declares an induction variable.
-      const kind: DeclarationKind = inGroup ? 'binding' : 'induction';
+    } else if (stickyTest(ASSIGNED_AFTER, value, end)) {
+      // `%acc = %init` inside a group binds; `scf.for %iv = %lb` and
+      // `affine.for %i = 0` declare an induction variable.
+      const kind: DeclarationKind =
+        inGroup && stickyTest(BINDS_AFTER, value, end) ? 'binding' : 'induction';
       const decl: Declaration = { name, kind, boundOperand: undefined, ...span };
       declarations.push(decl);
       if (kind === 'binding') bindingFor = decl;
-      if (inGroup) inGroup.mixed = true;
     } else {
       const slot: OperandSlot = { name, group: groupOf(), ...span };
       if (bindingFor) {
         bound.set(bindingFor, slot);
         bindingFor = undefined;
         operands.push(slot);
-        if (inGroup) inGroup.mixed = true;
       } else if (inGroup) {
-        inGroup.names.push({ name, at: i });
-        pending.get(inGroup)!.push(slot);
+        inGroup.slots.push(slot);
       } else {
         operands.push(slot);
       }
     }
-    i = end;
   }
   // Unclosed groups (truncated text): their names are uses.
-  for (const group of groups) for (const slot of pending.get(group) ?? []) operands.push(slot);
+  for (const group of groups) operands.push(...group.slots);
   operands.sort((a, b) => a.line - b.line || a.start - b.start);
-  for (const [decl, slot] of bound) decl.boundOperand = operands.indexOf(slot);
+  const index = new Map(operands.map((slot, k) => [slot, k]));
+  for (const [decl, slot] of bound) decl.boundOperand = index.get(slot);
   return { operands, declarations };
 }
 
@@ -209,13 +220,11 @@ function readNames(
  */
 function closeGroup(
   group: Group,
-  rest: string,
-  names: OperandSlot[],
+  declares: boolean,
   operands: OperandSlot[],
   declarations: Declaration[],
 ): void {
-  const declares = !group.mixed && names.length > 0 && /^\s*(?:in\b|=)/.test(rest);
-  for (const slot of names) {
+  for (const slot of group.slots) {
     if (declares) {
       const { name, line, start, end } = slot;
       declarations.push({ name, kind: 'induction', boundOperand: undefined, line, start, end });
@@ -228,8 +237,11 @@ function closeGroup(
 export interface ArgumentBinding {
   /** Index into the op's `operands`. */
   operand: number;
-  /** The operand comes from `outs(...)`. */
-  out: boolean;
+  /**
+   * `binding`: `iter_args(%acc = %init)`-style, already visible in the text;
+   * `ins`/`outs`: a region argument standing for that group's operand.
+   */
+  kind: 'binding' | 'ins' | 'outs';
 }
 
 /**
@@ -245,7 +257,7 @@ export function insOutsBindings(
   const bindings: ArgumentBinding[] = [];
   for (const group of ['ins', 'outs'] as const) {
     header.operands.forEach((slot, operand) => {
-      if (slot.group === group) bindings.push({ operand, out: group === 'outs' });
+      if (slot.group === group) bindings.push({ operand, kind: group });
     });
   }
   return bindings.length > 0 && bindings.length === argumentCount ? bindings : undefined;

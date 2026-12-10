@@ -1,6 +1,11 @@
 import { stringLiteralEnd } from './stringLiteral';
 
-const LOC_DEFINITION = /^\s*#loc[\w$.-]*\s*=/;
+const LOC_DEFINITION = /^\s*#loc\d*\s*=/;
+
+/** `#loc`, `#loc12`: location aliases, which are not aliases a reader needs. */
+export function isLocAlias(name: string): boolean {
+  return /^#loc\d*$/.test(name);
+}
 
 /** `#loc…` alias definition lines carry only location info. */
 export function isLocDefinition(line: string): boolean {
