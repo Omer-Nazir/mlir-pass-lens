@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { registerStripLocations } from './ui/compare/diffLocations';
 import { DUMP_SCHEME, DumpDocumentProvider } from './ui/dumpDocuments';
 import { PassListView } from './ui/passList/passListView';
 import { Session } from './ui/session';
@@ -12,13 +13,13 @@ export interface ExtensionApi {
 export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const session = new Session();
   const passList = new PassListView(session);
+  const documents = new DumpDocumentProvider(session);
   context.subscriptions.push(
     session,
-    vscode.workspace.registerTextDocumentContentProvider(
-      DUMP_SCHEME,
-      new DumpDocumentProvider(session),
-    ),
+    documents,
+    vscode.workspace.registerTextDocumentContentProvider(DUMP_SCHEME, documents),
     passList,
+    ...registerStripLocations(),
   );
   return { session, passList };
 }

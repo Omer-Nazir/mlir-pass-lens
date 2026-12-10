@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import type { Dump } from '../../core/dump/dump';
 import { scopeLabel } from '../../core/dump/header';
+import { hasLocations } from '../../core/dump/locations';
 import { findDiffBaseline } from '../../core/passes/diffBaseline';
+import { diffLocations } from './diffLocations';
 import type { PassEntry } from '../../core/passes/passEntries';
 import { dumpLabel, dumpText, dumpUri, type DumpView, entryTitle } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
@@ -19,11 +21,27 @@ export async function openDiff(
   right: DiffSide,
   scopeText: string,
 ): Promise<void> {
+  const leftUri = dumpUri(session, left.dump, { ...left.view, diff: true });
+  const rightUri = dumpUri(session, right.dump, { ...right.view, diff: true });
+  try {
+    const [leftText, rightText] = await Promise.all([
+      dumpText(session, left.dump, left.view),
+      dumpText(session, right.dump, right.view),
+    ]);
+    diffLocations.record(
+      leftUri,
+      rightUri,
+      hasLocations(leftText ?? '') || hasLocations(rightText ?? ''),
+    );
+  } catch (error) {
+    void vscode.window.showErrorMessage(`Could not read dump: ${errorText(error)}`);
+    return;
+  }
   const suffix = scopeText ? ` (${scopeText})` : '';
   await vscode.commands.executeCommand(
     'vscode.diff',
-    dumpUri(session, left.dump, left.view),
-    dumpUri(session, right.dump, right.view),
+    leftUri,
+    rightUri,
     `${left.label} ↔ ${right.label}${suffix}`,
     { preview: true },
   );

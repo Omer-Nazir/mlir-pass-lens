@@ -3,6 +3,7 @@ import type { Dump } from '../core/dump/dump';
 import { extractOp } from '../core/dump/extractOp';
 import type { Scope } from '../core/dump/header';
 import { readDumpText, readLogText } from '../core/dump/loadSource';
+import { stripLocationsFromText } from '../core/dump/locations';
 import type { PassEntry } from '../core/passes/passEntries';
 import { errorText, type Session } from './session';
 
@@ -12,14 +13,34 @@ export const DUMP_SCHEME = 'mlir-pass-lens-dump';
 export interface DumpView {
   /** Show only this op, extracted from the dump of an enclosing scope (SPEC §4). */
   extract?: Scope[];
+  /** A side of a diff opened by the extension: locations follow the Strip Locations toggle. */
+  diff?: true;
 }
 
 /**
  * Read-only documents for dump text: `/<generation>/<dump index>/<title>.mlir`,
  * with the DumpView as JSON in the query.
  */
-export class DumpDocumentProvider implements vscode.TextDocumentContentProvider {
+export class DumpDocumentProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChange = this.changed.event;
+  private readonly configListener = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration('mlirPassLens.diff.stripLocations')) this.refreshDiffs();
+  });
+
   constructor(private readonly session: Session) {}
+
+  /** Re-renders every open diff side, so the strip toggle applies at once. */
+  private refreshDiffs(): void {
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.uri.scheme === DUMP_SCHEME && viewOfUri(doc.uri).diff) this.changed.fire(doc.uri);
+    }
+  }
+
+  dispose(): void {
+    this.configListener.dispose();
+    this.changed.dispose();
+  }
 
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
     const source = this.session.source;
@@ -70,7 +91,15 @@ export async function dumpText(
   const source = session.source;
   if (!source) return undefined;
   const text = await readDumpText(source, dump);
-  return view.extract ? extractOp(text, view.extract) : text;
+  const shown = view.extract ? extractOp(text, view.extract) : text;
+  if (shown === undefined || !view.diff || !stripLocationsEnabled()) return shown;
+  return stripLocationsFromText(shown);
+}
+
+export function stripLocationsEnabled(): boolean {
+  return vscode.workspace
+    .getConfiguration('mlirPassLens')
+    .get<boolean>('diff.stripLocations', true);
 }
 
 function viewOfUri(uri: vscode.Uri): DumpView {
@@ -81,8 +110,12 @@ function viewOfUri(uri: vscode.Uri): DumpView {
     // A hand-edited or foreign query: show the dump as is.
     return {};
   }
-  const extract = isRecord(parsed) ? parsed['extract'] : undefined;
-  return Array.isArray(extract) && extract.every(isScope) ? { extract } : {};
+  if (!isRecord(parsed)) return {};
+  const view: DumpView = {};
+  const extract = parsed['extract'];
+  if (Array.isArray(extract) && extract.every(isScope)) view.extract = extract;
+  if (parsed['diff'] === true) view.diff = true;
+  return view;
 }
 
 function isScope(value: unknown): value is Scope {

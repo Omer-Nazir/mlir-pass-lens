@@ -142,6 +142,18 @@
         "command": "mlirPassLens.compareWithSelected",
         "title": "Compare with Selected",
         "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.stripLocations",
+        "title": "Strip Locations",
+        "category": "MLIR Pass Lens",
+        "icon": "$(location)"
+      },
+      {
+        "command": "mlirPassLens.keepLocations",
+        "title": "Show Locations",
+        "category": "MLIR Pass Lens",
+        "icon": "$(eye-closed)"
       }
     ],
     "menus": {
@@ -209,6 +221,14 @@
         {
           "command": "mlirPassLens.compareWithSelected",
           "when": "mlirPassLens.compareMarked"
+        },
+        {
+          "command": "mlirPassLens.stripLocations",
+          "when": "!mlirPassLens.stripLocations"
+        },
+        {
+          "command": "mlirPassLens.keepLocations",
+          "when": "mlirPassLens.stripLocations"
         }
       ],
       "view/item/context": [
@@ -325,6 +345,18 @@
           "command": "mlirPassLens.openDumpFolder",
           "when": "explorerResourceIsFolder"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "mlirPassLens.stripLocations",
+          "when": "resourceScheme == mlir-pass-lens-dump && isInDiffEditor && mlirPassLens.diffHasLocations && !mlirPassLens.stripLocations",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mlirPassLens.keepLocations",
+          "when": "resourceScheme == mlir-pass-lens-dump && isInDiffEditor && mlirPassLens.diffHasLocations && mlirPassLens.stripLocations",
+          "group": "navigation@1"
+        }
       ]
     },
     "configuration": {
@@ -431,6 +463,11 @@
           "type": "boolean",
           "default": false,
           "description": "Show unchanged passes in the pass list, dimmed."
+        },
+        "mlirPassLens.diff.stripLocations": {
+          "type": "boolean",
+          "default": true,
+          "description": "Strip loc(...) and #loc lines in diffs opened by MLIR Pass Lens. The diff title-bar toggle updates it."
         }
       }
     },
