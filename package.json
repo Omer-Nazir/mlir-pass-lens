@@ -211,6 +211,18 @@
         "title": "Reset View",
         "category": "MLIR Pass Lens",
         "icon": "$(discard)"
+      },
+      {
+        "command": "mlirPassLens.undo",
+        "title": "Undo",
+        "category": "MLIR Pass Lens",
+        "enablement": "mlirPassLens.canUndo"
+      },
+      {
+        "command": "mlirPassLens.redo",
+        "title": "Redo",
+        "category": "MLIR Pass Lens",
+        "enablement": "mlirPassLens.canRedo"
       }
     ],
     "menus": {
@@ -329,6 +341,14 @@
         },
         {
           "command": "mlirPassLens.resetView",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.undo",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.redo",
           "when": "resourceScheme == mlir-pass-lens-nav"
         }
       ],
@@ -467,6 +487,16 @@
           "command": "mlirPassLens.resetView",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@2"
+        },
+        {
+          "command": "mlirPassLens.undo",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "1_history@1"
+        },
+        {
+          "command": "mlirPassLens.redo",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "1_history@2"
         }
       ],
       "editor/context": [
@@ -536,6 +566,16 @@
           "command": "mlirPassLens.toggleRemainingIr",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "5_view@1"
+        },
+        {
+          "command": "mlirPassLens.undo",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "5_view@2"
+        },
+        {
+          "command": "mlirPassLens.redo",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "5_view@3"
         }
       ]
     },
@@ -755,6 +795,25 @@
           "highContrast": "#c9a3ff",
           "highContrastLight": "#7a3dd1"
         }
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "mlirPassLens.undo",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.redo",
+        "key": "ctrl+y",
+        "mac": "cmd+shift+z",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.redo",
+        "key": "ctrl+shift+z",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
       }
     ]
   },

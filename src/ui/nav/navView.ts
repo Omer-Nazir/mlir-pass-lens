@@ -1,4 +1,5 @@
 import type * as vscode from 'vscode';
+import { History } from '../../core/nav/history';
 import { type LineStyles, lineStyles } from '../../core/nav/lineStyles';
 import type { NavState } from '../../core/nav/navState';
 import type { RenderedView } from '../../core/nav/render';
@@ -20,6 +21,7 @@ export interface NavSource {
  */
 export class NavView {
   rendered: RenderedView;
+  readonly history = new History<NavState>();
 
   constructor(
     readonly uri: vscode.Uri,

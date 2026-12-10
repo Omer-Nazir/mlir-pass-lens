@@ -20,6 +20,7 @@ import { rebaseState } from '../../core/nav/rebase';
 import { GraphCache } from '../../core/ssa/graphCache';
 import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import type { Session } from '../session';
+import { setContext } from '../contextKeys';
 import { NavDecorations } from './navDecorations';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
 import { type NavSource, NavView } from './navView';
@@ -86,10 +87,35 @@ export class Navigation implements vscode.Disposable {
           if (result) await this.update(at.view, result);
         }),
       ),
+      vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepHistory('undo')),
+      vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepHistory('redo')),
+      vscode.window.onDidChangeActiveTextEditor(() => this.updateHistoryContext()),
       vscode.commands.registerCommand('mlirPassLens.resetView', () =>
         this.withActiveView((view) => this.update(view, resetView(view.graph, view.state))),
       ),
     ];
+  }
+
+  private async stepHistory(direction: 'undo' | 'redo'): Promise<void> {
+    const view = this.activeView();
+    const editor = vscode.window.activeTextEditor;
+    if (!view || !editor) return;
+    const line = sourcePosition(view, editor.selection.active)?.line;
+    const entry =
+      direction === 'undo'
+        ? view.history.undo(view.state, line)
+        : view.history.redo(view.state, line);
+    if (entry)
+      await this.update(view, entry.state, {
+        record: false,
+        cursorTo: entry.subjectLine ?? focusLine(view),
+      });
+  }
+
+  private updateHistoryContext(): void {
+    const view = this.activeView();
+    void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
+    void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
   }
 
   /** The active view and what its cursor is on, in source coordinates. */
@@ -176,17 +202,37 @@ export class Navigation implements vscode.Disposable {
   }
 
   /** Applies a new state to a view and re-renders it. */
-  async update(view: NavView, state: NavState): Promise<void> {
+  /**
+   * Applies a new state and re-renders. User changes are recorded for undo
+   * (SPEC §5.8); `cursorTo` puts the cursor on a source line afterwards.
+   */
+  async update(
+    view: NavView,
+    state: NavState,
+    options: { record?: boolean; cursorTo?: number } = {},
+  ): Promise<void> {
     const editor = vscode.window.visibleTextEditors.find(
       (e) => e.document.uri.toString() === view.uri.toString(),
     );
     const cursor = editor && sourcePosition(view, editor.selection.active);
+    if (options.record ?? true) view.history.record(view.state, cursor?.line);
+    // VS Code carries fold regions over to new content, where they would hide
+    // the wrong lines; unfold first and fold the new gaps afterwards.
+    if (editor && editor === vscode.window.activeTextEditor) {
+      await vscode.commands.executeCommand('editor.unfoldAll');
+    }
     view.setState(state);
+    this.updateHistoryContext();
     this.documents.refresh(view);
     if (!editor) return;
     // The editor shows the new content only after the change event; decorate after it.
     await waitForContent(editor.document, view.rendered.text);
-    if (cursor) placeCursor(editor, view, cursor.line, cursor.character);
+    if (options.cursorTo !== undefined) {
+      // Back on the op the change was about if it's still visible, else on the focus.
+      if (!placeCursor(editor, view, options.cursorTo)) placeCursor(editor, view, focusLine(view));
+    } else if (cursor) {
+      placeCursor(editor, view, cursor.line, cursor.character);
+    }
     this.decorate(editor);
     await this.foldGaps(editor, view);
   }
@@ -227,7 +273,8 @@ export class Navigation implements vscode.Disposable {
       if (!view.cache.update(lines.slice(range.start, range.end + 1).join('\n'))) continue;
       const state = rebaseState(old, view.graph, view.state);
       if (state) {
-        void this.update(view, state);
+        view.history.map((s) => rebaseState(old, view.graph, s));
+        void this.update(view, state, { record: false });
         continue;
       }
       view.cache.rollback();
@@ -313,7 +360,7 @@ function sourcePosition(
   return line && line.kind !== 'gap' ? { line: line.source, character: at.character } : undefined;
 }
 
-/** Puts the cursor on a source line if the view shows it; returns whether it did. */
+/** Puts the cursor on a source line if the view shows it (not in a gap); returns whether it did. */
 export function placeCursor(
   editor: vscode.TextEditor,
   view: NavView,
@@ -321,9 +368,16 @@ export function placeCursor(
   character = 0,
 ): boolean {
   const doc = view.rendered.docLineOf.get(source);
-  if (doc === undefined) return false;
+  // A line inside a gap is folded away: it doesn't count as shown.
+  if (doc === undefined || view.rendered.lines[doc]?.kind !== 'source') return false;
   const position = new vscode.Position(doc, character);
   editor.selection = new vscode.Selection(position, position);
   editor.revealRange(new vscode.Range(position, position));
   return true;
+}
+
+/** The first source line of the focus. */
+function focusLine(view: NavView): number {
+  const node = view.state.focus.node;
+  return node.kind === 'op' ? node.op.startLine : node.value.span.line;
 }
