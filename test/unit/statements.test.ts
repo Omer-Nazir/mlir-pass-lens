@@ -70,6 +70,23 @@ describe('scanText', () => {
     expect(shape(r.statements)).toEqual(['op:0-1', 'op:2-3', 'op:4-4']);
   });
 
+  it('continues wrapped operand lists, brace lists and region signatures', () => {
+    const r = scan([
+      '%20:2 = util.assume.int ',
+      '    %4<umin = 0, umax = 0>, ',
+      '    %5<umin = 1> : index, index',
+      '%7:3 = stream.resource.pack slices({',
+      '  [0, 1] = %c8192,',
+      '  [1, 2] = %c64',
+      '}) : index',
+      '%9 = flow.dispatch.workgroups(%0) : (tensor<4xf32>) -> tensor<4xf32> =',
+      '    (%arg7: !t) {',
+      '  flow.return',
+      '}',
+    ]);
+    expect(shape(r.statements)).toEqual(['op:0-2', 'op:3-6', 'op:7-8{', 'op:9-9', 'close:10-10']);
+  });
+
   it('tells a multi-line attribute dict from a region', () => {
     const r = scan([
       'util.func public @f() attributes {',

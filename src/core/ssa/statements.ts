@@ -49,7 +49,8 @@ const CLOSERS = ')]}';
 const ALIAS_DEF = /^([#!][A-Za-z_][\w$.-]*)\s*=/;
 const ALIAS_USE = /(?<![\w$.])[#!][A-Za-z_][\w$.-]*/g;
 /** How the rest of a wrapped op starts; no op or label starts like this. */
-const CONTINUES = /^\s*(?:->|:|[)\]]|(?:ins|outs|iter_args|shared_outs)\s*\(|attributes\b)/;
+const CONTINUES =
+  /^\s*(?:->|:|[)\][]|(?:ins|outs|iter_args|shared_outs)\s*\(|attributes\b|%(?![\w$.#-]+(?::\d+)?(?:\s*,\s*%[\w$.#-]+(?::\d+)?)*\s*=))/;
 /** A `key = value` entry of a multi-line attribute dict, as opposed to an op or label. */
 const DICT_ENTRY = /^\s*(?:[A-Za-z_][\w$.-]*|"[^"]*")\s*=(?!=)/;
 
@@ -114,8 +115,9 @@ interface StatementEnd {
 
 /**
  * Finds the last line of the statement starting at `start`. It continues
- * while brackets are unbalanced, a line ends with `,`, or the next line
- * starts like the rest of an op (`outs(`, `->`, `:`). A `{` left open at
+ * while brackets are unbalanced, a line ends with `,` or `=`, or the next
+ * line starts like the rest of an op (`outs(`, `->`, `[`, an operand `%x`
+ * not followed by `=`). A `{` left open at
  * the end of a line opens a region unless the next line is a `key = value`
  * dict entry, in which case the dict belongs to the statement.
  * `skip` columns at the start of the first line are not counted (the `}` of
@@ -134,12 +136,13 @@ function continuationEnd(
     const trimmed = line.trimEnd();
     if (stack[stack.length - 1] === '{' && trimmed.endsWith('{')) {
       const next = nextCodeLine(clean, i + 1);
-      if (next === undefined || !DICT_ENTRY.test(clean[next]!)) {
+      // A region holds ops, labels and `}`; anything else continues a list or dict.
+      if (next === undefined || !(DICT_ENTRY.test(clean[next]!) || CONTINUES.test(clean[next]!))) {
         stack.pop();
         return { line: i, opensRegion: true, stack };
       }
     }
-    if (stack.length === 0 && !trimmed.endsWith(',')) {
+    if (stack.length === 0 && !trimmed.endsWith(',') && !trimmed.endsWith('=')) {
       const next = nextCodeLine(clean, i + 1);
       if (next === undefined || !CONTINUES.test(clean[next]!)) {
         return { line: i, opensRegion: false, stack };
