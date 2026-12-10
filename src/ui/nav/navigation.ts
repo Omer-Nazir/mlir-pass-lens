@@ -33,15 +33,21 @@ export class Navigation implements vscode.Disposable {
   private nextId = 1;
 
   private readonly decorations: NavDecorations;
+  private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
   constructor(
     private readonly session: Session,
     extensionUri: vscode.Uri,
   ) {
     this.decorations = new NavDecorations(vscode.Uri.joinPath(extensionUri, 'media'));
+    this.status.command = 'mlirPassLens.viewActions';
+    this.status.tooltip = 'Navigation view actions';
     this.disposables.push(
       this.documents,
       this.decorations,
+      this.status,
+      vscode.window.onDidChangeActiveTextEditor(() => this.updateStatus()),
+      vscode.commands.registerCommand('mlirPassLens.viewActions', () => this.pickViewAction()),
       vscode.window.onDidChangeVisibleTextEditors((editors) => {
         for (const editor of editors) this.decorate(editor);
       }),
@@ -191,6 +197,38 @@ export class Navigation implements vscode.Disposable {
       });
   }
 
+  /** Only the focus op's name, e.g. `◆ linalg.matmul` (SPEC §5.9). */
+  private updateStatus(): void {
+    const view = this.activeView();
+    if (!view) {
+      this.status.hide();
+      return;
+    }
+    const node = view.state.focus.node;
+    const name =
+      node.kind === 'op' ? node.op.name : (node.value.region.owner?.name ?? node.value.name);
+    this.status.text = `◆ ${name}`;
+    this.status.show();
+  }
+
+  private async pickViewAction(): Promise<void> {
+    const view = this.activeView();
+    if (!view) return;
+    const items = [
+      { label: 'Undo', command: 'mlirPassLens.undo', enabled: view.history.canUndo },
+      { label: 'Redo', command: 'mlirPassLens.redo', enabled: view.history.canRedo },
+      { label: 'Reset View', command: 'mlirPassLens.resetView', enabled: true },
+      {
+        label: 'Show / Hide Remaining IR',
+        command: 'mlirPassLens.toggleRemainingIr',
+        enabled: true,
+      },
+      { label: 'Reveal in Source', command: 'mlirPassLens.revealInSource', enabled: true },
+    ].filter((i) => i.enabled);
+    const choice = await vscode.window.showQuickPick(items, { title: 'Navigation View' });
+    if (choice) await vscode.commands.executeCommand(choice.command);
+  }
+
   private updateHistoryContext(): void {
     const view = this.activeView();
     void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
@@ -277,6 +315,7 @@ export class Navigation implements vscode.Disposable {
       preview: false,
     });
     this.decorate(editor);
+    this.updateStatus();
     await this.foldGaps(editor, view);
   }
 
@@ -302,6 +341,7 @@ export class Navigation implements vscode.Disposable {
     }
     view.setState(state);
     this.updateHistoryContext();
+    this.updateStatus();
     this.documents.refresh(view);
     if (!editor) return;
     // The editor shows the new content only after the change event; decorate after it.

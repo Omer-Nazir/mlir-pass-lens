@@ -234,6 +234,11 @@
         "command": "mlirPassLens.goToDefinitionAt",
         "title": "Go to Definition",
         "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.viewActions",
+        "title": "Navigation View Actions",
+        "category": "MLIR Pass Lens"
       }
     ],
     "menus": {
@@ -368,6 +373,10 @@
         },
         {
           "command": "mlirPassLens.goToDefinitionAt",
+          "when": "false"
+        },
+        {
+          "command": "mlirPassLens.viewActions",
           "when": "false"
         }
       ],
