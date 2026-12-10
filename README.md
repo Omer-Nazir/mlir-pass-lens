@@ -1,0 +1,56 @@
+# MLIR Pass Lens
+
+Read MLIR pass dumps in VS Code: see the passes in the order they ran, compare
+any two, and follow a value through its producers and consumers. Works on plain
+text from `mlir-opt`, IREE, Triton, torch-mlir and the like; no MLIR toolchain
+needed.
+
+## Producing dumps
+
+```sh
+# One file (add --mlir-print-ir-before-all for Before/After pairs,
+# --mlir-print-ir-after-change to print only passes that changed the IR)
+mlir-opt input.mlir --pass-pipeline=... \
+  --mlir-print-ir-after-all --mlir-disable-threading > dump.mlir 2>&1
+
+# A folder tree, one file per pass
+iree-compile model.mlir --iree-hal-target-device=local \
+  --mlir-print-ir-after-all --mlir-print-ir-tree-dir=out/ir -o model.vmfb
+```
+
+`--mlir-disable-threading` keeps dumps for different functions in a reliable
+order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
+
+## Features
+
+- **Open a dump**: _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass
+  Lens view, the Command Palette or the Explorer's right-click menu.
+- **Pass list**: one entry per pass run, Before and After paired. Group flat, by
+  scope, by phase, or by phase then scope. Unchanged passes are hidden unless
+  you show them; the filter narrows by pass, class name or scope.
+- **Phases**: for IREE dumps passes are grouped into compiler phases (input,
+  global-optimization, dispatch-creation, …). Add your own rules with the
+  `mlirPassLens.phaseProfiles` setting.
+- **Compare**: _Diff with Previous_, _Diff Before / After_, _Compare Selected_
+  (two entries), or _Select for Compare_ then _Compare with Selected_. The
+  title-bar toggle strips locations so renumbered `loc(...)` don't show.
+- **Navigate Value** (Ctrl+Alt+N in any `.mlir` editor): opens a view of the
+  value under the cursor with its producers (▲) and consumers (▼), the rest of
+  the IR folded into gaps. Expand one step at a time (Alt+Up / Alt+Down),
+  collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z / Ctrl+Y), and F12 inside
+  the view.
+- **Trace to Focus**: shows every op on every path between a value and the
+  focus, or when they aren't connected that way, their nearest common source or
+  meeting point.
+
+## Limitation
+
+Navigation follows SSA def-use edges only. Data that flows through memory is not
+tracked: an op that reads a memref does not depend on the op that wrote into it,
+which matters after bufferization.
+
+## Settings
+
+`mlirPassLens.showUnchangedPasses`, `passListGrouping`, `phaseProfiles`,
+`navigation.remainingIr` (gaps or hidden), `navigation.openBeside`,
+`trace.skipTrivialSources`, `diff.stripLocations`.

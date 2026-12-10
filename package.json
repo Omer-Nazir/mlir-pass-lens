@@ -976,7 +976,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:integration": "npm run build && tsc -p test/integration && node out/test/integration/runTests.js",
-    "package": "npm run build -- --production && vsce package --no-dependencies",
+    "package": "npm run build -- --production && vsce package --no-dependencies --allow-missing-repository --skip-license --out mlir-pass-lens.vsix",
     "vscode:prepublish": "echo prepublish handled by npm run package"
   },
   "devDependencies": {
@@ -991,5 +991,8 @@
     "typescript": "5.9",
     "typescript-eslint": "^8.75.0",
     "vitest": "2.1"
+  },
+  "overrides": {
+    "cheerio": "1.0.0"
   }
 }
