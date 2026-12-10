@@ -11,6 +11,7 @@ import {
   expandProducers,
   focusHere,
   focusOfTarget,
+  hasProducers,
   resetView,
   type Target,
   canNextConnection,
@@ -19,7 +20,15 @@ import {
   targetAt,
   traceOptions,
 } from '../../core/nav/actions';
-import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import {
+  definedValues,
+  nodeKey,
+  nodeLabel,
+  nodeLine,
+  nodeOpName,
+  pointKey,
+  producerPoints,
+} from '../../core/nav/dataflow';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
 import {
@@ -82,9 +91,14 @@ export class Navigation implements vscode.Disposable {
       this.documents,
       this.decorations,
       this.status,
-      vscode.window.onDidChangeActiveTextEditor(() => {
+      vscode.window.onDidChangeActiveTextEditor((editor) => {
         this.updateStatus();
         this.updateHistoryContext();
+        this.updateCursorContext();
+        this.updateDumpContext(editor);
+      }),
+      vscode.window.onDidChangeTextEditorSelection((e) => {
+        if (e.textEditor === vscode.window.activeTextEditor) this.updateCursorContext();
       }),
       vscode.commands.registerCommand('mlirPassLens.viewActions', () => this.pickViewAction()),
       vscode.window.onDidChangeVisibleTextEditors((editors) => {
@@ -306,6 +320,32 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
+  /**
+   * Context keys for menu entries that apply to what the cursor is on (SPEC §7.5).
+   */
+  private updateCursorContext(): void {
+    const view = this.activeView();
+    const target = view && this.targetIn(view);
+    const keys = view && target ? cursorKeys(view, target) : {};
+    for (const key of CURSOR_KEYS)
+      void setContext(`mlirPassLens.cursor.${key}`, keys[key] ?? false);
+  }
+
+  /**
+   * Open as Dump File applies to a file with dump headers that isn't the
+   * loaded source. Checked when the editor changes, not per cursor move:
+   * reading a large document is costly.
+   */
+  private updateDumpContext(editor: vscode.TextEditor | undefined): void {
+    const doc = editor?.document;
+    const isOtherDump =
+      doc !== undefined &&
+      doc.uri.scheme === 'file' &&
+      doc.uri.fsPath !== this.session.source?.path &&
+      doc.getText().includes('// -----// IR Dump');
+    void setContext('mlirPassLens.editorIsOtherDump', isOtherDump);
+  }
+
   /** Only the focus op's name, e.g. `◆ linalg.matmul` (SPEC §5.9). */
   private updateStatus(): void {
     const view = this.activeView();
@@ -467,6 +507,7 @@ export class Navigation implements vscode.Disposable {
     view.setState(state);
     this.updateHistoryContext();
     this.updateStatus();
+    this.updateCursorContext();
     this.documents.refresh(view);
     if (!editor) return;
     // The editor shows the new content only after the change event; decorate after it.
@@ -633,4 +674,37 @@ function openGapLines(editor: vscode.TextEditor, view: NavView): Set<number> {
     if (source !== undefined) open.add(source);
   }
   return open;
+}
+
+const CURSOR_KEYS = [
+  'canExpandProducers',
+  'onOperand',
+  'canExpandConsumers',
+  'producersExpanded',
+  'operandExpanded',
+  'consumersExpanded',
+  'onFocus',
+] as const;
+
+/** Which actions apply to the target under the cursor. */
+function cursorKeys(
+  view: NavView,
+  target: Target,
+): Partial<Record<(typeof CURSOR_KEYS)[number], boolean>> {
+  const { graph, state } = view;
+  const points = state.points;
+  const producers = producerPoints(graph, target.node);
+  const consumers = definedValues(graph, target.node).filter((v) => v.uses.length > 0);
+  const operandKey =
+    target.operand &&
+    pointKey({ kind: 'operand', op: target.operand.op.op, slot: target.operand.slot });
+  return {
+    canExpandProducers: hasProducers(graph, { ...target, operand: undefined }),
+    onOperand: target.operand !== undefined,
+    canExpandConsumers: consumers.length > 0,
+    producersExpanded: producers.some((p) => points.has(pointKey(p))),
+    operandExpanded: operandKey !== undefined && points.has(operandKey),
+    consumersExpanded: consumers.some((v) => points.has(pointKey({ kind: 'consumers', value: v }))),
+    onFocus: nodeKey(target.node) === nodeKey(state.focus.node),
+  };
 }

@@ -1,0 +1,148 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+interface Contribution {
+  command: string;
+  title?: string;
+  category?: string;
+  when?: string;
+}
+
+const root = join(__dirname, '../..');
+const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+  contributes: {
+    commands: Contribution[];
+    menus: Record<string, (Contribution & { submenu?: string })[]>;
+    keybindings: (Contribution & { key: string })[];
+    views: Record<string, { id: string }[]>;
+  };
+};
+const { commands, menus, keybindings, views } = manifest.contributes;
+const ids = new Set(commands.map((c) => c.command));
+
+/** Every command SPEC §7 lists, by title. */
+const SPEC_COMMANDS = [
+  'Open Dump File…',
+  'Open Dump Folder…',
+  'Filter',
+  'Clear Filter',
+  'Group By…',
+  'Show Unchanged Passes',
+  'Hide Unchanged Passes',
+  'Reload',
+  'Collapse All',
+  'Show / Hide Remaining IR',
+  'Reset View',
+  'Clear Trace',
+  'Undo',
+  'Redo',
+  'Reveal in Source',
+  'Expand Producers',
+  'Expand This Operand',
+  'Expand Consumers',
+  'Collapse Producers',
+  'Collapse This Operand',
+  'Collapse Consumers',
+  'Focus Here',
+  'Open in New View',
+  'Trace to Focus',
+  'Next Connection',
+  'Navigate Value',
+  'Open as Dump File',
+  'Open After',
+  'Open Before',
+  'Reveal in File',
+  'Diff with Previous',
+  'Diff Before / After',
+  'Compare Selected',
+  'Select for Compare',
+  'Compare with Selected',
+  'Strip Locations',
+];
+
+function sourceFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? sourceFiles(path) : path.endsWith('.ts') ? [path] : [];
+  });
+}
+
+describe('package.json contributions (SPEC §7, §8)', () => {
+  it('contributes every command the spec lists, under the MLIR Pass Lens category', () => {
+    const titles = new Set(commands.map((c) => c.title));
+    expect(SPEC_COMMANDS.filter((t) => !titles.has(t))).toEqual([]);
+    for (const c of commands) {
+      expect(c.command).toMatch(/^mlirPassLens\./);
+      expect(c.category).toBe('MLIR Pass Lens');
+    }
+  });
+
+  it('only hides internal commands from the Command Palette', () => {
+    const hidden = menus['commandPalette']!.filter((m) => m.when === 'false').map((m) => m.command);
+    expect(hidden.sort()).toEqual(
+      [
+        'mlirPassLens.goToDefinition',
+        'mlirPassLens.goToDefinitionAt',
+        'mlirPassLens.openPass',
+        'mlirPassLens.viewActions',
+      ].sort(),
+    );
+  });
+
+  it('references only contributed commands from menus and keybindings', () => {
+    const referenced = [
+      ...Object.values(menus).flatMap((items) =>
+        items.flatMap((i) => (i.command ? [i.command] : [])),
+      ),
+      ...keybindings.map((k) => k.command),
+    ];
+    expect(referenced.filter((c) => !ids.has(c))).toEqual([]);
+  });
+
+  it('contributes every command the code registers', () => {
+    const registered = sourceFiles(join(root, 'src')).flatMap((file) => {
+      const text = readFileSync(file, 'utf8');
+      const direct = [
+        ...text.matchAll(/(?:registerCommand|command)\(\s*'(mlirPassLens\.\w+)'/g),
+      ].map((m) => m[1]!);
+      // Navigation actions are registered from a table as `mlirPassLens.${name}`.
+      const table =
+        /const actions: Record<string, Action> = \{([\s\S]*?)\n\s*\};/.exec(text)?.[1] ?? '';
+      const fromTable = [...table.matchAll(/^\s*(\w+):/gm)].map((m) => `mlirPassLens.${m[1]}`);
+      return [...direct, ...fromTable];
+    });
+    expect(registered.length).toBeGreaterThan(40);
+    expect(registered.filter((c) => !ids.has(c))).toEqual([]);
+    expect([...ids].filter((c) => !registered.includes(c))).toEqual([]);
+  });
+
+  it('puts every editor and explorer entry inside the MLIR Pass Lens submenu', () => {
+    expect(menus['editor/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.editor']);
+    expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
+  });
+
+  it('binds navigation keys only in navigation views', () => {
+    const navKeys = keybindings.filter((k) => k.command !== 'mlirPassLens.navigateValue');
+    for (const k of navKeys) expect(k.when).toContain('resourceScheme == mlir-pass-lens-nav');
+    expect(keybindings.map((k) => k.key).sort()).toEqual(
+      [
+        'alt+down',
+        'alt+enter',
+        'alt+shift+down',
+        'alt+shift+up',
+        'alt+up',
+        'ctrl+alt+n',
+        'ctrl+shift+z',
+        'ctrl+y',
+        'ctrl+z',
+        'enter',
+        'f12',
+      ].sort(),
+    );
+  });
+
+  it('uses the mlirPassLens prefix for views', () => {
+    for (const view of Object.values(views).flat()) expect(view.id).toMatch(/^mlirPassLens\./);
+  });
+});

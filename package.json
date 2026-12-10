@@ -589,42 +589,42 @@
         },
         {
           "command": "mlirPassLens.openAsDumpFile",
-          "when": "resourceScheme == file",
+          "when": "resourceScheme == file && mlirPassLens.editorIsOtherDump",
           "group": "1_navigate@2"
         },
         {
           "command": "mlirPassLens.expandProducers",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.canExpandProducers",
           "group": "1_expand@1"
         },
         {
           "command": "mlirPassLens.expandOperand",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.onOperand",
           "group": "1_expand@2"
         },
         {
           "command": "mlirPassLens.expandConsumers",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.canExpandConsumers",
           "group": "1_expand@3"
         },
         {
           "command": "mlirPassLens.collapseProducers",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.producersExpanded",
           "group": "2_collapse@1"
         },
         {
           "command": "mlirPassLens.collapseOperand",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.operandExpanded",
           "group": "2_collapse@2"
         },
         {
           "command": "mlirPassLens.collapseConsumers",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.consumersExpanded",
           "group": "2_collapse@3"
         },
         {
           "command": "mlirPassLens.focusHere",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.cursor.onFocus",
           "group": "3_focus@1"
         },
         {
@@ -659,7 +659,7 @@
         },
         {
           "command": "mlirPassLens.traceToFocus",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.cursor.onFocus",
           "group": "4_trace@1"
         },
         {
@@ -929,6 +929,42 @@
         "command": "mlirPassLens.goToDefinition",
         "key": "f12",
         "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.expandProducers",
+        "key": "alt+up",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.expandConsumers",
+        "key": "alt+down",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.collapseProducers",
+        "key": "alt+shift+up",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.collapseConsumers",
+        "key": "alt+shift+down",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.focusHere",
+        "key": "enter",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.openInNewView",
+        "key": "alt+enter",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus && !findWidgetVisible"
+      },
+      {
+        "command": "mlirPassLens.navigateValue",
+        "key": "ctrl+alt+n",
+        "mac": "cmd+alt+n",
+        "when": "editorTextFocus && resourceScheme != mlir-pass-lens-nav && (editorLangId == mlir || resourceExtname == .mlir)"
       }
     ]
   },
