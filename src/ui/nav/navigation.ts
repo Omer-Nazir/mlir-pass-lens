@@ -13,7 +13,10 @@ import {
   focusOfTarget,
   resetView,
   type Target,
+  clearTrace,
+  nextConnection,
   targetAt,
+  traceQuestion,
   traceToFocus,
 } from '../../core/nav/actions';
 import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
@@ -24,6 +27,7 @@ import {
   type NavState,
   type RemainingIr,
   sameState,
+  traceOf,
 } from '../../core/nav/navState';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -125,6 +129,18 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) =>
         this.traceToFocus(from),
       ),
+      vscode.commands.registerCommand('mlirPassLens.nextConnection', (from?: HoverPosition) => {
+        const view = this.viewAt(from);
+        if (!view) return;
+        return this.run(view, () => {
+          const state = nextConnection(view.graph, view.state);
+          return state && { state };
+        });
+      }),
+      vscode.commands.registerCommand('mlirPassLens.clearTrace', (from?: HoverPosition) => {
+        const view = this.viewAt(from);
+        if (view) return this.run(view, () => ({ state: clearTrace(view.state) }));
+      }),
       vscode.commands.registerCommand(
         'mlirPassLens.openInNewView',
         async (from?: HoverPosition) => {
@@ -168,12 +184,33 @@ export class Navigation implements vscode.Disposable {
     const view = this.viewAt(from);
     const target = view && this.targetIn(view, from);
     if (!view || !target) return;
-    const result = traceToFocus(view.graph, view.state, focusOfTarget(view.graph, target).node);
-    if (result === 'ask') {
+    const node = focusOfTarget(view.graph, target).node;
+    const directed = traceToFocus(view.graph, view.state, node);
+    if (directed !== 'ask') {
+      await this.run(view, () => ({ state: directed }));
+      return;
+    }
+    // Not a producer or consumer: ask which connection to show.
+    const skip = readSetting('trace.skipTrivialSources', true);
+    const options = (['source', 'meeting'] as const)
+      .map((kind) => ({ kind, state: traceQuestion(view.graph, view.state, node, kind, skip) }))
+      .filter((o) => o.state !== undefined);
+    if (options.length === 0) {
       void vscode.window.showInformationMessage('No connection to the focus.');
       return;
     }
-    await this.run(view, () => ({ state: result }));
+    const choice = await vscode.window.showQuickPick(
+      options.map((o) => ({
+        label: o.kind === 'source' ? 'Common source' : 'Meeting point',
+        detail:
+          o.kind === 'source'
+            ? 'The nearest op that both the focus and this value depend on'
+            : 'The nearest op that depends on both the focus and this value',
+        state: o.state!,
+      })),
+      { title: 'Trace to Focus' },
+    );
+    if (choice) await this.run(view, () => ({ state: choice.state }));
   }
 
   /** The definition's location when it is already shown (Ctrl+click, Peek). */
@@ -281,6 +318,11 @@ export class Navigation implements vscode.Disposable {
         command: 'mlirPassLens.toggleRemainingIr',
         enabled: true,
       },
+      {
+        label: 'Clear Trace',
+        command: 'mlirPassLens.clearTrace',
+        enabled: view.state.trace !== undefined,
+      },
       { label: 'Reveal in Source', command: 'mlirPassLens.revealInSource', enabled: true },
     ].filter((i) => i.enabled);
     const choice = await vscode.window.showQuickPick(items, { title: 'Navigation View' });
@@ -291,6 +333,12 @@ export class Navigation implements vscode.Disposable {
     const view = this.activeView();
     void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
     void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
+    const trace = view && traceOf(view.graph, view.state);
+    void setContext('mlirPassLens.traceActive', trace !== undefined);
+    void setContext(
+      'mlirPassLens.traceCycles',
+      trace !== undefined && trace.candidates > 1 && view?.state.trace?.kind !== 'directed',
+    );
   }
 
   /** The view a hover link points at, or the active one. */

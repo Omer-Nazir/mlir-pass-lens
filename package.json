@@ -249,6 +249,17 @@
         "command": "mlirPassLens.traceToFocus",
         "title": "Trace to Focus",
         "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.nextConnection",
+        "title": "Next Connection",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.clearTrace",
+        "title": "Clear Trace",
+        "category": "MLIR Pass Lens",
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -396,6 +407,14 @@
         {
           "command": "mlirPassLens.traceToFocus",
           "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.nextConnection",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceCycles"
+        },
+        {
+          "command": "mlirPassLens.clearTrace",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceActive"
         }
       ],
       "view/item/context": [
@@ -548,6 +567,11 @@
           "command": "mlirPassLens.revealInSource",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "2_source@1"
+        },
+        {
+          "command": "mlirPassLens.clearTrace",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceActive",
+          "group": "navigation@3"
         }
       ],
       "editor/context": [
@@ -637,6 +661,16 @@
           "command": "mlirPassLens.traceToFocus",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "4_trace@1"
+        },
+        {
+          "command": "mlirPassLens.nextConnection",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceCycles",
+          "group": "4_trace@2"
+        },
+        {
+          "command": "mlirPassLens.clearTrace",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceActive",
+          "group": "4_trace@3"
         }
       ]
     },
@@ -763,6 +797,11 @@
           "type": "boolean",
           "default": false,
           "description": "Open navigation views beside the source instead of in the same group."
+        },
+        "mlirPassLens.trace.skipTrivialSources": {
+          "type": "boolean",
+          "default": true,
+          "description": "Exclude constants and function arguments as common sources."
         }
       }
     },
