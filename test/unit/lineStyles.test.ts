@@ -103,7 +103,7 @@ describe('argument labels in the view', () => {
     const labels = lineStyles(graph, state, lines, rendered).argumentLabels;
     expect(labels.map((l) => [l.text, l.role])).toEqual([
       ['← %x', 'producer'],
-      ['← %b', undefined],
+      ['← %b (out)', undefined],
     ]);
     const generic = initialState(graph, focusAt(graph, 2, 3)!, 'gaps'); // the generic: %x is a visible producer
     const g = layoutView(graph, generic);
