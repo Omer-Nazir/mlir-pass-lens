@@ -14,6 +14,7 @@ import {
   resetView,
   type Target,
   targetAt,
+  traceToFocus,
 } from '../../core/nav/actions';
 import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { focusAt } from '../../core/nav/focusAt';
@@ -121,6 +122,9 @@ export class Navigation implements vscode.Disposable {
           });
         }),
       ),
+      vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) =>
+        this.traceToFocus(from),
+      ),
       vscode.commands.registerCommand(
         'mlirPassLens.openInNewView',
         async (from?: HoverPosition) => {
@@ -157,6 +161,19 @@ export class Navigation implements vscode.Disposable {
         ),
       ),
     ];
+  }
+
+  /** Trace to Focus (SPEC §5.7) on the value under the cursor, also inside an unfolded gap. */
+  private async traceToFocus(from?: HoverPosition): Promise<void> {
+    const view = this.viewAt(from);
+    const target = view && this.targetIn(view, from);
+    if (!view || !target) return;
+    const result = traceToFocus(view.graph, view.state, focusOfTarget(view.graph, target).node);
+    if (result === 'ask') {
+      void vscode.window.showInformationMessage('No connection to the focus.');
+      return;
+    }
+    await this.run(view, () => ({ state: result }));
   }
 
   /** The definition's location when it is already shown (Ctrl+click, Peek). */

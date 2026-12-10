@@ -1,4 +1,5 @@
 import type { SsaGraph, Value } from '../ssa/graph';
+import { computeTrace, type Trace, type TraceSpec } from './trace';
 import {
   consumerPoints,
   type Node,
@@ -25,6 +26,8 @@ export interface NavState {
   focus: Focus;
   /** Producer and consumer expansion points, by point key. */
   points: ReadonlyMap<string, Point>;
+  /** At most one trace (SPEC §5.7); its ops are derived, not expansion points. */
+  trace: TraceSpec | undefined;
   remaining: RemainingIr;
 }
 
@@ -36,6 +39,7 @@ export function focusOnValue(value: Value): Focus {
 export function sameState(a: NavState, b: NavState): boolean {
   if (a === b) return true;
   if (a.remaining !== b.remaining || a.focus.value !== b.focus.value) return false;
+  if (!sameTrace(a.trace, b.trace)) return false;
   if (nodeKey(a.focus.node) !== nodeKey(b.focus.node) || a.points.size !== b.points.size)
     return false;
   return [...a.points.keys()].every((k) => b.points.has(k));
@@ -51,7 +55,7 @@ export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> 
 }
 
 export function initialState(graph: SsaGraph, focus: Focus, remaining: RemainingIr): NavState {
-  return { focus, points: initialPoints(graph, focus.node), remaining };
+  return { focus, points: initialPoints(graph, focus.node), trace: undefined, remaining };
 }
 
 /**
@@ -60,8 +64,27 @@ export function initialState(graph: SsaGraph, focus: Focus, remaining: Remaining
  * is no longer reachable lies dormant, so collapsing one path keeps whatever
  * another path still reaches.
  */
+/** Expansion reach plus the traced ops. */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
-  return reach(graph, state).nodes;
+  const reached = reach(graph, state).nodes;
+  const trace = traceOf(graph, state);
+  return trace ? new Map([...reached, ...trace.nodes]) : reached;
+}
+
+const traces = new WeakMap<NavState, Trace | undefined>();
+
+/** The state's trace, derived once per state; undefined when there is none (or it no longer connects). */
+export function traceOf(graph: SsaGraph, state: NavState): Trace | undefined {
+  if (!state.trace) return undefined;
+  if (!traces.has(state)) traces.set(state, computeTrace(graph, state.focus.node, state.trace));
+  return traces.get(state);
+}
+
+function sameTrace(a: TraceSpec | undefined, b: TraceSpec | undefined): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.kind === b.kind && a.candidate === b.candidate && nodeKey(a.target) === nodeKey(b.target)
+  );
 }
 
 /** A step on the way from the focus to a node: which way the edge went. */

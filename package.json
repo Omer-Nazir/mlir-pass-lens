@@ -244,6 +244,11 @@
         "command": "mlirPassLens.goToDefinition",
         "title": "Go to Definition",
         "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.traceToFocus",
+        "title": "Trace to Focus",
+        "category": "MLIR Pass Lens"
       }
     ],
     "menus": {
@@ -387,6 +392,10 @@
         {
           "command": "mlirPassLens.goToDefinition",
           "when": "false"
+        },
+        {
+          "command": "mlirPassLens.traceToFocus",
+          "when": "resourceScheme == mlir-pass-lens-nav"
         }
       ],
       "view/item/context": [
@@ -623,6 +632,11 @@
           "command": "mlirPassLens.revealInSource",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "6_source@1"
+        },
+        {
+          "command": "mlirPassLens.traceToFocus",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "4_trace@1"
         }
       ]
     },

@@ -32,7 +32,9 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = rebasePoint(point, op, value, to);
     if (moved) points.set(pointKey(moved), moved);
   }
-  return { ...state, focus, points };
+  const target = state.trace && node(state.trace.target);
+  const trace = state.trace && target ? { ...state.trace, target } : undefined;
+  return { ...state, focus, points, trace };
 }
 
 function rebasePoint(
@@ -64,5 +66,6 @@ function rebasePoint(
 
 /** The same focus in another graph built from the same text (Open in New View). */
 export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
-  return rebaseState(from, to, { focus, points: new Map(), remaining: 'gaps' })?.focus ?? focus;
+  const bare: NavState = { focus, points: new Map(), trace: undefined, remaining: 'gaps' };
+  return rebaseState(from, to, bare)?.focus ?? focus;
 }

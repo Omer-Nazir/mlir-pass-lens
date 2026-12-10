@@ -101,7 +101,7 @@ export function consumerPoints(graph: SsaGraph, node: Node): Point[] {
 }
 
 /** Producer edges: the nodes this node depends on directly. */
-function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
+export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
   return producerPoints(graph, node).flatMap((p) => pointTargets(graph, p));
 }
 
@@ -109,7 +109,8 @@ function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
  * Consumer edges: users of the node's values, plus block arguments bound to
  * them (`%init` flows on into `%acc`).
  */
-function consumerNeighbours(graph: SsaGraph, node: Node, boundTo: Map<Value, Value[]>): Node[] {
+export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
+  const boundTo = bindingIndex(graph);
   const values = definedValues(graph, node);
   return uniqueNodes([
     ...values.flatMap((v) => v.uses.map((u): Node => ({ kind: 'op', op: u.op }))),
@@ -172,7 +173,6 @@ export function computeRoles(graph: SsaGraph, focus: Node): Map<string, Role> {
   if (cached) return cached;
   const roles = new Map<string, Role>();
   byFocus.set(nodeKey(focus), roles);
-  const boundTo = bindingIndex(graph);
   const walk = (neighbours: (n: Node) => Node[], role: Role): void => {
     const queue = [focus];
     while (queue.length > 0) {
@@ -186,7 +186,7 @@ export function computeRoles(graph: SsaGraph, focus: Node): Map<string, Role> {
   };
   roles.set(nodeKey(focus), 'focus');
   walk((n) => producerNeighbours(graph, n), 'producer');
-  walk((n) => consumerNeighbours(graph, n, boundTo), 'consumer');
+  walk((n) => consumerNeighbours(graph, n), 'consumer');
   return roles;
 }
 

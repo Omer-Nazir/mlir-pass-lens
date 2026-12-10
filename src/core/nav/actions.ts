@@ -11,7 +11,15 @@ import {
   producerPoints,
 } from './dataflow';
 import { nameAt, opAtLine } from './focusAt';
-import { type Focus, focusOnValue, initialPoints, type NavState, visibleNodes } from './navState';
+import {
+  type Focus,
+  focusOnValue,
+  initialPoints,
+  type NavState,
+  traceOf,
+  visibleNodes,
+} from './navState';
+import { isDirectlyConnected } from './trace';
 
 /** What the cursor is on, for the actions of SPEC §5.6. */
 export interface Target {
@@ -102,12 +110,12 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
   const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
   const reachable = visibleNodes(graph, { ...state, focus, points });
   for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
-  return { ...state, focus, points };
+  return { ...state, focus, points, trace: undefined };
 }
 
 /** Reset View: the current focus back in its initial state; the remaining-IR mode stays. */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
-  return { ...state, points: initialPoints(graph, state.focus.node) };
+  return { ...state, points: initialPoints(graph, state.focus.node), trace: undefined };
 }
 
 /** Whether producers of the target can be expanded at all (for menus and hovers). */
@@ -157,4 +165,39 @@ export function definitionAt(
   // A point on an op that isn't visible lies dormant and reveals nothing.
   const reveals = next && visibleNodes(graph, next).has(nodeKey(nodeOfValue(value)));
   return { value, state: reveals ? next : undefined };
+}
+
+/**
+ * Trace to Focus (SPEC §5.7): a directed trace when the target is a
+ * producer or consumer of the focus; otherwise the caller asks which
+ * question (common source or meeting point) and calls `traceQuestion`.
+ */
+export function traceToFocus(graph: SsaGraph, state: NavState, target: Node): NavState | 'ask' {
+  if (!isDirectlyConnected(graph, state.focus.node, target)) return 'ask';
+  return { ...state, trace: { kind: 'directed', target, candidate: 0, skipTrivialSources: false } };
+}
+
+/** A common-source or meeting-point trace; undefined when there is no such connection. */
+export function traceQuestion(
+  graph: SsaGraph,
+  state: NavState,
+  target: Node,
+  kind: 'source' | 'meeting',
+  skipTrivialSources: boolean,
+): NavState | undefined {
+  const next: NavState = { ...state, trace: { kind, target, candidate: 0, skipTrivialSources } };
+  return traceOf(graph, next) ? next : undefined;
+}
+
+/** Next Connection: the next candidate in order of distance, wrapping around. */
+export function nextConnection(graph: SsaGraph, state: NavState): NavState | undefined {
+  const trace = traceOf(graph, state);
+  if (!state.trace || state.trace.kind === 'directed' || !trace || trace.candidates < 2)
+    return undefined;
+  const candidate = (state.trace.candidate + 1) % trace.candidates;
+  return { ...state, trace: { ...state.trace, candidate } };
+}
+
+export function clearTrace(state: NavState): NavState {
+  return { ...state, trace: undefined };
 }
