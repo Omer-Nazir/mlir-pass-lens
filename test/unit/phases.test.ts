@@ -207,7 +207,7 @@ describe('built-in IREE profile', () => {
     ]);
   });
 
-  it('leaves the dispatch-creation passes that run in global optimization unmatched', () => {
+  it('assigns the dispatch-creation passes that run in global optimization by rule', () => {
     const dumps = makeDumps(
       [
         'iree-global-opt-a',
@@ -218,7 +218,7 @@ describe('built-in IREE profile', () => {
     );
     const byDump = assignPhases(dumps, iree).byDump;
     expect(byDump.map((p) => p.phase)).toEqual(Array(4).fill('global-optimization'));
-    expect(byDump.slice(1).map((p) => p.reason.kind)).toEqual(Array(3).fill('inherited'));
+    expect(byDump.slice(1).map((p) => p.reason.kind)).toEqual(Array(3).fill('rule'));
   });
 
   it('holds back fold-unit-extent-dims during global optimization', () => {

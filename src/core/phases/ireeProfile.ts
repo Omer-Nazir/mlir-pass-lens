@@ -33,11 +33,14 @@ export const IREE_PROFILE: PhaseProfileSpec = {
     { match: '^iree-preprocessing-', phase: 'preprocessing' },
     { match: '^iree-global-opt-', phase: 'global-optimization' },
     {
-      // These three run during global optimization (checked on IREE 3.14 dumps).
+      // Known IREE exception: despite their prefix, these run during global
+      // optimization (checked on IREE 3.14 dumps). Listed before the
+      // dispatch-creation rule because the first matching rule wins.
       match:
-        '^iree-dispatch-creation-(?!insert-tensor-barriers|fold-unit-extent-dims|fold-reshapes-into-tensor-barriers)',
-      phase: 'dispatch-creation',
+        '^iree-dispatch-creation-(insert-tensor-barriers|fold-unit-extent-dims|fold-reshapes-into-tensor-barriers)',
+      phase: 'global-optimization',
     },
+    { match: '^iree-dispatch-creation-', phase: 'dispatch-creation' },
     {
       match:
         '^(iree-flow-outline|iree-flow-annotate|iree-flow-deduplicate|iree-flow-initialize-empty|iree-flow-capture-dynamic|iree-flow-cleanup-tensor-shapes|iree-flow-export-benchmark)',
