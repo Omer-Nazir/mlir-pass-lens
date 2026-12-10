@@ -101,7 +101,7 @@ export function consumerPoints(graph: SsaGraph, node: Node): Point[] {
 }
 
 /** Producer edges: the nodes this node depends on directly. */
-export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
+function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
   return producerPoints(graph, node).flatMap((p) => pointTargets(graph, p));
 }
 
@@ -109,11 +109,7 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
  * Consumer edges: users of the node's values, plus block arguments bound to
  * them (`%init` flows on into `%acc`).
  */
-export function consumerNeighbours(
-  graph: SsaGraph,
-  node: Node,
-  boundTo: Map<Value, Value[]>,
-): Node[] {
+function consumerNeighbours(graph: SsaGraph, node: Node, boundTo: Map<Value, Value[]>): Node[] {
   const values = definedValues(graph, node);
   return uniqueNodes([
     ...values.flatMap((v) => v.uses.map((u): Node => ({ kind: 'op', op: u.op }))),
@@ -123,9 +119,14 @@ export function consumerNeighbours(
   ]);
 }
 
-/** Block arguments bound to each value, the reverse of `boundValue`. */
-export function bindingIndex(graph: SsaGraph): Map<Value, Value[]> {
+const bindingIndexes = new WeakMap<SsaGraph, Map<Value, Value[]>>();
+
+/** Block arguments bound to each value, the reverse of `boundValue`; built once per graph. */
+function bindingIndex(graph: SsaGraph): Map<Value, Value[]> {
+  const cached = bindingIndexes.get(graph);
+  if (cached) return cached;
   const index = new Map<Value, Value[]>();
+  bindingIndexes.set(graph, index);
   for (const value of graph.values) {
     const bound = boundValue(graph, value);
     if (!bound) continue;
@@ -138,6 +139,25 @@ export function bindingIndex(graph: SsaGraph): Map<Value, Value[]> {
 
 export type Role = 'focus' | 'producer' | 'consumer' | 'related';
 
+const rolesByGraph = new WeakMap<SsaGraph, Map<string, Map<string, Role>>>();
+
+/** A node's name for titles and breadcrumbs: its first value, else the op name. */
+export function nodeLabel(graph: SsaGraph, node: Node): string {
+  return (
+    definedValues(graph, node)[0]?.name ?? (node.kind === 'op' ? node.op.name : node.value.name)
+  );
+}
+
+/** The op a node shows as: the op itself, or the op declaring a block argument. */
+export function nodeOpName(node: Node): string {
+  return node.kind === 'op' ? node.op.name : (node.value.region.owner?.name ?? node.value.name);
+}
+
+/** The first source line of a node. */
+export function nodeLine(node: Node): number {
+  return node.kind === 'op' ? node.op.startLine : node.value.span.line;
+}
+
 /**
  * Roles relative to the focus in the whole data-flow graph (SPEC §5.5),
  * independent of how a node was revealed: producers are what the focus
@@ -145,7 +165,13 @@ export type Role = 'focus' | 'producer' | 'consumer' | 'related';
  * related.
  */
 export function computeRoles(graph: SsaGraph, focus: Node): Map<string, Role> {
+  // Roles depend only on the graph and the focus: expand, collapse and undo reuse them.
+  let byFocus = rolesByGraph.get(graph);
+  if (!byFocus) rolesByGraph.set(graph, (byFocus = new Map()));
+  const cached = byFocus.get(nodeKey(focus));
+  if (cached) return cached;
   const roles = new Map<string, Role>();
+  byFocus.set(nodeKey(focus), roles);
   const boundTo = bindingIndex(graph);
   const walk = (neighbours: (n: Node) => Node[], role: Role): void => {
     const queue = [focus];

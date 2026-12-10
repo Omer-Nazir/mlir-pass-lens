@@ -1,3 +1,4 @@
+import { stripLocations } from '../dump/locations';
 import type { SsaGraph, Value } from '../ssa/graph';
 
 /**
@@ -13,8 +14,9 @@ export function valueType(graph: SsaGraph, value: Value): string | undefined {
     return splitTopLevel(line.slice(value.span.end + 1), true)[0]?.trim() || undefined;
   }
   const op = value.def.op;
-  const header = lines.slice(op.startLine, op.headerEndLine + 1).join(' ');
-  const code = clean.slice(op.startLine, op.headerEndLine + 1).join(' ');
+  // Locations would otherwise trail the last type.
+  const header = stripLocations(lines.slice(op.startLine, op.headerEndLine + 1).join(' '));
+  const code = stripLocations(clean.slice(op.startLine, op.headerEndLine + 1).join(' '));
   const cut = lastTopLevel(code, '->') ?? lastTopLevel(code, ' : ');
   if (cut === undefined) return undefined;
   let types = header

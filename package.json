@@ -239,6 +239,11 @@
         "command": "mlirPassLens.viewActions",
         "title": "Navigation View Actions",
         "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.goToDefinition",
+        "title": "Go to Definition",
+        "category": "MLIR Pass Lens"
       }
     ],
     "menus": {
@@ -377,6 +382,10 @@
         },
         {
           "command": "mlirPassLens.viewActions",
+          "when": "false"
+        },
+        {
+          "command": "mlirPassLens.goToDefinition",
           "when": "false"
         }
       ],
@@ -851,6 +860,11 @@
       {
         "command": "mlirPassLens.redo",
         "key": "ctrl+shift+z",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.goToDefinition",
+        "key": "f12",
         "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
       }
     ]

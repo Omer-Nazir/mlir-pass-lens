@@ -48,7 +48,8 @@ const BLOB_CLOSE = /^\s*#-\}/;
 const OPENERS = '([{';
 const CLOSERS = ')]}';
 const ALIAS_DEF = /^([#!][A-Za-z_][\w$.-]*)\s*=/;
-const ALIAS_USE = /(?<![\w$.])[#!][A-Za-z_][\w$.-]*/g;
+/** A use of an alias, `#map` or `!ty`, not part of a longer name. */
+export const ALIAS_USE = /(?<![\w$.])[#!][A-Za-z_][\w$.-]*/g;
 /**
  * How the rest of a wrapped op starts; no op or label starts like this:
  * an operator or closer, a keyword group like `outs(` or `iter_args(` (op

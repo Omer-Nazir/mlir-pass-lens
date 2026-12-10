@@ -3,6 +3,7 @@ import {
   collapseConsumers,
   collapseOperand,
   collapseProducers,
+  definitionAt,
   expandConsumers,
   expandProducers,
   focusHere,
@@ -80,5 +81,46 @@ describe('navigation actions', () => {
     const reset = resetView(graph, state);
     expect(visibleLines(reset)).toEqual(visibleLines(start(4)));
     expect(reset.remaining).toBe('hidden');
+  });
+});
+
+describe('definitionAt', () => {
+  const GENERIC = buildGraph(
+    [
+      'func.func @g(%a: f32, %b: f32) -> f32 {', // 0
+      '  %x = arith.negf %a : f32', // 1
+      '  %y = linalg.generic ins(%x : f32) outs(%b : f32) {', // 2
+      '  ^bb0(%in: f32, %out: f32):', // 3
+      '    linalg.yield %in : f32', // 4
+      '  } -> f32', // 5
+      '}', // 6
+    ].join('\n'),
+  );
+  const state = initialState(GENERIC, focusAt(GENERIC, 4, 17)!, 'gaps');
+
+  it('goes from a labelled region argument to its operand', () => {
+    const found = definitionAt(GENERIC, state, 3, 8, () => true)!;
+    expect(found.value.name).toBe('%x');
+    expect(found.state).toBeUndefined();
+  });
+
+  it('reveals a hidden definition by expanding that operand', () => {
+    const found = definitionAt(GENERIC, state, 2, 28, () => false)!; // %x used by the generic
+    expect(found.value.name).toBe('%x');
+    expect(found.state!.points.size).toBe(state.points.size + 1);
+  });
+
+  it('returns the value itself on its own definition', () => {
+    expect(definitionAt(GENERIC, state, 1, 3, () => true)!.value.name).toBe('%x');
+  });
+});
+
+describe('no-op changes', () => {
+  it('recognises a state that shows the same thing', async () => {
+    const { sameState } = await import('../../src/core/nav/navState');
+    const state = start(4);
+    expect(sameState(state, expandProducers(graph, state, at(4, 2)))).toBe(true); // already expanded
+    expect(sameState(state, expandProducers(graph, state, at(3, 2)))).toBe(false);
+    expect(sameState(state, collapseOperand(state, at(4, 2)))).toBe(true); // not on an operand
   });
 });

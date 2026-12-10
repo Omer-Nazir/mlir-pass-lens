@@ -1,15 +1,17 @@
 import * as vscode from 'vscode';
-import { hasProducers, type Target, targetAt } from '../../core/nav/actions';
+import { argumentOperand, hasProducers, type Target, targetAt } from '../../core/nav/actions';
 import {
   definedValues,
   type Node,
   nodeKey,
+  nodeLabel,
   nodeOfValue,
   pointKey,
   producerPoints,
 } from '../../core/nav/dataflow';
 import { nameAt } from '../../core/nav/focusAt';
 import { reachedPath, visibleNodes } from '../../core/nav/navState';
+import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
 import { consumersOf, producersOf, type SsaGraph, type Value } from '../../core/ssa/graph';
 import type { NavView } from './navView';
@@ -32,8 +34,8 @@ const COMMANDS = [
 
 /** Hover contents of a navigation view (SPEC §7.2); it doesn't repeat the badge or the op name. */
 export function navHover(view: NavView, position: vscode.Position): vscode.Hover | undefined {
-  const line = view.rendered.lines[position.line];
-  if (!line || line.kind === 'gap') return undefined;
+  const source = sourceAt(view.rendered, position.line);
+  if (source === undefined) return undefined;
   const graph = view.graph;
   const at: HoverPosition = {
     uri: view.uri.toString(),
@@ -43,14 +45,14 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
   const md = new vscode.MarkdownString(undefined, true);
   md.isTrusted = { enabledCommands: COMMANDS };
   const visible = visibleNodes(graph, view.state);
-  const target = targetAt(graph, line.source, position.character);
-  const name = nameAt(graph, line.source, position.character);
+  const target = targetAt(graph, source, position.character);
+  const name = nameAt(graph, source, position.character);
 
   const useSite = view.lines.useSites.find(
-    (u) => u.line === line.source && position.character >= u.start && position.character <= u.end,
+    (u) => u.line === source && position.character >= u.start && position.character <= u.end,
   );
   if (useSite) {
-    const owner = view.rendered.docLineOf.get(useSite.owner.startLine);
+    const owner = shownDocLine(view.rendered, useSite.owner.startLine);
     const jump =
       owner === undefined
         ? ''
@@ -69,24 +71,16 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     return new vscode.Hover(md);
   }
 
-  if (name && !name.use && name.value.def.kind === 'argument') {
-    const binding = name.value.def.binding;
-    const operand =
-      binding && binding.kind !== 'binding'
-        ? graph.info[binding.op.id]!.operands[binding.operand]
-        : undefined;
-    if (operand) {
-      md.appendMarkdown(
-        `Stands for \`${operand.name}\`${binding?.kind === 'outs' ? ' (out)' : ''}\n\n`,
-      );
-      appendValue(md, graph, operand, visible);
-      md.appendMarkdown(link('Go to Definition', 'mlirPassLens.goToDefinitionAt', at));
-      return new vscode.Hover(md);
-    }
+  const labelled = name && !name.use ? argumentOperand(graph, name.value) : undefined;
+  if (labelled && name) {
+    const out = name.value.def.kind === 'argument' && name.value.def.binding?.kind === 'outs';
+    md.appendMarkdown(`Stands for \`${labelled.value.name}\`${out ? ' (out)' : ''}\n\n`);
+    appendValue(md, graph, labelled.value, visible);
+    md.appendMarkdown(link('Go to Definition', 'mlirPassLens.goToDefinitionAt', at));
+    return new vscode.Hover(md);
   }
 
-  if (target && view.lines.nodeLines.has(line.source))
-    appendNode(md, view, graph, target, visible, at);
+  if (target && view.lines.nodeLines.has(source)) appendNode(md, view, graph, target, visible, at);
   return md.value ? new vscode.Hover(md) : undefined;
 }
 
@@ -119,10 +113,10 @@ function appendNode(
   }
   const path = reachedPath(graph, view.state, node);
   if (path.length > 0) {
-    const parts = [nodeName(graph, view.state.focus.node)];
+    const parts = [nodeLabel(graph, view.state.focus.node)];
     path.forEach((step, i) => {
       const arrow = step.direction === 'producer' ? '←' : '→';
-      parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeName(graph, step.node)}`);
+      parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
   }
@@ -156,12 +150,6 @@ function appendValue(
   const producer = value.def.kind === 'result' ? `\`${value.def.op.name}\`` : 'a block argument';
   const shown = visible.has(nodeKey(nodeOfValue(value))) ? '' : ' (hidden)';
   md.appendMarkdown(`Produced by ${producer}${shown}\n\n`);
-}
-
-function nodeName(graph: SsaGraph, node: Node): string {
-  return (
-    definedValues(graph, node)[0]?.name ?? (node.kind === 'op' ? node.op.name : node.value.name)
-  );
 }
 
 function link(title: string, command: string, args: unknown): string {

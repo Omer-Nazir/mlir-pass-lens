@@ -3,6 +3,7 @@ import {
   consumerPoints,
   type Node,
   nodeKey,
+  nodeOfValue,
   type Point,
   pointKey,
   pointOwner,
@@ -28,9 +29,16 @@ export interface NavState {
 }
 
 export function focusOnValue(value: Value): Focus {
-  const node: Node =
-    value.def.kind === 'result' ? { kind: 'op', op: value.def.op } : { kind: 'argument', value };
-  return { node, value };
+  return { node: nodeOfValue(value), value };
+}
+
+/** Whether two states show the same thing; a change that keeps the state needs no undo entry. */
+export function sameState(a: NavState, b: NavState): boolean {
+  if (a === b) return true;
+  if (a.remaining !== b.remaining || a.focus.value !== b.focus.value) return false;
+  if (nodeKey(a.focus.node) !== nodeKey(b.focus.node) || a.points.size !== b.points.size)
+    return false;
+  return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
 /** The focus node expanded in both directions; nothing else (SPEC §5.4). */
@@ -57,7 +65,7 @@ export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node
 }
 
 /** A step on the way from the focus to a node: which way the edge went. */
-export interface Step {
+interface Step {
   node: Node;
   direction: 'producer' | 'consumer';
 }
@@ -73,10 +81,23 @@ export function reachedPath(graph: SsaGraph, state: NavState, node: Node): Step[
   return path;
 }
 
-function reach(
-  graph: SsaGraph,
-  state: NavState,
-): { nodes: Map<string, Node>; via: Map<string, Step & { from: Node }> } {
+interface Reach {
+  nodes: Map<string, Node>;
+  via: Map<string, Step & { from: Node }>;
+}
+
+// States are immutable, so one search per state serves the render and every hover.
+const reachByState = new WeakMap<NavState, Reach>();
+
+function reach(graph: SsaGraph, state: NavState): Reach {
+  const cached = reachByState.get(state);
+  if (cached) return cached;
+  const result = search(graph, state);
+  reachByState.set(state, result);
+  return result;
+}
+
+function search(graph: SsaGraph, state: NavState): Reach {
   const byOwner = new Map<string, Point[]>();
   for (const point of state.points.values()) {
     const owner = nodeKey(pointOwner(point));

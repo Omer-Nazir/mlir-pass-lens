@@ -15,3 +15,7 @@ export function updateSetting(key: string, value: unknown): Thenable<void> {
         : vscode.ConfigurationTarget.Global;
   return config.update(key, value, target);
 }
+
+export function readSetting<T>(key: string, fallback: T): T {
+  return vscode.workspace.getConfiguration('mlirPassLens').get<T>(key, fallback);
+}

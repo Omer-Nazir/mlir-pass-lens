@@ -109,6 +109,18 @@ export function lineStyles(
   return styles;
 }
 
+const operandOps = new WeakMap<NavState, Set<unknown>>();
+
+/** Ops with some operands expanded, once per state. */
+function opsWithOperandPoints(state: NavState): Set<unknown> {
+  let ops = operandOps.get(state);
+  if (!ops) {
+    ops = new Set([...state.points.values()].flatMap((p) => (p.kind === 'operand' ? [p.op] : [])));
+    operandOps.set(state, ops);
+  }
+  return ops;
+}
+
 /** Filled when expanded, outline when it can be, partial when some operands are, absent when there's nothing. */
 function gutterState(
   graph: SsaGraph,
@@ -119,11 +131,7 @@ function gutterState(
   let up: UpState = 'none';
   if (producers.length > 0) {
     if (producers.every((p) => state.points.has(pointKey(p)))) up = 'filled';
-    else if (
-      node.kind === 'op' &&
-      [...state.points.values()].some((p) => p.kind === 'operand' && p.op === node.op)
-    )
-      up = 'partial';
+    else if (node.kind === 'op' && opsWithOperandPoints(state).has(node.op)) up = 'partial';
     else up = 'outline';
   }
   const consumers = consumerPoints(graph, node);

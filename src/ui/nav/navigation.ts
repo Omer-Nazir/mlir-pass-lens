@@ -4,6 +4,7 @@ import { dumpRangeAt } from '../../core/dump/dumpRange';
 import { parseHeader } from '../../core/dump/header';
 import {
   collapseConsumers,
+  definitionAt,
   collapseOperand,
   collapseProducers,
   expandConsumers,
@@ -14,23 +15,41 @@ import {
   type Target,
   targetAt,
 } from '../../core/nav/actions';
-import { focusAt, nameAt } from '../../core/nav/focusAt';
-import { type Focus, initialState, type NavState, type RemainingIr } from '../../core/nav/navState';
-import { rebaseState } from '../../core/nav/rebase';
+import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import { focusAt } from '../../core/nav/focusAt';
+import {
+  type Focus,
+  initialState,
+  type NavState,
+  type RemainingIr,
+  sameState,
+} from '../../core/nav/navState';
+import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
+import { shownDocLine, sourceAt } from '../../core/nav/render';
+import type { Value } from '../../core/ssa/graph';
 import { GraphCache } from '../../core/ssa/graphCache';
 import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
-import type { Session } from '../session';
+import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
+import { readSetting } from '../settings';
 import { NavDecorations } from './navDecorations';
 import { type HoverPosition, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
 import { type NavSource, NavView } from './navView';
+
+/** A state change to apply to a view. */
+interface Change {
+  state: NavState;
+  record?: boolean;
+  cursorTo?: number;
+}
 
 /** Opens navigation views and keeps them in step with their state and source. */
 export class Navigation implements vscode.Disposable {
   readonly documents = new NavDocumentProvider();
   private readonly disposables: vscode.Disposable[] = [];
   private nextId = 1;
+  private readonly pending = new WeakMap<NavView, Promise<void>>();
 
   private readonly decorations: NavDecorations;
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
@@ -46,7 +65,10 @@ export class Navigation implements vscode.Disposable {
       this.documents,
       this.decorations,
       this.status,
-      vscode.window.onDidChangeActiveTextEditor(() => this.updateStatus()),
+      vscode.window.onDidChangeActiveTextEditor(() => {
+        this.updateStatus();
+        this.updateHistoryContext();
+      }),
       vscode.commands.registerCommand('mlirPassLens.viewActions', () => this.pickViewAction()),
       vscode.window.onDidChangeVisibleTextEditors((editors) => {
         for (const editor of editors) this.decorate(editor);
@@ -63,10 +85,12 @@ export class Navigation implements vscode.Disposable {
       ...this.registerActions(),
       vscode.commands.registerCommand('mlirPassLens.toggleRemainingIr', () =>
         this.withActiveView((view) =>
-          this.update(view, {
-            ...view.state,
-            remaining: view.state.remaining === 'gaps' ? 'hidden' : 'gaps',
-          }),
+          this.run(view, () => ({
+            state: {
+              ...view.state,
+              remaining: view.state.remaining === 'gaps' ? 'hidden' : 'gaps',
+            },
+          })),
         ),
       ),
     );
@@ -74,7 +98,7 @@ export class Navigation implements vscode.Disposable {
 
   /** The view actions of SPEC §5.6, each applied to the target under the cursor. */
   private registerActions(): vscode.Disposable[] {
-    type Action = (view: NavView, target: Target) => NavState | undefined | Promise<void>;
+    type Action = (view: NavView, target: Target) => NavState | undefined;
     const actions: Record<string, Action> = {
       expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
       expandOperand: (v, t) => (t.operand ? expandProducers(v.graph, v.state, t) : undefined),
@@ -83,21 +107,34 @@ export class Navigation implements vscode.Disposable {
       collapseOperand: (v, t) => collapseOperand(v.state, t),
       collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
       focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
-      openInNewView: (v, t) => this.openNewView(v, focusOfTarget(v.graph, t)),
     };
     return [
       ...Object.entries(actions).map(([name, action]) =>
-        vscode.commands.registerCommand(`mlirPassLens.${name}`, async (from?: HoverPosition) => {
-          const at = this.cursorTarget(from);
-          if (!at) return;
-          const result = await action(at.view, at.target);
-          if (result) await this.update(at.view, result);
+        vscode.commands.registerCommand(`mlirPassLens.${name}`, (from?: HoverPosition) => {
+          const view = this.viewAt(from);
+          if (!view) return;
+          // The target is read when the update's turn comes, from the state it applies to.
+          return this.run(view, () => {
+            const target = this.targetIn(view, from);
+            const state = target && action(view, target);
+            return state && { state };
+          });
         }),
       ),
+      vscode.commands.registerCommand(
+        'mlirPassLens.openInNewView',
+        async (from?: HoverPosition) => {
+          const view = this.viewAt(from);
+          const target = view && this.targetIn(view, from);
+          if (view && target) await this.openNewView(view, focusOfTarget(view.graph, target));
+        },
+      ),
+      // Side-effect free: VS Code also asks on Ctrl+hover and for Peek.
       vscode.languages.registerDefinitionProvider(
         { scheme: NAV_SCHEME },
-        { provideDefinition: (doc, position) => this.definition(doc, position) },
+        { provideDefinition: (doc, position) => this.shownDefinition(doc, position) },
       ),
+      vscode.commands.registerCommand('mlirPassLens.goToDefinition', () => this.goToDefinition()),
       vscode.commands.registerCommand('mlirPassLens.revealInSource', () => this.revealInSource()),
       vscode.languages.registerHoverProvider(
         { scheme: NAV_SCHEME },
@@ -109,60 +146,63 @@ export class Navigation implements vscode.Disposable {
         },
       ),
       // Hover link target: Go to Definition at the hovered position.
-      vscode.commands.registerCommand(
-        'mlirPassLens.goToDefinitionAt',
-        async (from: HoverPosition) => {
-          const uri = vscode.Uri.parse(from.uri);
-          const doc = await vscode.workspace.openTextDocument(uri);
-          const location = await this.definition(
-            doc,
-            new vscode.Position(from.line, from.character),
-          );
-          if (location) await vscode.window.showTextDocument(uri, { selection: location.range });
-        },
+      vscode.commands.registerCommand('mlirPassLens.goToDefinitionAt', (from: HoverPosition) =>
+        this.goToDefinition(from),
       ),
       vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepHistory('undo')),
       vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepHistory('redo')),
-      vscode.window.onDidChangeActiveTextEditor(() => this.updateHistoryContext()),
       vscode.commands.registerCommand('mlirPassLens.resetView', () =>
-        this.withActiveView((view) => this.update(view, resetView(view.graph, view.state))),
+        this.withActiveView((view) =>
+          this.run(view, () => ({ state: resetView(view.graph, view.state) })),
+        ),
       ),
     ];
   }
 
-  /**
-   * Go to Definition inside the view (SPEC §5.2). A hidden definition is
-   * revealed by expanding that operand, so undo hides it again.
-   */
-  private async definition(
+  /** The definition's location when it is already shown (Ctrl+click, Peek). */
+  private shownDefinition(
     doc: vscode.TextDocument,
     position: vscode.Position,
-  ): Promise<vscode.Location | undefined> {
+  ): vscode.Location | undefined {
     const view = this.documents.get(doc.uri);
-    const at = view && sourcePosition(view, position);
-    if (!view || !at) return undefined;
-    const name = nameAt(view.graph, at.line, at.character);
-    if (!name) return undefined;
-    // F12 on a region argument with a label goes to the operand it stands for.
-    const binding = name.value.def.kind === 'argument' ? name.value.def.binding : undefined;
-    const labelled = !name.use && binding !== undefined && binding.kind !== 'binding';
-    const value = labelled ? view.graph.info[binding.op.id]!.operands[binding.operand] : name.value;
-    if (!value) return undefined;
-    const def = value.span;
-    if (!isShown(view, def.line)) {
-      const op = labelled ? binding.op : undefined;
-      const target: Target | undefined = op
-        ? {
-            node: { kind: 'op', op },
-            value,
-            operand: { op: { kind: 'op', op }, slot: binding!.operand },
-          }
-        : name.use && targetAt(view.graph, at.line, at.character);
-      if (target) await this.update(view, expandProducers(view.graph, view.state, target));
-    }
-    const line = view.rendered.docLineOf.get(def.line);
+    const found = view && this.definitionIn(view, position);
+    return found && !found.state ? this.locationOf(view, found.value) : undefined;
+  }
+
+  /**
+   * F12 / the hover link: Go to Definition inside the view (SPEC §5.2). A
+   * hidden definition is revealed by expanding that operand (undoable).
+   */
+  private async goToDefinition(from?: HoverPosition): Promise<void> {
+    const view = this.viewAt(from);
+    const editor = vscode.window.activeTextEditor;
+    if (!view || (!from && !editor)) return;
+    const position = from
+      ? new vscode.Position(from.line, from.character)
+      : editor!.selection.active;
+    let value: Value | undefined;
+    await this.run(view, () => {
+      const found = this.definitionIn(view, position);
+      value = found?.value;
+      return found?.state && { state: found.state };
+    });
+    const location = value && this.locationOf(view, value);
+    if (location) await vscode.window.showTextDocument(view.uri, { selection: location.range });
+  }
+
+  private definitionIn(view: NavView, position: vscode.Position) {
+    const line = sourceAt(view.rendered, position.line);
     if (line === undefined) return undefined;
-    return new vscode.Location(view.uri, new vscode.Range(line, def.start, line, def.end));
+    const isShown = (source: number) => shownDocLine(view.rendered, source) !== undefined;
+    return definitionAt(view.graph, view.state, line, position.character, isShown);
+  }
+
+  private locationOf(view: NavView, value: Value): vscode.Location | undefined {
+    const def = value.span;
+    const at = shownDocLine(view.rendered, def.line);
+    return at === undefined
+      ? undefined
+      : new vscode.Location(view.uri, new vscode.Range(at, def.start, at, def.end));
   }
 
   /** Reveal in Source: the current line in the original dump or file (SPEC §5.2). */
@@ -185,16 +225,20 @@ export class Navigation implements vscode.Disposable {
     const view = this.activeView();
     const editor = vscode.window.activeTextEditor;
     if (!view || !editor) return;
-    const line = sourcePosition(view, editor.selection.active)?.line;
-    const entry =
-      direction === 'undo'
-        ? view.history.undo(view.state, line)
-        : view.history.redo(view.state, line);
-    if (entry)
-      await this.update(view, entry.state, {
-        record: false,
-        cursorTo: entry.subjectLine ?? focusLine(view),
-      });
+    await this.run(view, () => {
+      const line = sourceAt(view.rendered, editor.selection.active.line);
+      const entry =
+        direction === 'undo'
+          ? view.history.undo(view.state, line)
+          : view.history.redo(view.state, line);
+      return (
+        entry && {
+          state: entry.state,
+          record: false,
+          cursorTo: entry.subjectLine ?? nodeLine(view.state.focus.node),
+        }
+      );
+    });
   }
 
   /** Only the focus op's name, e.g. `◆ linalg.matmul` (SPEC §5.9). */
@@ -204,10 +248,7 @@ export class Navigation implements vscode.Disposable {
       this.status.hide();
       return;
     }
-    const node = view.state.focus.node;
-    const name =
-      node.kind === 'op' ? node.op.name : (node.value.region.owner?.name ?? node.value.name);
-    this.status.text = `◆ ${name}`;
+    this.status.text = `◆ ${nodeOpName(view.state.focus.node)}`;
     this.status.show();
   }
 
@@ -235,16 +276,17 @@ export class Navigation implements vscode.Disposable {
     void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
   }
 
-  /** A view and what its cursor (or a hover link's position) is on, in source coordinates. */
-  private cursorTarget(from?: HoverPosition): { view: NavView; target: Target } | undefined {
+  /** The view a hover link points at, or the active one. */
+  private viewAt(from?: HoverPosition): NavView | undefined {
+    return from ? this.documents.get(vscode.Uri.parse(from.uri)) : this.activeView();
+  }
+
+  /** What the cursor (or a hover link's position) is on, in source coordinates. */
+  private targetIn(view: NavView, from?: HoverPosition): Target | undefined {
     const editor = vscode.window.activeTextEditor;
-    const view = from ? this.documents.get(vscode.Uri.parse(from.uri)) : this.activeView();
-    if (!view || (!from && !editor)) return undefined;
-    const cursor = from ? new vscode.Position(from.line, from.character) : editor!.selection.active;
-    const line = view.rendered.lines[cursor.line];
-    if (!line || line.kind === 'gap') return undefined;
-    const target = targetAt(view.graph, line.source, cursor.character);
-    return target && { view, target };
+    const cursor = from ? new vscode.Position(from.line, from.character) : editor?.selection.active;
+    const line = cursor && sourceAt(view.rendered, cursor.line);
+    return line === undefined ? undefined : targetAt(view.graph, line, cursor!.character);
   }
 
   /** The view shown in the active editor, if it is a navigation view. */
@@ -253,9 +295,9 @@ export class Navigation implements vscode.Disposable {
     return uri?.scheme === NAV_SCHEME ? this.documents.get(uri) : undefined;
   }
 
-  withActiveView(action: (view: NavView) => unknown): unknown {
+  private async withActiveView(action: (view: NavView) => Promise<void>): Promise<void> {
     const view = this.activeView();
-    return view ? action(view) : undefined;
+    if (view) await action(view);
   }
 
   /** Navigate Value: a new view focused on the value or op under the cursor (SPEC §5.1). */
@@ -283,32 +325,24 @@ export class Navigation implements vscode.Disposable {
   async openNewView(from: NavView, focus: Focus): Promise<void> {
     // Its own cache, so a source edit rebuilds and rebases each view once.
     const cache = new GraphCache(from.graph.structure.scanned.lines.join('\n'));
-    await this.open(this.createView(from.source, cache, retarget(from.cache, cache, focus)));
+    await this.open(
+      this.createView(from.source, cache, rebaseFocus(from.graph, cache.graph, focus)),
+    );
   }
 
   private createView(source: NavSource, cache: GraphCache, focus: Focus): NavView {
-    const remaining = vscode.workspace
-      .getConfiguration('mlirPassLens')
-      .get<RemainingIr>('navigation.remainingIr', 'gaps');
-    const title = `${focusTitle(focus)} · ${source.label}`.replace(/[/\\]/g, '_');
+    const remaining = readSetting<RemainingIr>('navigation.remainingIr', 'gaps');
+    const focusName = focus.value?.name ?? nodeLabel(cache.graph, focus.node);
+    const title = `${focusName} · ${source.label}`.replace(/[/\\]/g, '_');
     // A .mlir path lets the MLIR language extension highlight the view.
     const name = title.endsWith('.mlir') ? title : `${title}.mlir`;
     const uri = vscode.Uri.from({ scheme: NAV_SCHEME, path: `/${this.nextId++}/${name}` });
-    // Each view gets its own cache: a source edit rebuilds and rebases each view once.
-    const own = new GraphCache(cache.graph.structure.scanned.lines.join('\n'));
-    return new NavView(
-      uri,
-      source,
-      own,
-      initialState(own.graph, retarget(cache, own, focus), remaining),
-    );
+    return new NavView(uri, source, cache, initialState(cache.graph, focus, remaining));
   }
 
   private async open(view: NavView): Promise<void> {
     this.documents.add(view);
-    const beside = vscode.workspace
-      .getConfiguration('mlirPassLens')
-      .get<boolean>('navigation.openBeside', false);
+    const beside = readSetting('navigation.openBeside', false);
     const doc = await vscode.workspace.openTextDocument(view.uri);
     const editor = await vscode.window.showTextDocument(doc, {
       viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
@@ -319,21 +353,36 @@ export class Navigation implements vscode.Disposable {
     await this.foldGaps(editor, view);
   }
 
-  /** Applies a new state to a view and re-renders it. */
   /**
-   * Applies a new state and re-renders. User changes are recorded for undo
-   * (SPEC §5.8); `cursorTo` puts the cursor on a source line afterwards.
+   * Runs a change on a view after the ones before it. `compute` reads the
+   * view's state and graph only when its turn comes, so rapid commands and
+   * source edits never build on a state that is about to be replaced. User
+   * changes are recorded for undo (SPEC §5.8); `cursorTo` puts the cursor
+   * on a source line afterwards. A change that keeps the state is dropped.
    */
-  async update(
-    view: NavView,
-    state: NavState,
-    options: { record?: boolean; cursorTo?: number } = {},
-  ): Promise<void> {
+  run(view: NavView, compute: () => Change | undefined): Promise<void> {
+    const task = async (): Promise<void> => {
+      const change = compute();
+      if (change && !sameState(change.state, view.state)) await this.applyUpdate(view, change);
+    };
+    const next = (this.pending.get(view) ?? Promise.resolve())
+      .then(task)
+      .catch((error: unknown) => {
+        // One failed update must not block the view's later ones.
+        void vscode.window.showErrorMessage(`Navigation view update failed: ${errorText(error)}`);
+      });
+    this.pending.set(view, next);
+    return next;
+  }
+
+  private async applyUpdate(view: NavView, change: Change): Promise<void> {
+    const { state, ...options } = change;
     const editor = vscode.window.visibleTextEditors.find(
       (e) => e.document.uri.toString() === view.uri.toString(),
     );
-    const cursor = editor && sourcePosition(view, editor.selection.active);
-    if (options.record ?? true) view.history.record(view.state, cursor?.line);
+    const cursorLine = editor && sourceAt(view.rendered, editor.selection.active.line);
+    const cursorColumn = editor?.selection.active.character ?? 0;
+    if (options.record ?? true) view.history.record(view.state, cursorLine);
     // VS Code carries fold regions over to new content, where they would hide
     // the wrong lines; unfold first and fold the new gaps afterwards.
     if (editor && editor === vscode.window.activeTextEditor) {
@@ -348,9 +397,11 @@ export class Navigation implements vscode.Disposable {
     await waitForContent(editor.document, view.rendered.text);
     if (options.cursorTo !== undefined) {
       // Back on the op the change was about if it's still visible, else on the focus.
-      if (!placeCursor(editor, view, options.cursorTo)) placeCursor(editor, view, focusLine(view));
-    } else if (cursor) {
-      placeCursor(editor, view, cursor.line, cursor.character);
+      if (!placeCursor(editor, view, options.cursorTo)) {
+        placeCursor(editor, view, nodeLine(view.state.focus.node));
+      }
+    } else if (cursorLine !== undefined) {
+      placeCursor(editor, view, cursorLine, cursorColumn);
     }
     this.decorate(editor);
     await this.foldGaps(editor, view);
@@ -368,7 +419,8 @@ export class Navigation implements vscode.Disposable {
   /** Gaps are folded by default (SPEC §5.2). */
   private async foldGaps(editor: vscode.TextEditor, view: NavView): Promise<void> {
     if (view.rendered.gaps.length === 0) return;
-    // Folding ranges are recomputed after the content changes; wait for that.
+    // VS Code recomputes folding ranges a moment after the content changes and
+    // offers no event for it; folding before then would use the old ranges.
     await new Promise((resolve) => setTimeout(resolve, 100));
     if (vscode.window.activeTextEditor !== editor) return;
     await vscode.commands.executeCommand('editor.fold', {
@@ -385,25 +437,32 @@ export class Navigation implements vscode.Disposable {
   private sourceChanged(doc: vscode.TextDocument): void {
     if (doc.uri.scheme === NAV_SCHEME) return;
     for (const view of this.documents.all()) {
-      if (view.source.uri.toString() !== doc.uri.toString()) continue;
-      const lines = doc.getText().split(/\r?\n/);
-      const range = dumpRangeAt(lines, Math.min(view.source.startLine, lines.length - 1));
-      const old = view.graph;
-      if (!view.cache.update(lines.slice(range.start, range.end + 1).join('\n'))) continue;
-      const state = rebaseState(old, view.graph, view.state);
-      if (state) {
-        view.history.map((s) => rebaseState(old, view.graph, s));
-        void this.update(view, state, { record: false });
-        continue;
-      }
-      view.cache.rollback();
-      void vscode.window
-        .showWarningMessage(
-          'The focus of a navigation view no longer exists in its source.',
-          'Close',
-          'Pick new focus',
-        )
-        .then((choice) => this.focusLost(view, choice));
+      if (view.detached || view.source.uri.toString() !== doc.uri.toString()) continue;
+      // Queued, so the graph and the state it is rebased from always match.
+      void this.run(view, () => {
+        const lines = doc.getText().split(/\r?\n/);
+        const range = dumpRangeAt(lines, Math.min(view.source.startLine, lines.length - 1));
+        const old = view.graph;
+        if (!view.cache.update(lines.slice(range.start, range.end + 1).join('\n')))
+          return undefined;
+        view.source.startLine = range.start;
+        const state = rebaseState(old, view.graph, view.state);
+        if (state) {
+          view.history.map((s) => rebaseState(old, view.graph, s));
+          return { state, record: false };
+        }
+        // Keep the last good view, and stop following the source until the user decides.
+        view.cache.rollback();
+        view.detached = true;
+        void vscode.window
+          .showWarningMessage(
+            'The focus of a navigation view no longer exists in its source.',
+            'Close',
+            'Pick new focus',
+          )
+          .then((choice) => this.focusLost(view, choice));
+        return undefined;
+      });
     }
   }
 
@@ -443,17 +502,6 @@ export class Navigation implements vscode.Disposable {
   }
 }
 
-function focusTitle(focus: Focus): string {
-  if (focus.value) return focus.value.name;
-  return focus.node.kind === 'op' ? focus.node.op.name : focus.node.value.name;
-}
-
-/** The same focus in another cache's graph (built from the same text). */
-function retarget(from: GraphCache, to: GraphCache, focus: Focus): Focus {
-  const moved = rebaseState(from.graph, to.graph, { focus, points: new Map(), remaining: 'gaps' });
-  return moved?.focus ?? focus;
-}
-
 /** Resolves once the document holds `text` (or after a short timeout). */
 function waitForContent(doc: vscode.TextDocument, text: string): Promise<void> {
   if (doc.getText() === text) return Promise.resolve();
@@ -470,39 +518,17 @@ function waitForContent(doc: vscode.TextDocument, text: string): Promise<void> {
   });
 }
 
-/** The source line and column under a document position, if it shows a source line. */
-function sourcePosition(
-  view: NavView,
-  at: vscode.Position,
-): { line: number; character: number } | undefined {
-  const line = view.rendered.lines[at.line];
-  return line && line.kind !== 'gap' ? { line: line.source, character: at.character } : undefined;
-}
-
 /** Puts the cursor on a source line if the view shows it (not in a gap); returns whether it did. */
-export function placeCursor(
+function placeCursor(
   editor: vscode.TextEditor,
   view: NavView,
   source: number,
   character = 0,
 ): boolean {
-  const doc = view.rendered.docLineOf.get(source);
-  // A line inside a gap is folded away: it doesn't count as shown.
-  if (doc === undefined || view.rendered.lines[doc]?.kind !== 'source') return false;
+  const doc = shownDocLine(view.rendered, source);
+  if (doc === undefined) return false;
   const position = new vscode.Position(doc, character);
   editor.selection = new vscode.Selection(position, position);
   editor.revealRange(new vscode.Range(position, position));
   return true;
-}
-
-/** The first source line of the focus. */
-function focusLine(view: NavView): number {
-  const node = view.state.focus.node;
-  return node.kind === 'op' ? node.op.startLine : node.value.span.line;
-}
-
-/** Whether a source line is shown in the view (in the document and not in a gap). */
-function isShown(view: NavView, source: number): boolean {
-  const doc = view.rendered.docLineOf.get(source);
-  return doc !== undefined && view.rendered.lines[doc]?.kind === 'source';
 }

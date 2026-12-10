@@ -1,12 +1,13 @@
 import type { SsaGraph, Value } from '../ssa/graph';
+import { ALIAS_USE } from '../ssa/statements';
 import type { Block, Op } from '../ssa/structure';
 import { definedValues, type Node, nodeKey } from './dataflow';
 import { type NavState, visibleNodes } from './navState';
-import { nodeLines, opFrameLines, range } from './nodeLines';
+import { blockLabelLines, nodeLines, opFrameLines, range } from './nodeLines';
 import { type RenderedView, renderView } from './render';
 
 /** A line revealed because a visible value is captured into a visible op's region (SPEC §5.3). */
-export interface UseSite {
+interface UseSite {
   line: number;
   /** Columns of the captured name, for the underline. */
   start: number;
@@ -88,17 +89,12 @@ function argumentBlock(node: Node): Block | undefined {
 /** The label of each enclosing block and the frame (header and `}` lines) of each enclosing op. */
 function addContext(context: Set<number>, from: Block | undefined): void {
   for (let block = from; block; block = block.region.owner?.block) {
-    if (block.labelLine !== undefined) {
-      for (const line of range(block.labelLine, block.labelEndLine ?? block.labelLine))
-        context.add(line);
-    }
+    for (const line of blockLabelLines(block)) context.add(line);
     const owner = block.region.owner;
     if (!owner) break;
     for (const line of opFrameLines(owner)) context.add(line);
   }
 }
-
-const ALIAS_USE = /(?<![\w$.])[#!][A-Za-z_][\w$.-]*/g;
 
 /** Alias definitions used by the shown lines, including aliases those definitions use. */
 function usedAliases(graph: SsaGraph, shown: ReadonlySet<number>): number[] {

@@ -1,4 +1,4 @@
-import type { Op } from '../ssa/structure';
+import type { Block, Op } from '../ssa/structure';
 import type { Node } from './dataflow';
 
 /**
@@ -35,6 +35,13 @@ export function opFrameLines(op: Op): number[] {
     if (region.closer) lines.push(...range(region.closer.start, region.closer.end));
   }
   return lines;
+}
+
+/** The lines of a block's `^bb` label; none for an unlabelled entry block. */
+export function blockLabelLines(block: Block): number[] {
+  return block.labelLine === undefined
+    ? []
+    : range(block.labelLine, block.labelEndLine ?? block.labelLine);
 }
 
 export function range(start: number, end: number): number[] {

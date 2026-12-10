@@ -1,5 +1,6 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import {
+  boundValue,
   definedValues,
   type Node,
   nodeKey,
@@ -112,4 +113,48 @@ export function resetView(graph: SsaGraph, state: NavState): NavState {
 /** Whether producers of the target can be expanded at all (for menus and hovers). */
 export function hasProducers(graph: SsaGraph, target: Target): boolean {
   return target.operand !== undefined || producerPoints(graph, target.node).length > 0;
+}
+
+/**
+ * The operand a labelled region argument stands for (`%in` → `%3`), if it
+ * has an `ins`/`outs` binding; `iter_args`-style bindings show theirs in the text.
+ */
+export function argumentOperand(
+  graph: SsaGraph,
+  value: Value,
+): { value: Value; target: Target } | undefined {
+  const binding = value.def.kind === 'argument' ? value.def.binding : undefined;
+  if (!binding || binding.kind === 'binding') return undefined;
+  const operand = boundValue(graph, value);
+  if (!operand) return undefined;
+  const op: Node & { kind: 'op' } = { kind: 'op', op: binding.op };
+  return {
+    value: operand,
+    target: { node: op, value: operand, operand: { op, slot: binding.operand } },
+  };
+}
+
+/**
+ * Go to Definition inside the view (SPEC §5.2): the definition of the value
+ * under the cursor, or for a labelled region argument, of its operand. When
+ * `isShown` says the definition is hidden, `state` reveals it by expanding
+ * that operand, so undo hides it again.
+ */
+export function definitionAt(
+  graph: SsaGraph,
+  state: NavState,
+  line: number,
+  column: number,
+  isShown: (line: number) => boolean,
+): { value: Value; state: NavState | undefined } | undefined {
+  const name = nameAt(graph, line, column);
+  if (!name) return undefined;
+  const labelled = name.use ? undefined : argumentOperand(graph, name.value);
+  const value = labelled?.value ?? name.value;
+  if (isShown(value.span.line)) return { value, state: undefined };
+  const target = labelled?.target ?? (name.use ? targetAt(graph, line, column) : undefined);
+  const next = target && expandProducers(graph, state, target);
+  // A point on an op that isn't visible lies dormant and reveals nothing.
+  const reveals = next && visibleNodes(graph, next).has(nodeKey(nodeOfValue(value)));
+  return { value, state: reveals ? next : undefined };
 }

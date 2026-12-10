@@ -61,3 +61,8 @@ function rebasePoint(
     }
   }
 }
+
+/** The same focus in another graph built from the same text (Open in New View). */
+export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
+  return rebaseState(from, to, { focus, points: new Map(), remaining: 'gaps' })?.focus ?? focus;
+}

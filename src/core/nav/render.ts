@@ -1,7 +1,7 @@
 import type { RemainingIr } from './navState';
 
 /** One line of the navigation document. Source lines are dump-relative. */
-export type NavLine =
+type NavLine =
   /** A visible source line. */
   | { kind: 'source'; source: number }
   /** A source line inside a gap (gaps mode only). */
@@ -9,7 +9,7 @@ export type NavLine =
   /** The `⋯ 42 lines` summary that a gap folds to. */
   | { kind: 'gap'; start: number; end: number };
 
-export interface Gap {
+interface Gap {
   /** Document line of the summary; the hidden lines follow it. */
   line: number;
   /** Number of hidden lines. */
@@ -75,4 +75,16 @@ function gapSummary(source: readonly string[], start: number, end: number): stri
   const indent = /^\s*/.exec(source[start] ?? '')![0];
   const count = end - start + 1;
   return `${indent}⋯ ${count} ${count === 1 ? 'line' : 'lines'}`;
+}
+
+/** The document line of a source line if it is shown (in the document and not inside a gap). */
+export function shownDocLine(view: RenderedView, source: number): number | undefined {
+  const doc = view.docLineOf.get(source);
+  return doc !== undefined && view.lines[doc]?.kind === 'source' ? doc : undefined;
+}
+
+/** The source line a document line shows (also inside a gap); undefined on a gap summary. */
+export function sourceAt(view: RenderedView, docLine: number): number | undefined {
+  const line = view.lines[docLine];
+  return line && line.kind !== 'gap' ? line.source : undefined;
 }

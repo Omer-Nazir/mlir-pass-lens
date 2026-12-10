@@ -1,5 +1,5 @@
 /** A state with the source line the change was about, to put the cursor back there. */
-export interface HistoryEntry<T> {
+interface HistoryEntry<T> {
   state: T;
   subjectLine: number | undefined;
 }
