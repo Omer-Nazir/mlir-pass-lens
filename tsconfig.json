@@ -15,5 +15,5 @@
     "types": ["node", "vscode"],
     "rootDir": "."
   },
-  "include": ["src", "test/unit", "vitest.config.ts"]
+  "include": ["src", "test/unit", "vitest.config.mts"]
 }
