@@ -1,0 +1,115 @@
+import type { SsaGraph, Value } from '../ssa/graph';
+import {
+  definedValues,
+  type Node,
+  nodeKey,
+  nodeOfValue,
+  type Point,
+  pointKey,
+  pointOwner,
+  producerPoints,
+} from './dataflow';
+import { nameAt, opAtLine } from './focusAt';
+import { type Focus, focusOnValue, initialPoints, type NavState, visibleNodes } from './navState';
+
+/** What the cursor is on, for the actions of SPEC §5.6. */
+export interface Target {
+  node: Node;
+  /** The value named under the cursor (a definition or a use), if any. */
+  value: Value | undefined;
+  /** Set when the cursor is on an operand: the op and the slot. */
+  operand: { op: Node & { kind: 'op' }; slot: number } | undefined;
+}
+
+export function targetAt(graph: SsaGraph, line: number, column: number): Target | undefined {
+  const name = nameAt(graph, line, column);
+  if (name?.use) {
+    const site = name.use.use.site;
+    return {
+      node: { kind: 'op', op: site },
+      value: name.value,
+      operand: { op: { kind: 'op', op: site }, slot: name.use.operand },
+    };
+  }
+  if (name) return { node: nodeOfValue(name.value), value: name.value, operand: undefined };
+  const op = opAtLine(graph, line);
+  return op && { node: { kind: 'op', op }, value: undefined, operand: undefined };
+}
+
+function withPoints(
+  state: NavState,
+  add: Point[],
+  remove: (p: Point) => boolean = () => false,
+): NavState {
+  const points = new Map([...state.points].filter(([, p]) => !remove(p)));
+  for (const p of add) points.set(pointKey(p), p);
+  return { ...state, points };
+}
+
+/** Expand Producers; on an operand, Expand This Operand. */
+export function expandProducers(graph: SsaGraph, state: NavState, target: Target): NavState {
+  if (target.operand)
+    return withPoints(state, [
+      { kind: 'operand', op: target.operand.op.op, slot: target.operand.slot },
+    ]);
+  return withPoints(state, producerPoints(graph, target.node));
+}
+
+/** Expand Consumers: users of the result under the cursor, or of all the op's results. */
+export function expandConsumers(graph: SsaGraph, state: NavState, target: Target): NavState {
+  return withPoints(
+    state,
+    consumerValues(graph, target).map((value) => ({ kind: 'consumers', value })),
+  );
+}
+
+export function collapseProducers(state: NavState, target: Target): NavState {
+  const key = nodeKey(target.node);
+  return withPoints(state, [], (p) => p.kind !== 'consumers' && nodeKey(pointOwner(p)) === key);
+}
+
+export function collapseOperand(state: NavState, target: Target): NavState {
+  if (!target.operand) return state;
+  const key = pointKey({ kind: 'operand', op: target.operand.op.op, slot: target.operand.slot });
+  return withPoints(state, [], (p) => pointKey(p) === key);
+}
+
+export function collapseConsumers(graph: SsaGraph, state: NavState, target: Target): NavState {
+  const values = new Set(consumerValues(graph, target));
+  return withPoints(state, [], (p) => p.kind === 'consumers' && values.has(p.value));
+}
+
+/** On an operand the target is the op using it; otherwise a named result counts alone. */
+function consumerValues(graph: SsaGraph, target: Target): Value[] {
+  if (!target.operand && target.value) return [target.value];
+  return definedValues(graph, target.node);
+}
+
+/** The focus for Focus Here / Open in New View: the value under the cursor, else the op's first result. */
+export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
+  if (target.value) return focusOnValue(target.value);
+  const first = definedValues(graph, target.node)[0];
+  return first ? focusOnValue(first) : { node: target.node, value: undefined };
+}
+
+/**
+ * Focus Here (SPEC §5.6): expansion points still reachable from the new
+ * focus stay, the rest are dropped, and the new focus is expanded both ways.
+ */
+export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
+  // Reachability counts the new focus's own expansion in both directions.
+  const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
+  const reachable = visibleNodes(graph, { ...state, focus, points });
+  for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
+  return { ...state, focus, points };
+}
+
+/** Reset View: the current focus back in its initial state; the remaining-IR mode stays. */
+export function resetView(graph: SsaGraph, state: NavState): NavState {
+  return { ...state, points: initialPoints(graph, state.focus.node) };
+}
+
+/** Whether producers of the target can be expanded at all (for menus and hovers). */
+export function hasProducers(graph: SsaGraph, target: Target): boolean {
+  return target.operand !== undefined || producerPoints(graph, target.node).length > 0;
+}

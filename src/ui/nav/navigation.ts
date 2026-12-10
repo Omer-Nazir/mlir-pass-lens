@@ -2,6 +2,18 @@ import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { dumpRangeAt } from '../../core/dump/dumpRange';
 import { parseHeader } from '../../core/dump/header';
+import {
+  collapseConsumers,
+  collapseOperand,
+  collapseProducers,
+  expandConsumers,
+  expandProducers,
+  focusHere,
+  focusOfTarget,
+  resetView,
+  type Target,
+  targetAt,
+} from '../../core/nav/actions';
 import { focusAt } from '../../core/nav/focusAt';
 import { type Focus, initialState, type NavState, type RemainingIr } from '../../core/nav/navState';
 import { rebaseState } from '../../core/nav/rebase';
@@ -40,6 +52,7 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.navigateValue', () =>
         this.navigateFromEditor(),
       ),
+      ...this.registerActions(),
       vscode.commands.registerCommand('mlirPassLens.toggleRemainingIr', () =>
         this.withActiveView((view) =>
           this.update(view, {
@@ -49,6 +62,46 @@ export class Navigation implements vscode.Disposable {
         ),
       ),
     );
+  }
+
+  /** The view actions of SPEC §5.6, each applied to the target under the cursor. */
+  private registerActions(): vscode.Disposable[] {
+    type Action = (view: NavView, target: Target) => NavState | undefined | Promise<void>;
+    const actions: Record<string, Action> = {
+      expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
+      expandOperand: (v, t) => (t.operand ? expandProducers(v.graph, v.state, t) : undefined),
+      expandConsumers: (v, t) => expandConsumers(v.graph, v.state, t),
+      collapseProducers: (v, t) => collapseProducers(v.state, t),
+      collapseOperand: (v, t) => collapseOperand(v.state, t),
+      collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
+      focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
+      openInNewView: (v, t) => this.openNewView(v, focusOfTarget(v.graph, t)),
+    };
+    return [
+      ...Object.entries(actions).map(([name, action]) =>
+        vscode.commands.registerCommand(`mlirPassLens.${name}`, async () => {
+          const at = this.cursorTarget();
+          if (!at) return;
+          const result = await action(at.view, at.target);
+          if (result) await this.update(at.view, result);
+        }),
+      ),
+      vscode.commands.registerCommand('mlirPassLens.resetView', () =>
+        this.withActiveView((view) => this.update(view, resetView(view.graph, view.state))),
+      ),
+    ];
+  }
+
+  /** The active view and what its cursor is on, in source coordinates. */
+  private cursorTarget(): { view: NavView; target: Target } | undefined {
+    const editor = vscode.window.activeTextEditor;
+    const view = this.activeView();
+    if (!editor || !view) return undefined;
+    const cursor = editor.selection.active;
+    const line = view.rendered.lines[cursor.line];
+    if (!line || line.kind === 'gap') return undefined;
+    const target = targetAt(view.graph, line.source, cursor.character);
+    return target && { view, target };
   }
 
   /** The view shown in the active editor, if it is a navigation view. */
@@ -124,14 +177,16 @@ export class Navigation implements vscode.Disposable {
 
   /** Applies a new state to a view and re-renders it. */
   async update(view: NavView, state: NavState): Promise<void> {
-    view.setState(state);
-    this.documents.refresh(view);
     const editor = vscode.window.visibleTextEditors.find(
       (e) => e.document.uri.toString() === view.uri.toString(),
     );
+    const cursor = editor && sourcePosition(view, editor.selection.active);
+    view.setState(state);
+    this.documents.refresh(view);
     if (!editor) return;
     // The editor shows the new content only after the change event; decorate after it.
     await waitForContent(editor.document, view.rendered.text);
+    if (cursor) placeCursor(editor, view, cursor.line, cursor.character);
     this.decorate(editor);
     await this.foldGaps(editor, view);
   }
@@ -247,4 +302,28 @@ function waitForContent(doc: vscode.TextDocument, text: string): Promise<void> {
     });
     const timer = setTimeout(done, 1000);
   });
+}
+
+/** The source line and column under a document position, if it shows a source line. */
+function sourcePosition(
+  view: NavView,
+  at: vscode.Position,
+): { line: number; character: number } | undefined {
+  const line = view.rendered.lines[at.line];
+  return line && line.kind !== 'gap' ? { line: line.source, character: at.character } : undefined;
+}
+
+/** Puts the cursor on a source line if the view shows it; returns whether it did. */
+export function placeCursor(
+  editor: vscode.TextEditor,
+  view: NavView,
+  source: number,
+  character = 0,
+): boolean {
+  const doc = view.rendered.docLineOf.get(source);
+  if (doc === undefined) return false;
+  const position = new vscode.Position(doc, character);
+  editor.selection = new vscode.Selection(position, position);
+  editor.revealRange(new vscode.Range(position, position));
+  return true;
 }
