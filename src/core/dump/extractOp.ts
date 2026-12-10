@@ -1,4 +1,5 @@
-import type { Scope } from './header';
+import { opNameOfLine, type Scope } from './header';
+import { stringLiteralEnd } from './stringLiteral';
 
 /**
  * Extracts the text of the op with this name and symbol from a dump of an
@@ -16,24 +17,38 @@ export function extractOp(text: string, path: readonly Scope[]): string | undefi
   return lines.join('\n') + '\n';
 }
 
+/**
+ * The op's own symbol is the first `@` on its line (`func.func private @f(`);
+ * later ones are references in operands or attributes. Of the matching ops,
+ * the shallowest wins, so a nested op with the same name and symbol (a kernel
+ * `@main` inside a `gpu.module`) never shadows the direct child.
+ */
 function extractLines(lines: readonly string[], scope: Scope): string[] | undefined {
-  const start = lines.findIndex((line) => opLineMatches(line, scope));
+  const symbol =
+    scope.symbol === undefined
+      ? undefined
+      : new RegExp(
+          `^[^@]*@(?:${escapeRegex(scope.symbol)}|"${escapeRegex(scope.symbol)}")(?![\\w$.-])`,
+        );
+  let start = -1;
+  let startDepth = Infinity;
+  let depth = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (
+      depth < startDepth &&
+      opNameOfLine(line.trimStart()) === scope.opName &&
+      (symbol === undefined || symbol.test(line))
+    ) {
+      start = i;
+      startDepth = depth;
+    }
+    depth += braceDelta(line);
+  }
   if (start < 0) return undefined;
   const end = statementEnd(lines, start);
-  const indent = /^\s*/.exec(lines[start]!)![0].length;
+  const indent = leadingSpaces(lines[start]!);
   return lines.slice(start, end + 1).map((l) => l.slice(Math.min(indent, leadingSpaces(l))));
-}
-
-function opLineMatches(line: string, scope: Scope): boolean {
-  const body = line.trimStart().replace(/^(?:%[^=]*=\s*)/, '');
-  const names = scope.opName === 'builtin.module' ? ['builtin.module', 'module'] : [scope.opName];
-  const name =
-    names.find((n) => body.startsWith(n) && /^[\s({<]|^$/.test(body.slice(n.length))) ??
-    names.find((n) => body.startsWith(`"${n}"`));
-  if (name === undefined) return false;
-  if (scope.symbol === undefined) return true;
-  const symbol = escapeRegex(scope.symbol);
-  return new RegExp(`@(?:${symbol}|"${symbol}")(?![\\w$.-])`).test(line);
 }
 
 /** Last line of the statement starting at `start`: its matching `}` if it opens a region. */
@@ -50,9 +65,8 @@ function braceDelta(line: string): number {
   let delta = 0;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
-    if (ch === '"') {
-      for (i++; i < line.length && line[i] !== '"'; i++) if (line[i] === '\\') i++;
-    } else if (ch === '{') delta++;
+    if (ch === '"') i = stringLiteralEnd(line, i);
+    else if (ch === '{') delta++;
     else if (ch === '}') delta--;
   }
   return delta;

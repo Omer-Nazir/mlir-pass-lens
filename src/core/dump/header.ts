@@ -39,6 +39,19 @@ export function isHeaderLine(line: string): boolean {
   return line.startsWith(PREFIX) && line.trimEnd().endsWith(SUFFIX);
 }
 
+/** The op name a line starts with (after any results); `module` is `builtin.module`. */
+export function opNameOfLine(line: string): string | undefined {
+  const match = /^(?:%[^=]*=\s*)?(?:"([\w.$]+)"|([A-Za-z_][\w.$]*))/.exec(line);
+  const name = match?.[1] ?? match?.[2];
+  if (!name) return undefined;
+  return name === 'module' ? 'builtin.module' : name;
+}
+
+/** A symbol-less `builtin.module`: the top-level op of a single-file dump. */
+export function isTopLevelModuleScope(scope: Scope | undefined): boolean {
+  return scope?.opName === 'builtin.module' && scope.symbol === undefined;
+}
+
 export function scopeLabel(scope: Scope | undefined): string {
   if (!scope) return '';
   return scope.symbol === undefined ? scope.opName : `${scope.opName} @${scope.symbol}`;

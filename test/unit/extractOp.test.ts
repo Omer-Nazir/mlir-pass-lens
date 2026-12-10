@@ -49,6 +49,27 @@ describe('extractOp', () => {
     expect(inner).toBe('func.func @main() {\n  return\n}\n');
   });
 
+  it('ignores symbol references and nested ops with the same name', () => {
+    const text = [
+      'module {',
+      '  gpu.module @k {',
+      '    func.func @main() {',
+      '      gpu.return',
+      '    }',
+      '  }',
+      '  func.func @g() attributes {callee = @main} {',
+      '    return',
+      '  }',
+      '  func.func @main() {',
+      '    return',
+      '  }',
+      '}',
+    ].join('\n');
+    expect(extractOp(text, [{ opName: 'func.func', symbol: 'main' }])).toBe(
+      'func.func @main() {\n  return\n}\n',
+    );
+  });
+
   it('returns undefined when the op is missing', () => {
     expect(extractOp(MODULE, [{ opName: 'func.func', symbol: 'nope' }])).toBeUndefined();
   });

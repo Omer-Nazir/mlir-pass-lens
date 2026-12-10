@@ -3,7 +3,9 @@ import type { Dump } from '../core/dump/dump';
 import { extractOp } from '../core/dump/extractOp';
 import type { Scope } from '../core/dump/header';
 import { readDumpText, readLogText } from '../core/dump/loadSource';
-import { stripLocationsFromText } from '../core/dump/locations';
+import { hasLocations, stripLocationsFromText } from '../core/dump/locations';
+import { isRecord } from '../core/typeGuards';
+import type { StripLocations } from './compare/stripLocations';
 import type { PassEntry } from '../core/passes/passEntries';
 import { errorText, type Session } from './session';
 
@@ -19,26 +21,28 @@ export interface DumpView {
 
 /**
  * Read-only documents for dump text: `/<generation>/<dump index>/<title>.mlir`,
- * with the DumpView as JSON in the query.
+ * with the DumpView as JSON in the query. Diff sides follow the Strip
+ * Locations toggle.
  */
 export class DumpDocumentProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this.changed.event;
-  private readonly configListener = vscode.workspace.onDidChangeConfiguration((e) => {
-    if (e.affectsConfiguration('mlirPassLens.diff.stripLocations')) this.refreshDiffs();
-  });
+  private readonly stripListener: vscode.Disposable;
 
-  constructor(private readonly session: Session) {}
-
-  /** Re-renders every open diff side, so the strip toggle applies at once. */
-  private refreshDiffs(): void {
-    for (const doc of vscode.workspace.textDocuments) {
-      if (doc.uri.scheme === DUMP_SCHEME && viewOfUri(doc.uri).diff) this.changed.fire(doc.uri);
-    }
+  constructor(
+    private readonly session: Session,
+    private readonly strip: StripLocations,
+  ) {
+    // Re-render every open diff side, so the toggle applies at once.
+    this.stripListener = strip.onDidChange(() => {
+      for (const doc of vscode.workspace.textDocuments) {
+        if (doc.uri.scheme === DUMP_SCHEME && viewOfUri(doc.uri).diff) this.changed.fire(doc.uri);
+      }
+    });
   }
 
   dispose(): void {
-    this.configListener.dispose();
+    this.stripListener.dispose();
     this.changed.dispose();
   }
 
@@ -52,10 +56,12 @@ export class DumpDocumentProvider implements vscode.TextDocumentContentProvider,
       if (index === 'log') return await readLogText(source);
       const dump = dumpOfUri(this.session, uri);
       if (!dump) return '';
-      return (
-        (await dumpText(this.session, dump, viewOfUri(uri))) ??
-        '// The operation was not found in this dump.\n'
-      );
+      const view = viewOfUri(uri);
+      const text = await dumpText(this.session, dump, view);
+      if (text === undefined) return '// The operation was not found in this dump.\n';
+      if (!view.diff) return text;
+      this.strip.note(uri, hasLocations(text));
+      return this.strip.enabled ? stripLocationsFromText(text) : text;
     } catch (error) {
       void vscode.window.showErrorMessage(`Could not read dump: ${errorText(error)}`);
       return '';
@@ -82,24 +88,16 @@ export function dumpUri(session: Session, dump: Dump, view: DumpView = {}): vsco
   });
 }
 
-/** The text a DumpView shows; undefined when the op to extract isn't there. */
+/** The text a DumpView shows, before any location stripping; undefined when the op to extract isn't there. */
 export async function dumpText(
   session: Session,
   dump: Dump,
   view: DumpView,
 ): Promise<string | undefined> {
   const source = session.source;
-  if (!source) return undefined;
+  if (!source) throw new Error('no dump source is loaded');
   const text = await readDumpText(source, dump);
-  const shown = view.extract ? extractOp(text, view.extract) : text;
-  if (shown === undefined || !view.diff || !stripLocationsEnabled()) return shown;
-  return stripLocationsFromText(shown);
-}
-
-export function stripLocationsEnabled(): boolean {
-  return vscode.workspace
-    .getConfiguration('mlirPassLens')
-    .get<boolean>('diff.stripLocations', true);
+  return view.extract ? extractOp(text, view.extract) : text;
 }
 
 function viewOfUri(uri: vscode.Uri): DumpView {
@@ -124,10 +122,6 @@ function isScope(value: unknown): value is Scope {
     typeof value['opName'] === 'string' &&
     (value['symbol'] === undefined || typeof value['symbol'] === 'string')
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function logUri(session: Session): vscode.Uri {

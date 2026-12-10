@@ -1,4 +1,11 @@
-import { type DumpHeader, isHeaderLine, parseHeader, type Scope, unknownHeader } from './header';
+import {
+  type DumpHeader,
+  isHeaderLine,
+  opNameOfLine,
+  parseHeader,
+  type Scope,
+  unknownHeader,
+} from './header';
 
 /** What the reader learned about one `.mlir` file in a tree folder. */
 export interface TreeFileInfo {
@@ -61,13 +68,6 @@ export function parseScopeFolder(folder: string, firstOpLine: string | undefined
   const parts = folder.split('_');
   if (parts.length < 3) return { opName: folder, symbol: undefined };
   return { opName: `${parts[0]}.${parts[1]}`, symbol: parts.slice(2).join('_') };
-}
-
-function opNameOfLine(line: string): string | undefined {
-  const match = /^(?:%[^=]*=\s*)?(?:"([\w.$]+)"|([A-Za-z_][\w.$]*))/.exec(line);
-  const name = match?.[1] ?? match?.[2];
-  if (!name) return undefined;
-  return name === 'module' ? 'builtin.module' : name;
 }
 
 /** Element-wise numeric order; a nested (longer) path comes before its prefix. */

@@ -1,3 +1,5 @@
+import { stringLiteralEnd } from './stringLiteral';
+
 const LOC_DEFINITION = /^\s*#loc[\w$.-]*\s*=/;
 
 /** `#loc…` alias definition lines carry only location info. */
@@ -32,9 +34,8 @@ function matchingParen(line: string, open: number): number {
   let depth = 0;
   for (let i = open; i < line.length; i++) {
     const ch = line[i];
-    if (ch === '"') {
-      for (i++; i < line.length && line[i] !== '"'; i++) if (line[i] === '\\') i++;
-    } else if (ch === '(') depth++;
+    if (ch === '"') i = stringLiteralEnd(line, i);
+    else if (ch === '(') depth++;
     else if (ch === ')' && --depth === 0) return i;
   }
   return -1;
@@ -42,6 +43,7 @@ function matchingParen(line: string, open: number): number {
 
 /** Text with locations removed: no `#loc` definition lines and no `loc(...)`. */
 export function stripLocationsFromText(text: string): string {
+  if (!text.includes('loc')) return text;
   return text
     .split('\n')
     .filter((l) => !isLocDefinition(l))

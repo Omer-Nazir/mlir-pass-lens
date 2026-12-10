@@ -1,9 +1,7 @@
 import * as vscode from 'vscode';
 import type { Dump } from '../../core/dump/dump';
 import { scopeLabel } from '../../core/dump/header';
-import { hasLocations } from '../../core/dump/locations';
 import { findDiffBaseline } from '../../core/passes/diffBaseline';
-import { diffLocations } from './diffLocations';
 import type { PassEntry } from '../../core/passes/passEntries';
 import { dumpLabel, dumpText, dumpUri, type DumpView, entryTitle } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
@@ -15,47 +13,25 @@ interface DiffSide {
 }
 
 /** Opens VS Code's diff editor, earlier dump on the left (SPEC §4). */
-export async function openDiff(
+async function openDiff(
   session: Session,
   left: DiffSide,
   right: DiffSide,
   scopeText: string,
 ): Promise<void> {
-  const leftUri = dumpUri(session, left.dump, { ...left.view, diff: true });
-  const rightUri = dumpUri(session, right.dump, { ...right.view, diff: true });
-  try {
-    const [leftText, rightText] = await Promise.all([
-      dumpText(session, left.dump, left.view),
-      dumpText(session, right.dump, right.view),
-    ]);
-    diffLocations.record(
-      leftUri,
-      rightUri,
-      hasLocations(leftText ?? '') || hasLocations(rightText ?? ''),
-    );
-  } catch (error) {
-    void vscode.window.showErrorMessage(`Could not read dump: ${errorText(error)}`);
-    return;
-  }
   const suffix = scopeText ? ` (${scopeText})` : '';
   await vscode.commands.executeCommand(
     'vscode.diff',
-    leftUri,
-    rightUri,
+    dumpUri(session, left.dump, { ...left.view, diff: true }),
+    dumpUri(session, right.dump, { ...right.view, diff: true }),
     `${left.label} ↔ ${right.label}${suffix}`,
     { preview: true },
   );
 }
 
 export async function diffWithPrevious(session: Session, entry: PassEntry): Promise<void> {
-  const dumps = session.source?.dumps ?? [];
-  const baseline = findDiffBaseline(entry, dumps);
+  const baseline = findDiffBaseline(entry, session.source?.dumps ?? []);
   const scope = scopeLabel(entry.primary.header.scope);
-  const right: DiffSide = {
-    dump: entry.after ?? entry.primary,
-    view: {},
-    label: entryTitle(entry),
-  };
   if (!baseline) {
     void vscode.window.showInformationMessage(
       `No earlier dump of ${scope || 'this scope'} to compare with.`,
@@ -63,6 +39,7 @@ export async function diffWithPrevious(session: Session, entry: PassEntry): Prom
     return;
   }
   const view: DumpView = baseline.kind === 'extract' ? { extract: baseline.path } : {};
+  // Check the op is really there before opening a diff against it.
   if (baseline.kind === 'extract') {
     let text: string | undefined;
     try {
@@ -79,11 +56,16 @@ export async function diffWithPrevious(session: Session, entry: PassEntry): Prom
     }
   }
   const left: DiffSide = { dump: baseline.dump, view, label: dumpLabel(session, baseline.dump) };
-  await openDiff(session, left, right, scope);
+  await openDiff(session, left, entrySide(entry), scope);
 }
 
 export async function diffBeforeAfter(session: Session, entry: PassEntry): Promise<void> {
-  if (!entry.before || !entry.after) return;
+  if (!entry.before || !entry.after) {
+    void vscode.window.showInformationMessage(
+      `${entryTitle(entry)} has no Before and After pair to compare.`,
+    );
+    return;
+  }
   const title = entryTitle(entry);
   await openDiff(
     session,
@@ -103,17 +85,8 @@ function sharedScope(a: PassEntry, b: PassEntry): string {
   return left === scopeLabel(b.primary.header.scope) ? left : '';
 }
 
-/** Compares two entries: `left` and `right` as given. */
-export async function compareEntries(
-  session: Session,
-  left: PassEntry,
-  right: PassEntry,
-): Promise<void> {
-  await openDiff(session, entrySide(left), entrySide(right), sharedScope(left, right));
-}
-
-/** Compares two entries with the earlier one on the left. */
-export async function compareInOrder(session: Session, a: PassEntry, b: PassEntry): Promise<void> {
+/** Compares two entries; the earlier one is always on the left (SPEC §4). */
+export async function compareEntries(session: Session, a: PassEntry, b: PassEntry): Promise<void> {
   const [left, right] = a.primary.index <= b.primary.index ? [a, b] : [b, a];
-  await compareEntries(session, left, right);
+  await openDiff(session, entrySide(left), entrySide(right), sharedScope(left, right));
 }

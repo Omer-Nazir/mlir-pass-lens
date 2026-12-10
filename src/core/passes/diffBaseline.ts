@@ -1,5 +1,5 @@
 import { type Dump, scopePathKey } from '../dump/dump';
-import type { Scope } from '../dump/header';
+import { isTopLevelModuleScope, type Scope } from '../dump/header';
 import type { PassEntry } from './passEntries';
 
 /** What to put on the left of Diff with Previous (SPEC §4). */
@@ -35,7 +35,7 @@ function pathInside(outer: readonly Scope[], inner: readonly Scope[]): Scope[] |
     const prefix = inner.slice(0, outer.length);
     if (scopePathKey(prefix) === scopePathKey(outer)) return inner.slice(outer.length);
   }
-  const top = outer.length === 1 && outer[0]!.opName === 'builtin.module' && !outer[0]!.symbol;
+  const top = outer.length === 1 && isTopLevelModuleScope(outer[0]);
   if (top && inner.length === 1 && scopePathKey(inner) !== scopePathKey(outer)) return [...inner];
   return undefined;
 }

@@ -1,6 +1,7 @@
 import { open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Dump, INPUT_HEADER, scopePathKey } from './dump';
+import { isTopLevelModuleScope } from './header';
 import { fingerprintRanges } from './fingerprint';
 import { indexSingleFile } from './singleFile';
 import type { TextRange } from './textRange';
@@ -48,7 +49,7 @@ export async function loadDumpFile(path: string): Promise<LoadedSource> {
 function shareTopLevelScope(dumps: Dump[]): void {
   const input = dumps[0];
   const scope = dumps.find((d) => !d.isInput)?.header.scope;
-  if (!input?.isInput || scope?.opName !== 'builtin.module' || scope.symbol !== undefined) return;
+  if (!input?.isInput || !scope || !isTopLevelModuleScope(scope)) return;
   input.scopePath = [scope];
   input.scopeKey = scopePathKey(input.scopePath);
 }

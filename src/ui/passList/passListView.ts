@@ -2,6 +2,8 @@ import { stat } from 'node:fs/promises';
 import * as vscode from 'vscode';
 import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
+import { setContext } from '../contextKeys';
+import { updateSetting } from '../settings';
 import { errorText, type Session } from '../session';
 import { registerPassListCommands } from './passListCommands';
 import { DimmedEntryDecorations, PassListProvider, type PassListElement } from './passListProvider';
@@ -149,15 +151,11 @@ export class PassListView implements vscode.Disposable {
       { title: 'Group Passes By' },
     );
     if (!choice) return;
-    await vscode.workspace
-      .getConfiguration('mlirPassLens')
-      .update('passListGrouping', choice.mode, vscode.ConfigurationTarget.Global);
+    await updateSetting('passListGrouping', choice.mode);
   }
 
   private async setShowUnchanged(show: boolean): Promise<void> {
-    await vscode.workspace
-      .getConfiguration('mlirPassLens')
-      .update('showUnchangedPasses', show, vscode.ConfigurationTarget.Global);
+    await updateSetting('showUnchangedPasses', show);
   }
 
   dispose(): void {
@@ -172,8 +170,4 @@ function isGroupingMode(value: string): value is GroupingMode {
 async function pick(options: vscode.OpenDialogOptions): Promise<vscode.Uri | undefined> {
   const result = await vscode.window.showOpenDialog({ canSelectMany: false, ...options });
   return result?.[0];
-}
-
-function setContext(key: string, value: boolean): Thenable<unknown> {
-  return vscode.commands.executeCommand('setContext', key, value);
 }

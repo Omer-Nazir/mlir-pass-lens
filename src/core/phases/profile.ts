@@ -1,3 +1,5 @@
+import { isRecord } from '../typeGuards';
+
 /** A phase profile as written in settings or the built-in table (SPEC §3.2.1). */
 export interface PhaseProfileSpec {
   name: string;
@@ -128,10 +130,6 @@ function compileRegex(value: unknown): RegExp | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isStringArray(value: unknown): value is string[] {
