@@ -11,7 +11,7 @@ import {
   roleOf,
 } from './dataflow';
 import { argumentLabels } from './argumentLabels';
-import type { NavState } from './navState';
+import { type NavState, traceOf } from './navState';
 import type { RenderedView } from './render';
 import type { ViewLines } from './viewLines';
 
@@ -37,6 +37,8 @@ export interface LineStyles {
   /** Body lines of visible region ops, by the owner's role. */
   regionBars: Map<number, Role>;
   useSites: (Span & { role: Role })[];
+  /** Lines of traced ops: they get the trace outline (SPEC §5.7). */
+  traceLines: Set<number>;
   /** Region argument labels; coloured by the operand's role when it is visible. */
   argumentLabels: { line: number; column: number; text: string; role: Role | undefined }[];
 }
@@ -58,6 +60,7 @@ export function lineStyles(
     regionBars: new Map(),
     useSites: [],
     argumentLabels: [],
+    traceLines: new Set(),
   };
 
   const seen = new Set<string>();
@@ -97,6 +100,13 @@ export function lineStyles(
     if (at === undefined) continue;
     const role = roleOf(roles, { kind: 'op', op: site.owner });
     styles.useSites.push({ line: at, start: site.start, end: site.end, role });
+  }
+  const traced = traceOf(graph, state)?.nodes;
+  if (traced) {
+    for (const [line, node] of lines.nodeLines) {
+      const at = doc(line);
+      if (at !== undefined && traced.has(nodeKey(node))) styles.traceLines.add(at);
+    }
   }
   const visible = new Set([...lines.nodeLines.values()].map(nodeKey));
   for (const label of argumentLabels(graph)) {

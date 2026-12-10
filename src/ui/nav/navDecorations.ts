@@ -49,6 +49,11 @@ export class NavDecorations implements vscode.Disposable {
   });
   private readonly labelNeutral = labelType(new vscode.ThemeColor('editorInlayHint.foreground'));
   private readonly label = perRole((role) => labelType(foreground(role)));
+  private readonly trace = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    outline: '1px solid',
+    outlineColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
+  });
   private readonly gutter = new Map<string, vscode.TextEditorDecorationType>();
 
   constructor(private readonly media: vscode.Uri) {}
@@ -94,6 +99,7 @@ export class NavDecorations implements vscode.Disposable {
       styles.useSites.map((u) => new vscode.Range(u.line, u.start, u.line, u.end)),
     );
     editor.setDecorations(this.context, [...styles.context].map(whole));
+    editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
 
     const byIcon = new Map<string, vscode.Range[]>();
     for (const [line, state] of styles.gutter) {
@@ -122,6 +128,7 @@ export class NavDecorations implements vscode.Disposable {
 
   dispose(): void {
     this.labelNeutral.dispose();
+    this.trace.dispose();
     for (const map of [
       this.line,
       this.badge,

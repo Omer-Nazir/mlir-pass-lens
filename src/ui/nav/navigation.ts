@@ -448,6 +448,7 @@ export class Navigation implements vscode.Disposable {
     const cursorLine = editor && sourceAt(view.rendered, editor.selection.active.line);
     const cursorColumn = editor?.selection.active.character ?? 0;
     if (options.record ?? true) view.history.record(view.state, cursorLine);
+    const open = editor ? openGapLines(editor, view) : new Set<number>();
     // VS Code carries fold regions over to new content, where they would hide
     // the wrong lines; unfold first and fold the new gaps afterwards.
     if (editor && editor === vscode.window.activeTextEditor) {
@@ -469,7 +470,7 @@ export class Navigation implements vscode.Disposable {
       placeCursor(editor, view, cursorLine, cursorColumn);
     }
     this.decorate(editor);
-    await this.foldGaps(editor, view);
+    await this.foldGaps(editor, view, open);
   }
 
   private decorate(editor: vscode.TextEditor): void {
@@ -481,15 +482,25 @@ export class Navigation implements vscode.Disposable {
       this.decorations.apply(editor, view.styles);
   }
 
-  /** Gaps are folded by default (SPEC §5.2). */
-  private async foldGaps(editor: vscode.TextEditor, view: NavView): Promise<void> {
-    if (view.rendered.gaps.length === 0) return;
+  /**
+   * Gaps are folded by default (SPEC §5.2); a gap that starts on a source
+   * line the user had unfolded stays open.
+   */
+  private async foldGaps(
+    editor: vscode.TextEditor,
+    view: NavView,
+    keepOpen: ReadonlySet<number> = new Set(),
+  ): Promise<void> {
+    const lines = view.rendered.gaps
+      .filter((g) => !keepOpen.has(sourceAt(view.rendered, g.line + 1) ?? -1))
+      .map((g) => g.line);
+    if (lines.length === 0) return;
     // VS Code recomputes folding ranges a moment after the content changes and
     // offers no event for it; folding before then would use the old ranges.
     await new Promise((resolve) => setTimeout(resolve, 100));
     if (vscode.window.activeTextEditor !== editor) return;
     await vscode.commands.executeCommand('editor.fold', {
-      selectionLines: view.rendered.gaps.map((g) => g.line),
+      selectionLines: lines,
       levels: 1,
     });
   }
@@ -596,4 +607,20 @@ function placeCursor(
   editor.selection = new vscode.Selection(position, position);
   editor.revealRange(new vscode.Range(position, position));
   return true;
+}
+
+/**
+ * Source lines of gaps the user unfolded, as far as the editor shows: VS Code
+ * exposes no fold state, so a gap counts as open when its first hidden line
+ * is on screen.
+ */
+function openGapLines(editor: vscode.TextEditor, view: NavView): Set<number> {
+  const open = new Set<number>();
+  for (const gap of view.rendered.gaps) {
+    const first = gap.line + 1;
+    if (!editor.visibleRanges.some((r) => r.start.line <= first && first <= r.end.line)) continue;
+    const source = sourceAt(view.rendered, first);
+    if (source !== undefined) open.add(source);
+  }
+  return open;
 }

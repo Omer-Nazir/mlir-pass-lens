@@ -104,3 +104,17 @@ describe('trace and other actions', () => {
     ).toBeUndefined();
   });
 });
+
+describe('trace display', () => {
+  it('outlines the lines of traced ops', async () => {
+    const { layoutView } = await import('../../src/core/nav/viewLines');
+    const { lineStyles } = await import('../../src/core/nav/lineStyles');
+    const state = traceToFocus(graph, start(8), node(2)) as NavState; // focus %6, trace %0
+    const { lines, rendered } = layoutView(graph, state);
+    const styles = lineStyles(graph, state, lines, rendered);
+    const traced = [...styles.traceLines]
+      .map((d) => rendered.lines[d])
+      .map((l) => (l?.kind === 'source' ? l.source : -1));
+    expect(traced.sort((a, b) => a - b)).toEqual([2, 3, 4, 6, 7, 8]);
+  });
+});

@@ -5,12 +5,13 @@ import {
   type Node,
   nodeKey,
   nodeLabel,
+  nodeLine,
   nodeOfValue,
   pointKey,
   producerPoints,
 } from '../../core/nav/dataflow';
 import { nameAt } from '../../core/nav/focusAt';
-import { reachedPath, visibleNodes } from '../../core/nav/navState';
+import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
 import { consumersOf, producersOf, type SsaGraph, type Value } from '../../core/ssa/graph';
@@ -29,6 +30,9 @@ const COMMANDS = [
   'mlirPassLens.expandConsumers',
   'mlirPassLens.focusHere',
   'mlirPassLens.goToDefinitionAt',
+  'mlirPassLens.traceToFocus',
+  'mlirPassLens.nextConnection',
+  'mlirPassLens.clearTrace',
   'revealLine',
 ];
 
@@ -80,7 +84,10 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     return new vscode.Hover(md);
   }
 
-  if (target && view.lines.nodeLines.has(source)) appendNode(md, view, graph, target, visible, at);
+  if (target && view.lines.nodeLines.has(source)) {
+    appendNode(md, view, graph, target, visible, at);
+    appendTrace(md, view, graph, target.node, at);
+  }
   return md.value ? new vscode.Hover(md) : undefined;
 }
 
@@ -135,8 +142,40 @@ function appendNode(
   ) {
     links.push(link('Expand Consumers', 'mlirPassLens.expandConsumers', at));
   }
-  if (!isFocus) links.push(link('Focus Here', 'mlirPassLens.focusHere', at));
+  if (!isFocus) {
+    links.push(link('Focus Here', 'mlirPassLens.focusHere', at));
+    links.push(link('Trace to Focus', 'mlirPassLens.traceToFocus', at));
+  }
   if (links.length > 0) md.appendMarkdown(links.join(' · '));
+}
+
+/** On a traced op: the breadcrumb `fv ◀ p1 ◀ … ▶ tv`, each step a link (SPEC §5.7, §7.2). */
+function appendTrace(
+  md: vscode.MarkdownString,
+  view: NavView,
+  graph: SsaGraph,
+  node: Node,
+  at: HoverPosition,
+): void {
+  const trace = traceOf(graph, view.state);
+  if (!trace?.nodes.has(nodeKey(node))) return;
+  const steps = trace.chain.map((step) => {
+    const arrow = step.direction === 'producer' ? '◀ ' : step.direction === 'consumer' ? '▶ ' : '';
+    const line = shownDocLine(view.rendered, nodeLine(step.node));
+    const label = `\`${nodeLabel(graph, step.node)}\``;
+    return (
+      arrow +
+      (line === undefined ? label : link(label, 'revealLine', { lineNumber: line, at: 'center' }))
+    );
+  });
+  const more = trace.more > 0 ? ` (+${trace.more} more ops on other paths)` : '';
+  md.appendMarkdown(`\n\n---\n\nTrace: ${steps.join(' ')}${more}\n\n`);
+  const links: string[] = [];
+  if (view.state.trace?.kind !== 'directed' && trace.candidates > 1) {
+    links.push(link('Next Connection', 'mlirPassLens.nextConnection', at));
+  }
+  links.push(link('Clear Trace', 'mlirPassLens.clearTrace', at));
+  md.appendMarkdown(links.join(' · '));
 }
 
 function appendValue(
