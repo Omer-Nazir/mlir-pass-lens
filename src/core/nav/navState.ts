@@ -53,6 +53,30 @@ export function initialState(graph: SsaGraph, focus: Focus, remaining: Remaining
  * another path still reaches.
  */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
+  return reach(graph, state).nodes;
+}
+
+/** A step on the way from the focus to a node: which way the edge went. */
+export interface Step {
+  node: Node;
+  direction: 'producer' | 'consumer';
+}
+
+/** How a visible node was reached from the focus (for the hover); empty for the focus. */
+export function reachedPath(graph: SsaGraph, state: NavState, node: Node): Step[] {
+  const { via } = reach(graph, state);
+  const path: Step[] = [];
+  for (let key = nodeKey(node), step = via.get(key); step; step = via.get(key)) {
+    path.unshift({ node: step.node, direction: step.direction });
+    key = nodeKey(step.from);
+  }
+  return path;
+}
+
+function reach(
+  graph: SsaGraph,
+  state: NavState,
+): { nodes: Map<string, Node>; via: Map<string, Step & { from: Node }> } {
   const byOwner = new Map<string, Point[]>();
   for (const point of state.points.values()) {
     const owner = nodeKey(pointOwner(point));
@@ -61,17 +85,21 @@ export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node
     else byOwner.set(owner, [point]);
   }
   const visible = new Map<string, Node>([[nodeKey(state.focus.node), state.focus.node]]);
+  const via = new Map<string, Step & { from: Node }>();
+  // Breadth-first, so each node is reached by a shortest path.
   const queue = [state.focus.node];
-  while (queue.length > 0) {
-    const node = queue.pop()!;
+  for (let i = 0; i < queue.length; i++) {
+    const node = queue[i]!;
     for (const point of byOwner.get(nodeKey(node)) ?? []) {
+      const direction = point.kind === 'consumers' ? 'consumer' : 'producer';
       for (const target of pointTargets(graph, point)) {
         const key = nodeKey(target);
         if (visible.has(key)) continue;
         visible.set(key, target);
+        via.set(key, { node: target, direction, from: node });
         queue.push(target);
       }
     }
   }
-  return visible;
+  return { nodes: visible, via };
 }

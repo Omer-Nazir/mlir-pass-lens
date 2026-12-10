@@ -22,6 +22,7 @@ import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import type { Session } from '../session';
 import { setContext } from '../contextKeys';
 import { NavDecorations } from './navDecorations';
+import { type HoverPosition, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 
@@ -80,8 +81,8 @@ export class Navigation implements vscode.Disposable {
     };
     return [
       ...Object.entries(actions).map(([name, action]) =>
-        vscode.commands.registerCommand(`mlirPassLens.${name}`, async () => {
-          const at = this.cursorTarget();
+        vscode.commands.registerCommand(`mlirPassLens.${name}`, async (from?: HoverPosition) => {
+          const at = this.cursorTarget(from);
           if (!at) return;
           const result = await action(at.view, at.target);
           if (result) await this.update(at.view, result);
@@ -92,6 +93,28 @@ export class Navigation implements vscode.Disposable {
         { provideDefinition: (doc, position) => this.definition(doc, position) },
       ),
       vscode.commands.registerCommand('mlirPassLens.revealInSource', () => this.revealInSource()),
+      vscode.languages.registerHoverProvider(
+        { scheme: NAV_SCHEME },
+        {
+          provideHover: (doc, position) => {
+            const view = this.documents.get(doc.uri);
+            return view && navHover(view, position);
+          },
+        },
+      ),
+      // Hover link target: Go to Definition at the hovered position.
+      vscode.commands.registerCommand(
+        'mlirPassLens.goToDefinitionAt',
+        async (from: HoverPosition) => {
+          const uri = vscode.Uri.parse(from.uri);
+          const doc = await vscode.workspace.openTextDocument(uri);
+          const location = await this.definition(
+            doc,
+            new vscode.Position(from.line, from.character),
+          );
+          if (location) await vscode.window.showTextDocument(uri, { selection: location.range });
+        },
+      ),
       vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepHistory('undo')),
       vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepHistory('redo')),
       vscode.window.onDidChangeActiveTextEditor(() => this.updateHistoryContext()),
@@ -174,12 +197,12 @@ export class Navigation implements vscode.Disposable {
     void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
   }
 
-  /** The active view and what its cursor is on, in source coordinates. */
-  private cursorTarget(): { view: NavView; target: Target } | undefined {
+  /** A view and what its cursor (or a hover link's position) is on, in source coordinates. */
+  private cursorTarget(from?: HoverPosition): { view: NavView; target: Target } | undefined {
     const editor = vscode.window.activeTextEditor;
-    const view = this.activeView();
-    if (!editor || !view) return undefined;
-    const cursor = editor.selection.active;
+    const view = from ? this.documents.get(vscode.Uri.parse(from.uri)) : this.activeView();
+    if (!view || (!from && !editor)) return undefined;
+    const cursor = from ? new vscode.Position(from.line, from.character) : editor!.selection.active;
     const line = view.rendered.lines[cursor.line];
     if (!line || line.kind === 'gap') return undefined;
     const target = targetAt(view.graph, line.source, cursor.character);

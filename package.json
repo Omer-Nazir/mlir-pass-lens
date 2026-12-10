@@ -229,6 +229,11 @@
         "title": "Reveal in Source",
         "category": "MLIR Pass Lens",
         "icon": "$(go-to-file)"
+      },
+      {
+        "command": "mlirPassLens.goToDefinitionAt",
+        "title": "Go to Definition",
+        "category": "MLIR Pass Lens"
       }
     ],
     "menus": {
@@ -360,6 +365,10 @@
         {
           "command": "mlirPassLens.revealInSource",
           "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.goToDefinitionAt",
+          "when": "false"
         }
       ],
       "view/item/context": [
