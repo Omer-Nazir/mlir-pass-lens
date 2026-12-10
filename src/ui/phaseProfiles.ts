@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { IREE_PROFILE } from '../core/phases/ireeProfile';
 import { compileProfile, type PhaseProfile } from '../core/phases/profile';
+import { readSetting } from './settings';
 
 const builtIns: PhaseProfile[] = [IREE_PROFILE].map((spec) => {
   const result = compileProfile(spec);
@@ -17,7 +18,7 @@ const warned = new Set<string>();
 
 /** User profiles from settings; each distinct invalid profile is skipped with one warning. */
 export function userProfiles(): PhaseProfile[] {
-  const raw = vscode.workspace.getConfiguration('mlirPassLens').get<unknown[]>('phaseProfiles');
+  const raw = readSetting<unknown>('phaseProfiles', []);
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((spec) => {
     const result = compileProfile(spec);

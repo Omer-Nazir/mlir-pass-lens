@@ -146,3 +146,39 @@ describe('package.json contributions (SPEC §7, §8)', () => {
     for (const view of Object.values(views).flat()) expect(view.id).toMatch(/^mlirPassLens\./);
   });
 });
+
+describe('settings (SPEC §8)', () => {
+  const properties = (
+    JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+      contributes: {
+        configuration: { properties: Record<string, { default: unknown; description?: string }> };
+      };
+    }
+  ).contributes.configuration.properties;
+
+  it('declares exactly the spec settings with their defaults', () => {
+    expect(Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, v.default]))).toEqual({
+      'mlirPassLens.showUnchangedPasses': false,
+      'mlirPassLens.passListGrouping': 'auto',
+      'mlirPassLens.phaseProfiles': [],
+      'mlirPassLens.navigation.remainingIr': 'gaps',
+      'mlirPassLens.navigation.openBeside': false,
+      'mlirPassLens.trace.skipTrivialSources': true,
+      'mlirPassLens.diff.stripLocations': true,
+    });
+    for (const p of Object.values(properties)) expect(p.description).toBeTruthy();
+  });
+
+  it('reads every setting through readSetting', () => {
+    // settings.ts defines readSetting itself.
+    const code = sourceFiles(join(root, 'src'))
+      .filter((f) => !f.endsWith('settings.ts'))
+      .map((f) => readFileSync(f, 'utf8'))
+      .join('\n');
+    expect(code).not.toMatch(/getConfiguration\('mlirPassLens'\)\.get/);
+    for (const key of Object.keys(properties)) {
+      const name = key.slice('mlirPassLens.'.length);
+      expect(code, `${name} is read`).toMatch(new RegExp(`'${name.replace('.', '\\.')}'`));
+    }
+  });
+});

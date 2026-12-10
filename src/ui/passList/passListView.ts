@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
 import { setContext } from '../contextKeys';
-import { updateSetting } from '../settings';
+import { readSetting, updateSetting } from '../settings';
 import { errorText, type Session } from '../session';
 import { registerPassListCommands } from './passListCommands';
 import { DimmedEntryDecorations, PassListProvider, type PassListElement } from './passListProvider';
@@ -53,10 +53,9 @@ export class PassListView implements vscode.Disposable {
   }
 
   private readSettings(): void {
-    const config = vscode.workspace.getConfiguration('mlirPassLens');
-    const mode = config.get<string>('passListGrouping', 'auto');
+    const mode = readSetting('passListGrouping', 'auto');
     this.provider.mode = isGroupingMode(mode) ? mode : 'auto';
-    this.provider.showUnchanged = config.get<boolean>('showUnchangedPasses', false);
+    this.provider.showUnchanged = readSetting('showUnchangedPasses', false);
   }
 
   private update(): void {

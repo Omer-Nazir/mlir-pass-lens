@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { setContext } from '../contextKeys';
-import { updateSetting } from '../settings';
+import { readSetting, updateSetting } from '../settings';
 
 const SETTING = 'diff.stripLocations';
 
@@ -40,7 +40,7 @@ export class StripLocations implements vscode.Disposable {
   }
 
   get enabled(): boolean {
-    return vscode.workspace.getConfiguration('mlirPassLens').get<boolean>(SETTING, true);
+    return readSetting(SETTING, true);
   }
 
   /** Records whether a diff side contains locations. */
