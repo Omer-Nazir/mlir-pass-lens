@@ -1,0 +1,86 @@
+import * as assert from 'node:assert/strict';
+import { join } from 'node:path';
+import * as vscode from 'vscode';
+import type { ExtensionApi } from '../../src/extension';
+
+const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** The words shown on screen in the active editor (folded lines are not visible). */
+function shownLines(): string[] {
+  const editor = vscode.window.activeTextEditor!;
+  return editor.visibleRanges.flatMap((r) => {
+    const lines: string[] = [];
+    for (let i = r.start.line; i <= r.end.line; i++)
+      lines.push(editor.document.lineAt(i).text.trim());
+    return lines.filter(Boolean);
+  });
+}
+
+/**
+ * The integration test of SPEC §9: load a fixture, open a diff, open a
+ * navigation view (and run one action and its undo).
+ */
+export async function run(): Promise<void> {
+  const extension = vscode.extensions.getExtension<ExtensionApi>('mlir-pass-lens.mlir-pass-lens');
+  assert.ok(extension, 'extension is installed');
+  const api = await extension.activate();
+  const fixtures = join(extension.extensionPath, 'test/fixtures');
+
+  // Load a single-file dump with Before/After pairs.
+  await vscode.commands.executeCommand(
+    'mlirPassLens.openDumpFile',
+    vscode.Uri.file(join(fixtures, 'single/before-after.mlir')),
+  );
+  const entries = api.session.entries;
+  assert.deepEqual(
+    entries.map((e) => `#${e.order} ${e.primary.header.passArg}`),
+    ['#0 input', '#1 canonicalize', '#2 cse', '#3 canonicalize'],
+  );
+
+  // Diff Before / After of the last pass.
+  const paired = entries.find((e) => e.order === 3)!;
+  await vscode.commands.executeCommand('mlirPassLens.diffBeforeAfter', {
+    kind: 'entry',
+    entry: paired,
+    dimmed: false,
+  });
+  const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+  assert.ok(tab?.input instanceof vscode.TabInputTextDiff, 'a diff editor is open');
+  assert.equal(tab.label, '#3 canonicalize Before ↔ After (func.func @main)');
+  const before = await vscode.workspace.openTextDocument(tab.input.original);
+  const after = await vscode.workspace.openTextDocument(tab.input.modified);
+  assert.ok(!before.getText().includes('arith.constant'));
+  assert.ok(after.getText().includes('%c0 = arith.constant 0 : index'));
+
+  // Navigate Value on %1 in a plain .mlir file.
+  const source = await vscode.workspace.openTextDocument(join(fixtures, 'nav/chain.mlir'));
+  const editor = await vscode.window.showTextDocument(source);
+  editor.selection = new vscode.Selection(4, 3, 4, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  await settle();
+  const view = vscode.window.activeTextEditor!;
+  assert.equal(view.document.uri.scheme, 'mlir-pass-lens-nav');
+  assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.label, '%1 · chain.mlir');
+  const initial = shownLines();
+  assert.ok(
+    initial.some((l) => l.startsWith('%0 = arith.addf')),
+    'producer shown',
+  );
+  assert.ok(!initial.some((l) => l.startsWith('%unused')), 'unrelated op folded away');
+
+  // Focus Here on %3, then undo.
+  const line = view.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('%3 = arith.negf'));
+  view.selection = new vscode.Selection(line, 3, line, 3);
+  await vscode.commands.executeCommand('mlirPassLens.focusHere');
+  await settle();
+  assert.ok(
+    shownLines().some((l) => l.startsWith('memref.store')),
+    'consumer of %3 shown',
+  );
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
+  assert.deepEqual(shownLines(), initial);
+}

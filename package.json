@@ -971,11 +971,11 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p test/integration",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:integration": "npm run build && tsc -p test/integration && node out/integration/runTests.js",
+    "test:integration": "npm run build && tsc -p test/integration && node out/test/integration/runTests.js",
     "package": "npm run build -- --production && vsce package --no-dependencies",
     "vscode:prepublish": "echo prepublish handled by npm run package"
   },
