@@ -9,8 +9,10 @@ import {
   focusHere,
   focusOfTarget,
   hideNode,
+  isExpanded,
   resetView,
   targetAt,
+  toggleWay,
 } from '../../src/core/nav/actions';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState, sameState, visibleNodes } from '../../src/core/nav/navState';
@@ -83,6 +85,28 @@ describe('navigation actions', () => {
     const reset = resetView(graph, state);
     expect(visibleLines(reset)).toEqual(visibleLines(start(4)));
     expect(reset.remaining).toBe('hidden');
+  });
+});
+
+describe('toggleWay', () => {
+  it('expands a badge way, then collapses it', () => {
+    const initial = start(4); // %3: shows %2, %0, %4
+    const node = at(3, 2).node; // %2
+    expect(isExpanded(graph, initial, node, 'producers')).toBe(false);
+    const expanded = toggleWay(graph, initial, node, 'producers');
+    expect(visibleLines(expanded)).toEqual([1, 2, 3, 4, 5]);
+    expect(isExpanded(graph, expanded, node, 'producers')).toBe(true);
+    expect(isExpanded(graph, expanded, node, 'consumers')).toBe(false);
+    expect(sameState(toggleWay(graph, expanded, node, 'producers'), initial)).toBe(true);
+  });
+
+  it('works on consumers too', () => {
+    const initial = start(2); // %1: shows %b and %2
+    const node = at(3, 2).node; // %2
+    const expanded = toggleWay(graph, initial, node, 'consumers');
+    expect(visibleLines(expanded)).toEqual([0, 2, 3, 4]);
+    expect(isExpanded(graph, expanded, node, 'consumers')).toBe(true);
+    expect(sameState(toggleWay(graph, expanded, node, 'consumers'), initial)).toBe(true);
   });
 });
 

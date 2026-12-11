@@ -1,11 +1,13 @@
 import * as vscode from 'vscode';
 import type { Role } from '../../core/nav/dataflow';
 import { badgeColumn } from '../../core/nav/badgeColumn';
-import type { LineStyles, Tint } from '../../core/nav/lineStyles';
+import type { Badge, LineStyles, Tint } from '../../core/nav/lineStyles';
 import { gapSummary } from '../../core/nav/render';
 import { levelColors, SHADES, shadeOf } from './levelColors';
 
 const BADGES: Record<Role, string> = { focus: '◆', producer: '▲', consumer: '▼', related: '◇' };
+/** A producer or consumer badge whose way is expanded is hollow. */
+const EXPANDED_BADGES: Partial<Record<Role, string>> = { producer: '△', consumer: '▽' };
 
 type Color = string | vscode.ThemeColor;
 
@@ -145,7 +147,7 @@ export class NavDecorations implements vscode.Disposable {
       [...markers].map(([line, role]) => [{ role, level: undefined }, textStart(line)]),
     );
     const badge = (
-      tint: Tint,
+      tint: Tint & Partial<Badge>,
       range: vscode.Range,
       gap: string,
       clickable = false,
@@ -162,7 +164,7 @@ export class NavDecorations implements vscode.Disposable {
       })),
     });
     // On an op's line, in the indentation (the space after it is the gap).
-    const opBadge = ([line, tint]: [number, Tint]) => {
+    const opBadge = ([line, tint]: [number, Badge]) => {
       const column = line < doc.lineCount ? badgeColumn(doc.lineAt(line).text) : undefined;
       return column === undefined
         ? badge(tint, textStart(line), ' ')
@@ -239,6 +241,7 @@ export function expands(role: Role): boolean {
   return role === 'producer' || role === 'consumer';
 }
 
-function badgeText(tint: Tint): string {
-  return BADGES[tint.role] + (hasLevel(tint.role) && tint.level !== undefined ? tint.level : '');
+function badgeText(tint: Tint & Partial<Badge>): string {
+  const glyph = (tint.expanded && EXPANDED_BADGES[tint.role]) || BADGES[tint.role];
+  return glyph + (hasLevel(tint.role) && tint.level !== undefined ? tint.level : '');
 }

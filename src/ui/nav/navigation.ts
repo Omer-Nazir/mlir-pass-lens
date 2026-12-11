@@ -20,6 +20,7 @@ import {
   resetView,
   type Target,
   targetAt,
+  toggleWay,
   traceOptions,
 } from '../../core/nav/actions';
 import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
@@ -235,7 +236,7 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
-  /** A click on an op's ▲ or ▼ badge expands that op's producers or consumers. */
+  /** A click on an op's ▲ or ▼ badge expands that op's producers or consumers, or collapses them. */
   private badgeClicked(e: vscode.TextEditorSelectionChangeEvent): void {
     const editor = e.textEditor;
     const view = this.viewOf(editor);
@@ -245,15 +246,13 @@ export class Navigation implements vscode.Disposable {
     const role = view.styles.badges.get(line)?.role;
     const text = editor.document.lineAt(line).text;
     if (role === undefined || !expands(role) || badgeColumn(text) !== character) return;
-    // The op's first name is right after the badge's space.
+    // The op's first name is right after the badge's space. The cursor goes
+    // there too: left on the badge, the next click on it would move nothing
+    // and report no selection change.
     const from = { view: viewNumber(view.uri), line, character: character + 1 };
-    void this.runAction(
-      view,
-      role === 'producer'
-        ? (v, t) => expandProducers(v.graph, v.state, t)
-        : (v, t) => expandConsumers(v.graph, v.state, t),
-      from,
-    );
+    editor.selection = new vscode.Selection(line, from.character, line, from.character);
+    const way = role === 'producer' ? 'producers' : 'consumers';
+    void this.runAction(view, (v, t) => toggleWay(v.graph, v.state, t.node, way), from);
   }
 
   /** Trace to Focus on the value under the cursor, also inside an unfolded gap. */

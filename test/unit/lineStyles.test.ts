@@ -88,9 +88,9 @@ describe('lineStyles', () => {
   it('gives producers and consumers their level, the fewest steps from the focus', () => {
     const { styles, rendered } = setup(3, 2);
     const at = (l: number) => rendered.docLineOf.get(l)!;
-    expect(styles.badges.get(at(3))).toEqual({ role: 'focus', level: undefined });
-    expect(styles.badges.get(at(1))).toEqual({ role: 'producer', level: 1 });
-    expect(styles.badges.get(at(4))).toEqual({ role: 'consumer', level: 1 });
+    expect(styles.badges.get(at(3))).toEqual({ role: 'focus', level: undefined, expanded: false });
+    expect(styles.badges.get(at(1))).toEqual({ role: 'producer', level: 1, expanded: false });
+    expect(styles.badges.get(at(4))).toEqual({ role: 'consumer', level: 1, expanded: false });
     expect(styles.roleLines.get(at(1))).toEqual({ role: 'producer', level: 1 });
   });
 

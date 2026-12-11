@@ -1,4 +1,5 @@
 import type { SsaGraph } from '../ssa/graph';
+import { isExpanded } from './actions';
 import { computeLevels, computeRoles, type Node, nodeKey, type Role, roleOf } from './dataflow';
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
@@ -9,6 +10,11 @@ import type { ViewLines } from './viewLines';
 export interface Tint {
   role: Role;
   level: number | undefined;
+}
+
+/** An op's badge: its tint, and whether the way it points (▲ producers, ▼ consumers) is expanded. */
+export interface Badge extends Tint {
+  expanded: boolean;
 }
 
 export interface Span {
@@ -22,7 +28,7 @@ export interface LineStyles {
   /** Line background in the role's colour, for lines that show an op. */
   roleLines: Map<number, Tint>;
   /** Lines that get the role badge before the text (an op's first line). */
-  badges: Map<number, Tint>;
+  badges: Map<number, Badge>;
   /** Block arguments: badge and highlight on the argument name. */
   argumentBadges: (Span & Tint)[];
   context: Set<number>;
@@ -73,7 +79,12 @@ export function lineStyles(
       continue;
     }
     styles.roleLines.set(at, tint);
-    if (line === node.op.startLine) styles.badges.set(at, tint);
+    if (line === node.op.startLine) {
+      const way =
+        tint.role === 'producer' ? 'producers' : tint.role === 'consumer' ? 'consumers' : undefined;
+      const expanded = way !== undefined && isExpanded(graph, state, node, way);
+      styles.badges.set(at, { ...tint, expanded });
+    }
     if (!seen.has(key)) {
       seen.add(key);
       addRegionBars(styles, barOwners, node, tint, doc);

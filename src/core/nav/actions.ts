@@ -107,6 +107,30 @@ export function collapseConsumers(graph: SsaGraph, state: NavState, target: Targ
   return withPoints(state, [], (p) => p.kind === 'consumers' && values.has(p.value));
 }
 
+/** The ways an op badge points: up to its producers, down to its consumers. */
+export type BadgeWay = 'producers' | 'consumers';
+
+/** Whether the op's producers (or consumers) are expanded: collapsing them would change the view. */
+export function isExpanded(graph: SsaGraph, state: NavState, node: Node, way: BadgeWay): boolean {
+  const whole: Target = { node, value: undefined, operand: undefined };
+  const next =
+    way === 'producers' ? collapseProducers(state, whole) : collapseConsumers(graph, state, whole);
+  return !sameState(next, state);
+}
+
+/** A click on an op's badge: collapses that way if it is expanded, else expands it. */
+export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: BadgeWay): NavState {
+  const whole: Target = { node, value: undefined, operand: undefined };
+  if (isExpanded(graph, state, node, way)) {
+    return way === 'producers'
+      ? collapseProducers(state, whole)
+      : collapseConsumers(graph, state, whole);
+  }
+  return way === 'producers'
+    ? expandProducers(graph, state, whole)
+    : expandConsumers(graph, state, whole);
+}
+
 /** On an operand the target is the op using it; otherwise a named result counts alone. */
 function consumerValues(graph: SsaGraph, target: Target): Value[] {
   const values =
