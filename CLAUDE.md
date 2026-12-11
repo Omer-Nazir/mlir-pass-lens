@@ -31,6 +31,8 @@ are in `TODO.md`.
   commit once per subphase; otherwise one commit per change. Subject: an
   imperative summary under 72 chars. Never amend or squash. Typecheck, lint
   and tests must pass first.
+- When a change is done, install it, then tell the user to reload the window:
+  `npm run package && code --install-extension mlir-pass-lens.vsix --force`
 - Build only what the task asks for. Small single-purpose modules; no
   `utils`/`helpers`. Comments say why. No `any`, no unchecked casts.
 - Code, comments and test names never cite docs (README, TODO or any
