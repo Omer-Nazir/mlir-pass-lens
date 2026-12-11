@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { type Dump, INPUT_HEADER, scopePathKey } from './dump';
 import { isTopLevelModuleScope } from './header';
 import { fingerprintRanges } from './fingerprint';
+import { holdsNestedOp, printedOp } from './printedOps';
+import { inferScopePaths } from './scopeInference';
 import { indexSingleFile } from './singleFile';
 import type { TextRange } from './textRange';
 import { buildTreeDumps } from './treeFolder';
@@ -37,7 +39,13 @@ export async function loadDumpFile(path: string): Promise<LoadedSource> {
       source: { kind: 'range', headerLine: raw.headerLine, body: raw.body },
     };
   });
-  shareTopLevelScope(dumps);
+  if (dumps.some((d) => d.header.scope)) shareTopLevelScope(dumps);
+  else
+    inferScopes(
+      bytes,
+      dumps,
+      index.dumps.map((raw) => raw.body),
+    );
   return { kind: 'file', path, dumps, log: index.log, interleaved: index.interleaved };
 }
 
@@ -52,6 +60,33 @@ function shareTopLevelScope(dumps: Dump[]): void {
   if (!input?.isInput || !scope || !isTopLevelModuleScope(scope)) return;
   input.scopePath = [scope];
   input.scopeKey = scopePathKey(input.scopePath);
+}
+
+/**
+ * Headers name no scope when the run didn't print module scope; each dump
+ * then prints the op its pass ran on, from which the scopes are rebuilt.
+ */
+function inferScopes(bytes: Uint8Array, dumps: Dump[], bodies: readonly TextRange[][]): void {
+  const holds = new Map<string, boolean>();
+  const paths = inferScopePaths({
+    targets: bodies.map((body) => printedOp(bytes, body)),
+    contains(index, scope) {
+      const key = `${index}\u0000${scope.opName}\u0000${scope.symbol ?? ''}`;
+      let result = holds.get(key);
+      if (result === undefined) {
+        result = holdsNestedOp(bytes, bodies[index] ?? [], scope);
+        holds.set(key, result);
+      }
+      return result;
+    },
+  });
+  dumps.forEach((dump, i) => {
+    const path = paths[i] ?? [];
+    dump.scopePath = path;
+    dump.scopeKey = scopePathKey(path);
+    // The input's header is shared; it stays scope-less like the input itself.
+    if (!dump.isInput) dump.header.scope = path[path.length - 1];
+  });
 }
 
 /** Loads a tree folder; undefined when the picked folder holds no tree. */
