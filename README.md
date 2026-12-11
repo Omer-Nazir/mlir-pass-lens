@@ -30,6 +30,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
 - **Pass list**: one entry per pass run, Before and After paired. Group flat, by
   scope, by phase, or by phase then scope. Unchanged passes are hidden unless
   you show them; the filter narrows by pass, class name or scope.
+  _Save Pass As…_ (right-click, or the title bar of an open pass) writes a
+  pass's IR to a file.
 - **Phases**: for IREE dumps passes are grouped into compiler phases (input,
   global-optimization, dispatch-creation, …). Add your own rules with the
   `mlirPassLens.phaseProfiles` setting.

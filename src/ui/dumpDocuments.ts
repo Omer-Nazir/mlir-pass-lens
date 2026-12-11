@@ -135,6 +135,17 @@ export function dumpOfUri(session: Session, uri: vscode.Uri): Dump | undefined {
   return session.dumpAt(Number(generation), Number(index));
 }
 
+/** The dump and view a dump document shows, if it belongs to the loaded source. */
+export function shownDump(
+  session: Session,
+  uri: vscode.Uri,
+): { dump: Dump; view: DumpView } | undefined {
+  const dump = dumpOfUri(session, uri);
+  // A side of a diff saves like the plain dump; stripping is a display toggle.
+  const { extract } = viewOfUri(uri);
+  return dump && { dump, view: extract ? { extract } : {} };
+}
+
 export async function openDump(session: Session, dump: Dump): Promise<void> {
   const doc = await vscode.workspace.openTextDocument(dumpUri(session, dump));
   await vscode.window.showTextDocument(doc, { preview: true });

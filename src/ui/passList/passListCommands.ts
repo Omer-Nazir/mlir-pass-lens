@@ -3,7 +3,8 @@ import type { Dump } from '../../core/dump/dump';
 import { dumpFilePath } from '../../core/dump/loadSource';
 import { compareEntries, diffBeforeAfter, diffWithPrevious } from '../compare/compareCommands';
 import { setContext } from '../contextKeys';
-import { openDump } from '../dumpDocuments';
+import { openDump, shownDump } from '../dumpDocuments';
+import { saveDumpAs } from '../saveDump';
 import type { Session } from '../session';
 import type { PassListElement } from './passListProvider';
 import type { PassEntry } from '../../core/passes/passEntries';
@@ -83,6 +84,23 @@ export function registerPassListCommands(
     vscode.commands.registerCommand(
       'mlirPassLens.revealInFile',
       withEntry((entry) => revealInFile(session, entry.primary)),
+    ),
+    // From the pass list: the pass's main dump, as a click opens it. From a
+    // dump's editor (its title bar, or the palette with it active): that dump.
+    vscode.commands.registerCommand(
+      'mlirPassLens.savePass',
+      async (arg?: PassListElement | vscode.Uri) => {
+        const uri =
+          arg instanceof vscode.Uri
+            ? arg
+            : arg === undefined
+              ? vscode.window.activeTextEditor?.document.uri
+              : undefined;
+        const shown = uri && shownDump(session, uri);
+        if (shown) return saveDumpAs(session, shown.dump, shown.view);
+        if (arg instanceof vscode.Uri) return;
+        await withEntry((entry) => saveDumpAs(session, entry.after ?? entry.primary))(arg);
+      },
     ),
   ];
 }

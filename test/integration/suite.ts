@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
@@ -54,6 +54,27 @@ export async function run(): Promise<void> {
   const after = await vscode.workspace.openTextDocument(tab.input.modified);
   assert.ok(!before.getText().includes('arith.constant'));
   assert.ok(after.getText().includes('%c0 = arith.constant 0 : index'));
+
+  // Save Pass As writes the pass's After dump; the dialogs are stubbed.
+  const saved = join(tmpdir(), `mlir-pass-lens-saved-${process.pid}.mlir`);
+  const window = vscode.window as {
+    -readonly [K in keyof typeof vscode.window]: (typeof vscode.window)[K];
+  };
+  const { showSaveDialog, showInformationMessage } = window;
+  window.showSaveDialog = async () => vscode.Uri.file(saved);
+  window.showInformationMessage = async () => undefined;
+  try {
+    await vscode.commands.executeCommand('mlirPassLens.savePass', {
+      kind: 'entry',
+      entry: paired,
+      dimmed: false,
+    });
+    assert.equal(await readFile(saved, 'utf8'), after.getText());
+  } finally {
+    window.showSaveDialog = showSaveDialog;
+    window.showInformationMessage = showInformationMessage;
+    await rm(saved, { force: true });
+  }
 
   // Navigate Value on %1 in a plain .mlir file.
   const source = await vscode.workspace.openTextDocument(join(fixtures, 'nav/chain.mlir'));

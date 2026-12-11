@@ -82,6 +82,12 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.savePass",
+        "title": "Save Pass As\u2026",
+        "category": "MLIR Pass Lens",
+        "icon": "$(save-as)"
+      },
+      {
         "command": "mlirPassLens.openDumpFile",
         "title": "Open Dump File\u2026",
         "category": "MLIR Pass Lens",
@@ -316,6 +322,10 @@
           "when": "mlirPassLens.loaded"
         },
         {
+          "command": "mlirPassLens.savePass",
+          "when": "mlirPassLens.loaded"
+        },
+        {
           "command": "mlirPassLens.openAsDumpFile",
           "when": "editorLangId == mlir || resourceExtname == .mlir"
         },
@@ -477,6 +487,11 @@
           "group": "1_open@3"
         },
         {
+          "command": "mlirPassLens.savePass",
+          "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
+          "group": "1_open@4"
+        },
+        {
           "command": "mlirPassLens.diffWithPrevious",
           "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
           "group": "2_compare@1"
@@ -581,6 +596,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "mlirPassLens.savePass",
+          "when": "resourceScheme == mlir-pass-lens-dump && resourceExtname == .mlir && !isInDiffEditor",
+          "group": "navigation@2"
+        },
         {
           "command": "mlirPassLens.stripLocations",
           "when": "resourceScheme == mlir-pass-lens-dump && isInDiffEditor && mlirPassLens.diffHasLocations && !mlirPassLens.stripLocations",
