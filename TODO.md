@@ -8,9 +8,6 @@
 - **Ctrl+click on a use whose definition is hidden does nothing.** The
   definition provider can't change the view's state. F12 (Go to Definition)
   works and reveals the definition.
-- **Opening a navigation view misses the 300 ms target.** It takes 380–530 ms.
-  Core work is 150–190 ms on a 22k-line dump; the rest is VS Code's editor and
-  fold setup, which costs about 350 ms even for a 10-line file.
 - **Decorations not checked by eye.** Role colours, trace marks and region
   argument labels are unit-tested as a style model, but nobody has reviewed
   them on screen yet.

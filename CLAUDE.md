@@ -37,5 +37,5 @@ are in `TODO.md`.
   other); they describe the behavior itself.
 - Bad input never throws; real failures show one clear message.
 - Measure before optimising. Targets: index a 200 MB dump in under 3 s, open a
-  navigation view on a 20k-line dump in under 300 ms, any expand, collapse or
+  navigation view on a 20k-line dump in under 700 ms, any expand, collapse or
   undo in under 50 ms.
