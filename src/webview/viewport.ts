@@ -12,6 +12,8 @@ export interface Size {
 
 export const MIN_SCALE = 0.02;
 export const MAX_SCALE = 4;
+/** Below this, fitting shows no node as a box: a first view shows the focus instead. */
+export const MIN_FIT_SCALE = 0.1;
 /** Fitting never enlarges a small graph past its natural size. */
 const FIT_MAX_SCALE = 1;
 const MARGIN = 16;
@@ -29,6 +31,20 @@ export function fitView(content: Size, window: Size): View {
     y: (window.height - content.height * scale) / 2,
     scale,
   };
+}
+
+/**
+ * The view of a first drawing: all of the graph when it fits at a scale
+ * where nodes still show; otherwise the focus, centred at natural size.
+ */
+export function firstView(
+  content: Size,
+  window: Size,
+  focus: { x: number; y: number } | undefined,
+): View {
+  const fit = fitView(content, window);
+  if (fit.scale >= MIN_FIT_SCALE || !focus) return fit;
+  return centreOn({ x: 0, y: 0, scale: 1 }, focus, window);
 }
 
 /** Zooms by `factor`, keeping the content point under `at` (a screen point) in place. */

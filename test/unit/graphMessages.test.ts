@@ -30,8 +30,15 @@ describe('graph messages', () => {
     expect(parseToWebview(json)?.type).toBe('show');
   });
 
-  it('accepts a request for the SVG', () => {
+  it('accepts a request for the SVG and a size warning', () => {
     expect(parseToWebview({ type: 'export' })).toEqual({ type: 'export' });
+    expect(parseToWebview({ type: 'tooLarge', nodes: 2980, limit: 1000 })).toEqual({
+      type: 'tooLarge',
+      nodes: 2980,
+      limit: 1000,
+    });
+    expect(parseToWebview({ type: 'tooLarge', nodes: -1, limit: 1000 })).toBeUndefined();
+    expect(parseToWebview({ type: 'tooLarge', nodes: '2980', limit: 1000 })).toBeUndefined();
   });
 
   it('ignores malformed messages without throwing', () => {
@@ -52,7 +59,7 @@ describe('graph messages', () => {
     }
   });
 
-  it('accepts ready, node clicks and the SVG from the webview and nothing else', () => {
+  it('accepts ready, node clicks, draw anyway and the SVG from the webview and nothing else', () => {
     expect(parseFromWebview({ type: 'ready' })).toEqual({ type: 'ready' });
     expect(parseFromWebview({ type: 'select', id: 'op:3' })).toEqual({
       type: 'select',
@@ -64,6 +71,7 @@ describe('graph messages', () => {
       svg: '<svg/>',
     });
     expect(parseFromWebview({ type: 'exported' })).toBeUndefined();
+    expect(parseFromWebview({ type: 'drawAnyway' })).toEqual({ type: 'drawAnyway' });
     expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();
   });

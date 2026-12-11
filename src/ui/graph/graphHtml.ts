@@ -55,7 +55,14 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
-#status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-errorForeground); font-family: var(--vscode-font-family); }
+#size-guard { display: none; position: fixed; top: 30%; left: 50%; transform: translateX(-50%); max-width: 32em; padding: 12px 16px;
+  background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground);
+  border: 1px solid var(--vscode-editorWidget-border); border-radius: 4px; font-family: var(--vscode-font-family); }
+#size-guard button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
+  background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-family: inherit; }
+#size-guard button:hover { background: var(--vscode-button-hoverBackground); }
+#status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
+#status.error { color: var(--vscode-errorForeground); }
 `;
 
 /** Escapes text for a double-quoted HTML attribute. */

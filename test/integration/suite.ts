@@ -280,6 +280,53 @@ export async function run(): Promise<void> {
   await settle();
   assert.equal(graphTabs().length, 0, 'the graph closed with its view');
 
+  // A graph over the node limit is not drawn: Export SVG says so at once.
+  const chainFile = join(tmpdir(), `mlir-pass-lens-chain-${process.pid}.mlir`);
+  const chainOps = Array.from(
+    { length: 1200 },
+    (_, i) => `  %v${i + 1} = arith.negf ${i === 0 ? '%a' : `%v${i}`} : f32`,
+  );
+  await writeFile(
+    chainFile,
+    ['func.func @f(%a: f32) -> f32 {', ...chainOps, '  return %v1200 : f32', '}'].join('\n'),
+  );
+  const { showErrorMessage } = window;
+  const errors: string[] = [];
+  window.showErrorMessage = async (message: string) => {
+    errors.push(message);
+    return undefined;
+  };
+  try {
+    const chainEditor = await vscode.window.showTextDocument(vscode.Uri.file(chainFile));
+    chainEditor.selection = new vscode.Selection(1200, 3, 1200, 3);
+    await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+    const chainView = vscode.window.activeTextEditor!;
+    const at = chainView.selection.active;
+    await vscode.commands.executeCommand('mlirPassLens.expandLevels', {
+      view: Number(chainView.document.uri.path.split('/')[1]),
+      line: at.line,
+      character: at.character,
+      way: 'producers',
+      levels: 'all',
+    });
+    await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
+    await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+    const started = Date.now();
+    await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
+    assert.deepEqual(errors, ['Export SVG failed: the graph has not been drawn.']);
+    assert.ok(Date.now() - started < 5000, 'answered without waiting for a drawing');
+    await vscode.window.tabGroups.close(
+      vscode.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .filter((t) => t.input instanceof vscode.TabInputText),
+    );
+    await settle();
+    assert.equal(graphTabs().length, 0, 'the graph closed with its view');
+  } finally {
+    window.showErrorMessage = showErrorMessage;
+    await rm(chainFile, { force: true });
+  }
+
   // Close the dump: the pass list empties and a diff of its dumps closes.
   const dumpTabs = () =>
     vscode.window.tabGroups.all

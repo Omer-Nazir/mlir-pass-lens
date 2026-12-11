@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   centreOn,
+  firstView,
   fitView,
   keepInPlace,
   MAX_SCALE,
@@ -20,6 +21,18 @@ describe('viewport', () => {
   it('never enlarges a small graph past its natural size', () => {
     const view = fitView({ width: 100, height: 50 }, { width: 800, height: 600 });
     expect(view).toEqual({ x: 350, y: 275, scale: 1 });
+  });
+
+  it('first shows the whole graph, or the focus at natural size when nodes would vanish', () => {
+    const window = { width: 800, height: 600 };
+    expect(firstView({ width: 2000, height: 1000 }, window, { x: 5, y: 5 })).toEqual(
+      fitView({ width: 2000, height: 1000 }, window),
+    );
+    expect(firstView({ width: 190000, height: 30000 }, window, { x: 1000, y: 500 })).toEqual({
+      x: -600,
+      y: -200,
+      scale: 1,
+    });
   });
 
   it('zooms around the pointer, within limits', () => {

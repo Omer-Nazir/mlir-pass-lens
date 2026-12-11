@@ -1,4 +1,4 @@
-import { centreOn, fitView, keepInPlace, panBy, type Size, type View, zoomAt } from './viewport';
+import { centreOn, firstView, keepInPlace, panBy, type Size, type View, zoomAt } from './viewport';
 
 const TAP_SLOP = 4;
 
@@ -58,9 +58,9 @@ export class PanZoom {
     );
   }
 
-  /** Shows all of the content, centred. */
-  fit(content: Size): void {
-    this.set(fitView(content, this.windowSize()));
+  /** The first view of a drawing: all of it, or around the focus when it is too large. */
+  first(content: Size, focus: Point | undefined): void {
+    this.set(firstView(content, this.windowSize(), focus));
   }
 
   /** Content moved from `before` to `after` (a new layout): keep it where it was on screen. */

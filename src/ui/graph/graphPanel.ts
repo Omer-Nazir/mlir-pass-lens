@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { type ToWebview, parseFromWebview } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
+import { visibleNodes } from '../../core/nav/navState';
 import type { Navigation } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { graphHtml } from './graphHtml';
@@ -10,11 +11,21 @@ import { graphHtml } from './graphHtml';
 /** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
 const EXPORT_TIMEOUT_MS = 15_000;
 
+/**
+ * Graphs with more nodes than this are not drawn unless asked: on real dumps
+ * opening one takes over a second, during which the panel does not respond.
+ */
+export const NODE_LIMIT = 1000;
+
 /** The graph webview of one navigation view: it draws what the view shows. */
 export class GraphPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
   /** The page's script listens; until then a model would be lost. */
   private ready = false;
+  /** The user chose to draw graphs over the limit in this panel. */
+  private drawLarge = false;
+  /** Nothing is drawn: the graph is over the limit. */
+  private guarded = false;
   /** Waiting for the page's SVG. */
   private exporting: ((svg: string | undefined) => void) | undefined;
   private readonly disposables: vscode.Disposable[] = [];
@@ -48,6 +59,9 @@ export class GraphPanel implements vscode.Disposable {
           this.ready = true;
           this.post();
           if (this.exporting) this.send({ type: 'export' });
+        } else if (message?.type === 'drawAnyway') {
+          this.drawLarge = true;
+          this.post();
         } else if (message?.type === 'select') {
           void navigation.revealNode(view, message.id);
         } else if (message?.type === 'exported') {
@@ -70,6 +84,7 @@ export class GraphPanel implements vscode.Disposable {
   /** The graph as drawn, as an SVG file; undefined if nothing is drawn within a few seconds. */
   requestSvg(): Promise<string | undefined> {
     this.exporting?.(undefined);
+    if (this.guarded) return Promise.resolve(undefined);
     return new Promise((resolve) => {
       // A failed layout never answers.
       const timer = setTimeout(() => done(undefined), EXPORT_TIMEOUT_MS);
@@ -92,8 +107,15 @@ export class GraphPanel implements vscode.Disposable {
     if (this.ready) this.post();
   }
 
+  /** The view as a graph, or past the limit only its size: the model itself is costly then. */
   private post(): void {
-    this.send({ type: 'show', model: graphModel(this.view.graph, this.view.state) });
+    const nodes = visibleNodes(this.view.graph, this.view.state).size;
+    this.guarded = nodes > NODE_LIMIT && !this.drawLarge;
+    if (this.guarded) {
+      // Nothing will be drawn to export.
+      this.exporting?.(undefined);
+      this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT });
+    } else this.send({ type: 'show', model: graphModel(this.view.graph, this.view.state) });
   }
 
   private send(message: ToWebview): void {

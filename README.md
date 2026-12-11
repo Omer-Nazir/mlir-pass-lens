@@ -58,6 +58,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   the region that captures it. Drag to pan, scroll to zoom. Click a node to
   put the view's cursor on it; hover it for its full text and types. _Export
   SVG…_ in the graph's title bar saves the whole graph, colours included.
+  Above 1,000 nodes the graph asks before drawing, since laying it out takes
+  a few seconds; a graph too large to show whole opens around the focus.
 
 ## Limitation
 

@@ -6,6 +6,7 @@ import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
 import { PanZoom } from './panZoom';
 import { arrowMarker, drawScene, type Metrics, nodeSize, SVG_NS } from './scene';
+import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { tooltipText } from './tooltipText';
 
@@ -24,6 +25,11 @@ const status = document.createElement('div');
 status.id = 'status';
 document.body.append(svg, status);
 const tooltip = new Tooltip(document.body);
+const guard = new SizeGuard(document.body, (nodes) => {
+  // The model takes a moment to arrive: say what is coming meanwhile.
+  setStatus(`Laying out ${nodes.toLocaleString('en-US')} nodes…`);
+  api.postMessage({ type: 'drawAnyway' });
+});
 const panZoom = new PanZoom(svg, layer, (x, y) => {
   const id = nodeIdAt(document.elementFromPoint(x, y));
   if (id !== undefined) api.postMessage({ type: 'select', id });
@@ -34,6 +40,9 @@ let shown: { model: GraphModel; layout: Layout } | undefined;
 let latest = 0;
 /** The newest drawing; an export waits for it. */
 let drawing: Promise<void> = Promise.resolve();
+
+/** Layouts this large take long enough to say so first. */
+const SLOW_LAYOUT_NODES = 500;
 
 const theme = () => themeKind([...document.body.classList]);
 
@@ -50,33 +59,48 @@ function editorMetrics(): Metrics {
   };
 }
 
+function setStatus(text: string, error = false): void {
+  status.textContent = text;
+  status.classList.toggle('error', error);
+}
+
 function centre(box: Box): { x: number; y: number } {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 async function show(model: GraphModel): Promise<void> {
   const request = ++latest;
+  guard.hide();
   const metrics = editorMetrics();
   try {
+    if (model.nodes.length > SLOW_LAYOUT_NODES) {
+      setStatus(`Laying out ${model.nodes.length.toLocaleString('en-US')} nodes…`);
+      // The layout holds the page: let the message paint first.
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      if (request !== latest) return;
+    }
     const layout = await layoutGraph(model, (node) => nodeSize(node, metrics), elk);
     if (request !== latest) return;
     const previous = shown;
     shown = { model, layout };
     drawScene(layer, model, layout, theme(), metrics);
-    status.textContent = '';
+    setStatus('');
+    const focus = model.nodes.find((n) => n.focus)?.id;
+    const after = focus === undefined ? undefined : layout.boxes.get(focus);
     if (!previous) {
-      panZoom.fit(layout);
+      panZoom.first(layout, after && centre(after));
       return;
     }
     // A new layout moves everything: the focus stays put on screen, or a new focus is centred.
-    const focus = model.nodes.find((n) => n.focus)?.id;
     const before = focus === undefined ? undefined : previous.layout.boxes.get(focus);
-    const after = focus === undefined ? undefined : layout.boxes.get(focus);
     if (before && after) panZoom.keep(centre(before), centre(after));
     else if (after) panZoom.centre(centre(after));
   } catch (error) {
     if (request !== latest) return;
-    status.textContent = `Graph layout failed: ${error instanceof Error ? error.message : String(error)}`;
+    setStatus(
+      `Graph layout failed: ${error instanceof Error ? error.message : String(error)}`,
+      true,
+    );
   }
 }
 
@@ -97,9 +121,17 @@ svg.addEventListener('pointerleave', () => tooltip.hide());
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);
   if (message?.type === 'show') drawing = show(message.model);
-  else if (message?.type === 'export') {
+  else if (message?.type === 'tooLarge') {
+    // What was drawn no longer matches the view: show the warning instead.
+    latest++;
+    shown = undefined;
+    layer.replaceChildren();
+    setStatus('');
+    tooltip.hide();
+    guard.show(message.nodes, message.limit);
+  } else if (message?.type === 'export') {
     void drawing.then(() => {
-      // Nothing drawn (the layout failed): no reply, and the extension says so.
+      // Nothing drawn (the layout failed, or the graph is too large): no reply, and the extension says so.
       if (shown) api.postMessage({ type: 'exported', svg: exportSvg(svg, layer, shown.layout) });
     });
   }
