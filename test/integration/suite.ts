@@ -103,11 +103,11 @@ export async function run(): Promise<void> {
     .getText()
     .split('\n')
     .findIndex((l) => l.includes('%0 = arith.addf'));
-  const hoverText = async (character: number) => {
+  const hoverText = async (character: number, line = addLine) => {
     const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
       'vscode.executeHoverProvider',
       view.document.uri,
-      new vscode.Position(addLine, character),
+      new vscode.Position(line, character),
     );
     return hovers
       .flatMap((h) => h.contents)
@@ -143,6 +143,24 @@ export async function run(): Promise<void> {
   await click(await hoverText(3), 'Hide');
   await settle();
   assert.ok(!shownLines().some((l) => l.startsWith('%0 = arith.addf')), 'hidden op folded away');
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
+  assert.deepEqual(shownLines(), initial);
+
+  // A value outside the view offers Focus and Trace only.
+  const unusedLine = view.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('%unused = arith.constant'));
+  const outside = await hoverText(3, unusedLine);
+  assert.ok(outside.includes('Focus') && outside.includes('Trace'), outside);
+  assert.ok(!outside.includes('Expand') && !outside.includes('Hide'), outside);
+  await click(outside, 'Focus');
+  await settle();
+  assert.ok(
+    shownLines().some((l) => l.startsWith('%unused = arith.constant')),
+    'new focus shown',
+  );
   await vscode.commands.executeCommand('mlirPassLens.undo');
   await settle();
   assert.deepEqual(shownLines(), initial);

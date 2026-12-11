@@ -89,16 +89,21 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     return new vscode.Hover(md, range);
   }
 
-  // A result name of a shown op: the action menu.
-  if (
-    name &&
-    target &&
-    !name.use &&
-    name.value.def.kind === 'result' &&
-    view.lines.nodeLines.has(source)
-  ) {
-    appendMenu(md, view, target, at);
-    appendTrace(md, view, graph, target.node, at);
+  if (name && target && !name.use) {
+    if (name.value.def.kind === 'result' && view.lines.nodeLines.has(source)) {
+      // A result name of a shown op: the action menu.
+      appendMenu(md, view, target, at);
+      appendTrace(md, view, graph, target.node, at);
+    } else if (!visible.has(nodeKey(target.node))) {
+      // A value not in the view (in a gap, hidden, inside a folded body)
+      // can still become the focus or be traced to it.
+      md.appendMarkdown(
+        [
+          link('Focus', 'mlirPassLens.focusHere', at),
+          link('Trace', 'mlirPassLens.traceToFocus', at),
+        ].join(' · '),
+      );
+    }
   }
   if (!md.value) return undefined;
   if (range) return new vscode.Hover(md, range);
