@@ -74,10 +74,10 @@ export class PassListView implements vscode.Disposable {
     const command = (id: string, run: (...args: never[]) => unknown): vscode.Disposable =>
       vscode.commands.registerCommand(id, run);
     return [
-      command('mlirPassLens.openDumpFile', (uri?: vscode.Uri) => this.openFile(uri)),
-      command('mlirPassLens.openDumpFolder', (uri?: vscode.Uri) => this.openFolder(uri)),
-      command('mlirPassLens.openAsDumpFile', (uri?: vscode.Uri) =>
-        this.openFile(uri ?? vscode.window.activeTextEditor?.document.uri),
+      command('mlirPassLens.openDumpFile', (arg?: unknown) => this.openFile(uriOf(arg))),
+      command('mlirPassLens.openDumpFolder', (arg?: unknown) => this.openFolder(uriOf(arg))),
+      command('mlirPassLens.openAsDumpFile', (arg?: unknown) =>
+        this.openFile(uriOf(arg) ?? vscode.window.activeTextEditor?.document.uri),
       ),
       command('mlirPassLens.reload', () => this.reload()),
       command('mlirPassLens.filter', () => this.editFilter()),
@@ -164,6 +164,14 @@ export class PassListView implements vscode.Disposable {
 
 function isGroupingMode(value: string): value is GroupingMode {
   return value in MODE_LABELS;
+}
+
+/**
+ * The Explorer passes the clicked resource; a pass list title-bar button
+ * passes the focused tree item, which is not a location to open.
+ */
+function uriOf(arg: unknown): vscode.Uri | undefined {
+  return arg instanceof vscode.Uri ? arg : undefined;
 }
 
 async function pick(options: vscode.OpenDialogOptions): Promise<vscode.Uri | undefined> {
