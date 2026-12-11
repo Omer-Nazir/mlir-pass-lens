@@ -1,4 +1,5 @@
-import { isTopLevelModuleScope, type Scope, scopeLabel } from '../dump/header';
+import { scopesBelowTop } from '../dump/dump';
+import { type Scope, scopeLabel } from '../dump/header';
 import { type PhaseAssignment, START_PHASE } from '../phases/assignPhases';
 import type { PassEntry } from './passEntries';
 import { matchesFilter } from './passFilter';
@@ -22,6 +23,8 @@ export interface GroupNode {
   passCount: number;
   /** Unchanged passes and containers hidden in this group and nested groups. */
   hiddenCount: number;
+  /** For a run over several ops: how many. */
+  opCount?: number;
 }
 
 export type PassNode = EntryNode | GroupNode;
@@ -153,13 +156,8 @@ function byScope(
   options: PassTreeOptions,
   idPrefix: string,
 ): PassNode[] {
-  const placed = entries.map((entry) => ({ entry, path: belowTop(entry.primary.scopePath) }));
+  const placed = entries.map((entry) => ({ entry, path: scopesBelowTop(entry.primary.scopePath) }));
   return pruneEmpty(levelNodes(placed, 0, idPrefix, options));
-}
-
-/** Single files give the top-level op no scope or a symbol-less module; tree folders start at it. */
-function belowTop(path: readonly Scope[]): readonly Scope[] {
-  return isTopLevelModuleScope(path[0]) ? path.slice(1) : path;
 }
 
 function levelNodes(
@@ -216,6 +214,7 @@ function runNodes(
   }
   if (visible.length <= 1) return visible.map((v) => v.group);
   const wrapper = makeGroup(id, runLabel(visible.map((v) => v.scope)));
+  wrapper.opCount = visible.length;
   countEntries(
     wrapper,
     run.map((i) => i.entry),
@@ -225,11 +224,9 @@ function runNodes(
   return [wrapper];
 }
 
-/** `func.func ×12`, or one such part per op kind in the order they first ran. */
+/** The kinds of op a run covers, in the order they first ran: `util.initializer, util.func`. */
 function runLabel(scopes: readonly Scope[]): string {
-  const counts = new Map<string, number>();
-  for (const scope of scopes) counts.set(scope.opName, (counts.get(scope.opName) ?? 0) + 1);
-  return [...counts].map(([opName, n]) => `${opName} ×${n}`).join(', ');
+  return [...new Set(scopes.map((s) => s.opName))].join(', ');
 }
 
 function makeGroup(id: string, label: string): GroupNode {

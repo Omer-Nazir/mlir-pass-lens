@@ -12,10 +12,7 @@ export async function saveDumpAs(session: Session, dump: Dump, view: DumpView = 
   const source = session.source;
   if (!source) return;
   const folder = source.kind === 'file' ? dirname(source.path) : source.path;
-  const name = `${dumpLabel(session, dump)} (${dump.header.when}).mlir`.replace(
-    /[<>:"/\\|?*]/g,
-    '_',
-  );
+  const name = `${dumpLabel(dump)} (${dump.header.when}).mlir`.replace(/[<>:"/\\|?*]/g, '_');
   const target = await vscode.window.showSaveDialog({
     defaultUri: vscode.Uri.file(join(folder, name)),
     filters: { MLIR: ['mlir'] },

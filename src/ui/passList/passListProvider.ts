@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { scopeLabel } from '../../core/dump/header';
+import { isTopLevelModuleScope, scopeLabel } from '../../core/dump/header';
 import type { PassEntry } from '../../core/passes/passEntries';
 import type { PhaseReason } from '../../core/phases/assignPhases';
 import {
@@ -134,10 +134,9 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
 
   private entryItem(node: EntryNode): vscode.TreeItem {
     const { entry } = node;
-    const header = entry.primary.header;
     const item = new vscode.TreeItem(entryTitle(entry), vscode.TreeItemCollapsibleState.None);
     item.id = `entry:${entry.primary.index}`;
-    item.description = scopeLabel(header.scope);
+    item.description = this.entryScope(node);
     item.tooltip = this.entryTooltip(entry);
     item.iconPath = entryIcon(entry);
     if (node.dimmed) item.resourceUri = vscode.Uri.from({ scheme: DIM_SCHEME, path: item.id });
@@ -153,9 +152,20 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
     return item;
   }
 
+  /** The pass's scope, unless the top-level op or the group it sits in already says it. */
+  private entryScope(node: EntryNode): string {
+    const scope = node.entry.primary.header.scope;
+    if (!scope || isTopLevelModuleScope(scope)) return '';
+    const label = scopeLabel(scope);
+    const parent = this.parents.get(node);
+    return parent?.kind === 'group' && parent.label === label ? '' : label;
+  }
+
   private entryTooltip(entry: PassEntry): vscode.MarkdownString {
     const header = entry.primary.header;
     const lines = [`**${header.passName}**`];
+    const total = this.session.entries[this.session.entries.length - 1]?.order ?? 0;
+    if (entry.order > 0) lines.push(`Pass ${entry.order} of ${total}`);
     if (header.options) lines.push(`Options: \`${header.options}\``);
     lines.push(`Scope: ${scopeLabel(header.scope) || TOP_LEVEL}`);
     const source = this.session.source;
@@ -184,7 +194,8 @@ function phaseReasonText(reason: PhaseReason): string {
 }
 
 function groupDescription(group: GroupNode): string {
-  const passes = `${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}`;
+  const count = `${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}`;
+  const passes = group.opCount ? `${group.opCount} ops · ${count}` : count;
   return group.hiddenCount > 0 ? `${passes} · ${group.hiddenCount} unchanged hidden` : passes;
 }
 

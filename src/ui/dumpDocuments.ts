@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import type { Dump } from '../core/dump/dump';
+import { type Dump, scopesBelowTop } from '../core/dump/dump';
 import { extractOp } from '../core/dump/extractOp';
-import type { Scope } from '../core/dump/header';
+import { type Scope, scopeLabel } from '../core/dump/header';
 import { readDumpText, readLogText } from '../core/dump/loadSource';
 import { hasLocations, stripLocationsFromText } from '../core/dump/locations';
 import { isRecord } from '../core/typeGuards';
@@ -20,9 +20,10 @@ export interface DumpView {
 }
 
 /**
- * Read-only documents for dump text: `/<generation>/<dump index>/<title>.mlir`,
- * with the DumpView as JSON in the query. Diff sides follow the Strip
- * Locations toggle.
+ * Read-only documents for dump text. The path reads as a title in tabs and
+ * breadcrumbs, `/<scope>/…/<pass> (After).mlir`; which dump it is (load
+ * generation and index) and the DumpView live as JSON in the query. Diff
+ * sides follow the Strip Locations toggle.
  */
 export class DumpDocumentProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<vscode.Uri>();
@@ -48,12 +49,12 @@ export class DumpDocumentProvider implements vscode.TextDocumentContentProvider,
 
   async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
     const source = this.session.source;
-    const [generation, index] = uri.path.split('/').slice(1);
-    if (!source || Number(generation) !== this.session.generation) {
+    const address = addressOfUri(uri);
+    if (!source || address?.generation !== this.session.generation) {
       return '// This dump belongs to a source that is no longer loaded.\n';
     }
     try {
-      if (index === 'log') return await readLogText(source);
+      if (address.index === 'log') return await readLogText(source);
       const dump = dumpOfUri(this.session, uri);
       if (!dump) return '';
       const view = viewOfUri(uri);
@@ -69,23 +70,47 @@ export class DumpDocumentProvider implements vscode.TextDocumentContentProvider,
   }
 }
 
+/** The pass's command-line name, `canonicalize`; its class name when the header has none. */
 export function entryTitle(entry: PassEntry): string {
-  return `#${entry.order} ${entry.primary.header.passArg}`;
+  return passTitle(entry.primary);
 }
 
-/** `#12 canonicalize`, or the pass argument for a dump outside any entry. */
-export function dumpLabel(session: Session, dump: Dump): string {
-  const entry = session.entryOf(dump);
-  return entry ? entryTitle(entry) : dump.header.passArg;
+export function dumpLabel(dump: Dump): string {
+  return passTitle(dump);
+}
+
+function passTitle(dump: Dump): string {
+  return dump.header.passArg || dump.header.passName;
 }
 
 export function dumpUri(session: Session, dump: Dump, view: DumpView = {}): vscode.Uri {
-  const title = `${dumpLabel(session, dump)} (${dump.header.when})`;
+  const folders = scopesBelowTop(dump.scopePath).map((s) => sanitize(scopeLabel(s)));
+  const file = `${sanitize(passTitle(dump))} (${dump.header.when}).mlir`;
   return vscode.Uri.from({
     scheme: DUMP_SCHEME,
-    path: `/${session.generation}/${dump.index}/${sanitize(title)}.mlir`,
-    query: Object.keys(view).length > 0 ? JSON.stringify(view) : '',
+    path: `/${[...folders, file].join('/')}`,
+    query: JSON.stringify({ g: session.generation, i: dump.index, ...view }),
   });
+}
+
+/** Which dump of which load a URI names. */
+function addressOfUri(uri: vscode.Uri): { generation: number; index: number | 'log' } | undefined {
+  const query = parseQuery(uri);
+  const generation = query?.['g'];
+  const index = query?.['i'];
+  if (typeof generation !== 'number') return undefined;
+  if (typeof index === 'number' || index === 'log') return { generation, index };
+  return undefined;
+}
+
+function parseQuery(uri: vscode.Uri): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = uri.query ? JSON.parse(uri.query) : undefined;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    // A hand-edited or foreign query names no dump.
+    return undefined;
+  }
 }
 
 /** The text a DumpView shows, before any location stripping; undefined when the op to extract isn't there. */
@@ -101,14 +126,8 @@ export async function dumpText(
 }
 
 function viewOfUri(uri: vscode.Uri): DumpView {
-  let parsed: unknown;
-  try {
-    parsed = uri.query ? JSON.parse(uri.query) : {};
-  } catch {
-    // A hand-edited or foreign query: show the dump as is.
-    return {};
-  }
-  if (!isRecord(parsed)) return {};
+  const parsed = parseQuery(uri);
+  if (!parsed) return {};
   const view: DumpView = {};
   const extract = parsed['extract'];
   if (Array.isArray(extract) && extract.every(isScope)) view.extract = extract;
@@ -125,14 +144,19 @@ function isScope(value: unknown): value is Scope {
 }
 
 export function logUri(session: Session): vscode.Uri {
-  return vscode.Uri.from({ scheme: DUMP_SCHEME, path: `/${session.generation}/log/Log.log` });
+  return vscode.Uri.from({
+    scheme: DUMP_SCHEME,
+    path: '/Log.log',
+    query: JSON.stringify({ g: session.generation, i: 'log' }),
+  });
 }
 
 /** Parses a dump URI back to its dump, if it belongs to the loaded source. */
 export function dumpOfUri(session: Session, uri: vscode.Uri): Dump | undefined {
   if (uri.scheme !== DUMP_SCHEME) return undefined;
-  const [generation, index] = uri.path.split('/').slice(1);
-  return session.dumpAt(Number(generation), Number(index));
+  const address = addressOfUri(uri);
+  if (!address || address.index === 'log') return undefined;
+  return session.dumpAt(address.generation, address.index);
 }
 
 /** The dump and view a dump document shows, if it belongs to the loaded source. */

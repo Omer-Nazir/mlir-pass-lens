@@ -1,4 +1,10 @@
-import { type DumpHeader, type Scope, scopeLabel, unknownHeader } from './header';
+import {
+  type DumpHeader,
+  isTopLevelModuleScope,
+  type Scope,
+  scopeLabel,
+  unknownHeader,
+} from './header';
 import type { TextRange } from './textRange';
 
 /** Where a dump's text lives: a range of a single file, or a file in a tree folder. */
@@ -29,4 +35,9 @@ export const INPUT_HEADER: DumpHeader = { ...unknownHeader(), passName: 'Input',
 
 export function scopePathKey(scopePath: readonly Scope[]): string {
   return scopePath.map(scopeLabel).join(' > ');
+}
+
+/** Scopes below the top-level op, outermost first; empty for the top-level op itself. */
+export function scopesBelowTop(scopePath: readonly Scope[]): readonly Scope[] {
+  return isTopLevelModuleScope(scopePath[0]) ? scopePath.slice(1) : scopePath;
 }

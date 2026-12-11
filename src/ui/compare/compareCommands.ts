@@ -50,12 +50,12 @@ export async function diffWithPrevious(session: Session, entry: PassEntry): Prom
     }
     if (text === undefined) {
       void vscode.window.showInformationMessage(
-        `No earlier dump of ${scope} to compare with: ${dumpLabel(session, baseline.dump)} doesn't contain it.`,
+        `No earlier dump of ${scope} to compare with: ${dumpLabel(baseline.dump)} doesn't contain it.`,
       );
       return;
     }
   }
-  const left: DiffSide = { dump: baseline.dump, view, label: dumpLabel(session, baseline.dump) };
+  const left: DiffSide = { dump: baseline.dump, view, label: dumpLabel(baseline.dump) };
   await openDiff(session, left, entrySide(entry), scope);
 }
 

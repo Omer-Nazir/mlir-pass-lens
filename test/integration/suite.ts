@@ -50,7 +50,7 @@ export async function run(): Promise<void> {
   });
   const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
   assert.ok(tab?.input instanceof vscode.TabInputTextDiff, 'a diff editor is open');
-  assert.equal(tab.label, '#3 canonicalize Before ↔ After (func.func @main)');
+  assert.equal(tab.label, 'canonicalize Before ↔ After (func.func @main)');
   const before = await vscode.workspace.openTextDocument(tab.input.original);
   const after = await vscode.workspace.openTextDocument(tab.input.modified);
   assert.ok(!before.getText().includes('arith.constant'));

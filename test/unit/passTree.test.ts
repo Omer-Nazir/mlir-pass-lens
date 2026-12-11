@@ -71,7 +71,7 @@ describe('buildPassTree', () => {
     const tree = buildPassTree(entries, { mode: 'scope', showUnchanged: false });
     expect(render(tree.nodes)).toEqual([
       '#1 a',
-      '[func.func ×2] 2/0',
+      '[func.func] 2/0',
       '  [func.func @f] 1/0',
       '    #3 c',
       '  [func.func @g] 1/0',
@@ -89,7 +89,7 @@ describe('buildPassTree', () => {
     ]);
     const tree = buildPassTree(buildPassEntries(single), { mode: 'scope', showUnchanged: false });
     expect(render(tree.nodes)).toEqual([
-      '[func.func ×2] 2/0',
+      '[func.func] 2/0',
       '  [func.func @f] 1/0',
       '    #1 p1',
       '  [func.func @g] 1/0',
