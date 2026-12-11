@@ -245,11 +245,14 @@ export class Navigation implements vscode.Disposable {
     const { line, character } = click.active;
     const role = view.styles.badges.get(line)?.role;
     const text = editor.document.lineAt(line).text;
-    if (role === undefined || !expands(role) || badgeColumn(text) !== character) return;
+    const column = badgeColumn(text);
+    if (role === undefined || !expands(role) || column === undefined) return;
+    // A click on the left part of decoration text lands one column before it.
+    if (character !== column && character !== column - 1) return;
     // The op's first name is right after the badge's space. The cursor goes
     // there too: left on the badge, the next click on it would move nothing
     // and report no selection change.
-    const from = { view: viewNumber(view.uri), line, character: character + 1 };
+    const from = { view: viewNumber(view.uri), line, character: column + 1 };
     editor.selection = new vscode.Selection(line, from.character, line, from.character);
     const way = role === 'producer' ? 'producers' : 'consumers';
     void this.runAction(view, (v, t) => toggleWay(v.graph, v.state, t.node, way), from);
