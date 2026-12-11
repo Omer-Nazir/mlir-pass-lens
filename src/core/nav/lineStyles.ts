@@ -158,7 +158,7 @@ export function lineStyles(
 }
 
 /** Whether a producer has no producers at all, or a consumer no consumers, in the whole IR. */
-function isChainEnd(graph: SsaGraph, node: Node, role: Role): boolean {
+export function isChainEnd(graph: SsaGraph, node: Node, role: Role): boolean {
   if (role === 'producer') return producerNeighbours(graph, node).length === 0;
   if (role === 'consumer') return consumerNeighbours(graph, node).length === 0;
   return false;

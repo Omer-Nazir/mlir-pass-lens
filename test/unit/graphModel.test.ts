@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import {
+  expandLevels,
+  expandProducers,
+  expandConsumers,
+  targetAt,
+} from '../../src/core/nav/actions';
+import { focusAt } from '../../src/core/nav/focusAt';
+import { initialState, type NavState } from '../../src/core/nav/navState';
+import { graphModel, type GraphModel } from '../../src/core/graph/graphModel';
+import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
+
+function setup(lines: string[], line: number, column: number) {
+  const graph = buildGraph(lines.join('\n'));
+  const focus = focusAt(graph, line, column)!;
+  return { graph, focus, state: initialState(graph, focus) };
+}
+
+/** Edges as `source label -> target label (kind)`, in model order. */
+function edgesOf(model: GraphModel): string[] {
+  const label = new Map(model.nodes.map((n) => [n.id, n.label]));
+  return model.edges.map((e) => `${label.get(e.source)} -> ${label.get(e.target)} (${e.kind})`);
+}
+
+function node(model: GraphModel, label: string) {
+  return model.nodes.find((n) => n.label === label)!;
+}
+
+function all(graph: SsaGraph, state: NavState, way: 'producers' | 'consumers'): NavState {
+  return expandLevels(graph, state, state.focus.node, way, 'all');
+}
+
+describe('graphModel', () => {
+  const CHAIN = [
+    'func.func @f(%a: f32) -> f32 {', // 0
+    '  %0 = arith.negf %a : f32', // 1
+    '  %1 = arith.addf %0, %0 : f32', // 2
+    '  %2 = arith.mulf %1, %1 : f32', // 3
+    '  return %2 : f32', // 4
+    '}',
+  ];
+
+  it('shows a chain as nodes in source order with one edge per value and user', () => {
+    const { graph, state } = setup(CHAIN, 2, 3); // %1
+    const model = graphModel(graph, state);
+    expect(model.nodes.map((n) => n.label)).toEqual([
+      '%0 = arith.negf',
+      '%1 = arith.addf',
+      '%2 = arith.mulf',
+    ]);
+    expect(model.nodes.map((n) => [n.role, n.level, n.focus])).toEqual([
+      ['producer', 1, false],
+      ['focus', undefined, true],
+      ['consumer', 1, false],
+    ]);
+    expect(model.nodes.map((n) => n.line)).toEqual([1, 2, 3]);
+    expect(node(model, '%0 = arith.negf').types).toEqual([{ name: '%0', type: 'f32' }]);
+    // %0 is used twice by the focus: still one arrow.
+    expect(edgesOf(model)).toEqual([
+      '%0 = arith.negf -> %1 = arith.addf (use)',
+      '%1 = arith.addf -> %2 = arith.mulf (use)',
+    ]);
+  });
+
+  it('marks expanded ways and chain ends as the text view does', () => {
+    const { graph, state } = setup(CHAIN, 2, 3);
+    const model = graphModel(graph, all(graph, state, 'producers'));
+    expect(node(model, '%0 = arith.negf')).toMatchObject({ expanded: true, chainEnd: false });
+    expect(node(model, '%2 = arith.mulf')).toMatchObject({ expanded: false });
+    // The function argument has no producers at all.
+    expect(node(model, '%a')).toMatchObject({
+      kind: 'argument',
+      role: 'producer',
+      level: 2,
+      chainEnd: true,
+      types: [{ name: '%a', type: 'f32' }],
+    });
+    expect(edgesOf(model)[0]).toBe('%a -> %0 = arith.negf (use)');
+  });
+
+  it('draws a diamond with fan-out and fan-in, edges in operand order', () => {
+    const DIAMOND = [
+      'func.func @d(%a: f32) -> f32 {', // 0
+      '  %0 = arith.negf %a : f32', // 1
+      '  %1 = arith.addf %0, %0 : f32', // 2
+      '  %2 = arith.mulf %0, %0 : f32', // 3
+      '  %3 = arith.subf %2, %1 : f32', // 4
+      '  return %3 : f32', // 5
+      '}',
+    ];
+    const { graph, state } = setup(DIAMOND, 1, 3); // %0
+    const model = graphModel(graph, all(graph, state, 'consumers'));
+    const edges = edgesOf(model);
+    // The focus's own producer comes first; %3's operands follow its operand order.
+    expect(edges.slice(0, 5)).toEqual([
+      '%a -> %0 = arith.negf (use)',
+      '%0 = arith.negf -> %1 = arith.addf (use)',
+      '%0 = arith.negf -> %2 = arith.mulf (use)',
+      '%2 = arith.mulf -> %3 = arith.subf (use)',
+      '%1 = arith.addf -> %3 = arith.subf (use)',
+    ]);
+    expect(edges).toHaveLength(6); // and %3 into the return
+    expect(node(model, '%3 = arith.subf').level).toBe(2);
+  });
+
+  it('binds dispatch arguments to their operands with binding edges', () => {
+    const DISPATCH = [
+      'func.func @f(%x: f32, %y: f32) -> f32 {', // 0
+      '  %r = flow.dispatch.workgroups(%x, %y) : (f32, f32) -> f32 =', // 1
+      '      (%a: f32, %b: f32, %out: f32) {', // 2
+      '    %v = arith.addf %b, %a : f32', // 3
+      '    flow.return', // 4
+      '  }',
+      '  return %r : f32',
+      '}',
+    ];
+    const { graph, state } = setup(DISPATCH, 3, 5); // %v
+    const model = graphModel(graph, all(graph, state, 'producers'));
+    expect(model.nodes.map((n) => n.label)).toEqual(['%x', '%y', '%a', '%b', '%v = arith.addf']);
+    expect(edgesOf(model)).toEqual([
+      '%x -> %a (binding)',
+      '%y -> %b (binding)',
+      '%b -> %v = arith.addf (use)',
+      '%a -> %v = arith.addf (use)',
+    ]);
+    // The dispatch itself is not shown, so nothing encloses the arguments.
+    expect(node(model, '%a').parent).toBeUndefined();
+  });
+
+  it('links a captured value to the op that captures it, and nests the inner user', () => {
+    const CAPTURE = [
+      'func.func @f(%a: f32) -> f32 {', // 0
+      '  %0 = arith.negf %a : f32', // 1
+      '  %1 = scf.execute_region -> f32 {', // 2
+      '    %in = arith.addf %0, %0 : f32', // 3
+      '    scf.yield %in : f32', // 4
+      '  }',
+      '  return %1 : f32', // 6
+      '}',
+    ];
+    const { graph, state } = setup(CAPTURE, 3, 5); // %in
+    let shown = expandProducers(graph, state, targetAt(graph, 3, 5)!);
+    shown = expandConsumers(graph, shown, targetAt(graph, 1, 3)!); // %0's users: the region op
+    const model = graphModel(graph, shown);
+    expect(edgesOf(model)).toEqual([
+      '%0 = arith.negf -> %1 = scf.execute_region (capture)',
+      '%0 = arith.negf -> %in = arith.addf (use)',
+      '%in = arith.addf -> scf.yield (use)',
+    ]);
+    const region = node(model, '%1 = scf.execute_region');
+    expect(node(model, '%in = arith.addf').parent).toBe(region.id);
+    expect(node(model, 'scf.yield').parent).toBe(region.id);
+    expect(node(model, '%0 = arith.negf').parent).toBeUndefined();
+  });
+
+  it('shows a focus without producers with no edges into it', () => {
+    const SOURCE = [
+      'func.func @f() -> f32 {', // 0
+      '  %c = arith.constant 1.0 : f32', // 1
+      '  %0 = arith.negf %c : f32', // 2
+      '  return %0 : f32', // 3
+      '}',
+    ];
+    const { graph, state } = setup(SOURCE, 1, 3); // %c
+    const model = graphModel(graph, state);
+    const focus = model.nodes.find((n) => n.focus)!;
+    expect(focus).toMatchObject({ label: '%c = arith.constant', role: 'focus', chainEnd: false });
+    expect(model.edges.filter((e) => e.target === focus.id)).toEqual([]);
+    expect(edgesOf(model)).toEqual(['%c = arith.constant -> %0 = arith.negf (use)']);
+  });
+});
