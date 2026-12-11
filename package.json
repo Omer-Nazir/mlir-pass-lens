@@ -36,6 +36,18 @@
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "mlirPassLens.passList",
+        "contents": "The file in the editor is MLIR.\n[Open Current File](command:mlirPassLens.openAsDumpFile)",
+        "when": "!mlirPassLens.loaded && mlirPassLens.editorIsMlirFile"
+      },
+      {
+        "view": "mlirPassLens.passList",
+        "contents": "No pass dumps loaded.\n[Open Dump File\u2026](command:mlirPassLens.openDumpFile)\n[Open Dump Folder\u2026](command:mlirPassLens.openDumpFolder)",
+        "when": "!mlirPassLens.loaded"
+      }
+    ],
     "commands": [
       {
         "command": "mlirPassLens.openPass",

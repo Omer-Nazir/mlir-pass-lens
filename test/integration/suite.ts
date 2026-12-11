@@ -125,7 +125,14 @@ export async function run(): Promise<void> {
   });
   assert.equal(dumpTabs().length, 1, 'a diff of the dump is open');
   await vscode.commands.executeCommand('mlirPassLens.closeDump');
-  assert.equal(api.session.source, undefined);
+  // Read through a function: an assertion would narrow the property for the rest of the test.
+  const loadedPath = () => api.session.source?.path;
+  assert.equal(loadedPath(), undefined);
   assert.deepEqual(api.session.entries, []);
   assert.equal(dumpTabs().length, 0, 'the diff closed with the dump');
+
+  // With nothing loaded, Open Current File (the empty pass list's button) opens the MLIR file in the editor.
+  await vscode.window.showTextDocument(source);
+  await vscode.commands.executeCommand('mlirPassLens.openAsDumpFile');
+  assert.equal(loadedPath(), source.uri.fsPath);
 }

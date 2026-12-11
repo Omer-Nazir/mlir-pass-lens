@@ -33,6 +33,7 @@ export class PassListView implements vscode.Disposable {
     this.disposables.push(
       this.view,
       session.onDidChange(() => this.update()),
+      vscode.window.onDidChangeActiveTextEditor((editor) => updateEditorContext(editor)),
       vscode.window.registerFileDecorationProvider(new DimmedEntryDecorations()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (
@@ -47,6 +48,7 @@ export class PassListView implements vscode.Disposable {
       ...this.registerCommands(),
     );
     this.update();
+    updateEditorContext(vscode.window.activeTextEditor);
   }
 
   get treeView(): vscode.TreeView<PassListElement> {
@@ -178,6 +180,16 @@ export class PassListView implements vscode.Disposable {
   dispose(): void {
     for (const d of this.disposables) d.dispose();
   }
+}
+
+/** Whether the active editor holds an MLIR file on disk, which the empty pass list offers to open. */
+function updateEditorContext(editor: vscode.TextEditor | undefined): void {
+  const doc = editor?.document;
+  const isMlirFile =
+    doc !== undefined &&
+    doc.uri.scheme === 'file' &&
+    (doc.languageId === 'mlir' || doc.uri.path.endsWith('.mlir'));
+  void setContext('mlirPassLens.editorIsMlirFile', isMlirFile);
 }
 
 function isGroupingMode(value: string): value is GroupingMode {
