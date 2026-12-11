@@ -878,20 +878,20 @@
         "id": "mlirPassLens.focusBackground",
         "description": "Navigation view: line background of the focus.",
         "defaults": {
-          "dark": "#f2c94c26",
-          "light": "#f2c94c40",
-          "highContrast": "#f2c94c40",
-          "highContrastLight": "#f2c94c40"
+          "dark": "#3fb95030",
+          "light": "#1a7f3726",
+          "highContrast": "#3fb95040",
+          "highContrastLight": "#1a7f3726"
         }
       },
       {
         "id": "mlirPassLens.focusForeground",
         "description": "Navigation view: focus badge.",
         "defaults": {
-          "dark": "#e2b93b",
-          "light": "#a07800",
-          "highContrast": "#ffd700",
-          "highContrastLight": "#a07800"
+          "dark": "#3fb950",
+          "light": "#1a7f37",
+          "highContrast": "#56d364",
+          "highContrastLight": "#1a7f37"
         }
       },
       {
