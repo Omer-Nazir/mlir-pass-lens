@@ -6,9 +6,12 @@ import type { GroupNode } from '../../core/passes/passTree';
 export function groupIcon(group: GroupNode): vscode.ThemeIcon {
   switch (group.role) {
     case 'phase':
-      return new vscode.ThemeIcon('layers', new vscode.ThemeColor('charts.blue'));
+      return new vscode.ThemeIcon(
+        'extensions',
+        new vscode.ThemeColor('mlirPassLens.phaseIconForeground'),
+      );
     case 'run':
-      return new vscode.ThemeIcon('list-tree');
+      return new vscode.ThemeIcon('layers', new vscode.ThemeColor('charts.blue'));
     case 'op':
       return opIcon(group.scope.opName);
   }
