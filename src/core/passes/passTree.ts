@@ -24,7 +24,7 @@ export type GroupNode = GroupRole & {
   children: PassNode[];
   /** Passes in this group and nested groups, containers excluded. */
   passCount: number;
-  /** Unchanged passes and containers hidden in this group and nested groups. */
+  /** Of those passes, the unchanged ones hidden; never more than passCount. */
   hiddenCount: number;
   /** For a run over several ops: how many. */
   opCount?: number;
@@ -43,7 +43,7 @@ export interface PassTreeOptions {
 
 export interface PassTree {
   nodes: PassNode[];
-  /** Unchanged passes and containers hidden in the whole list. */
+  /** Unchanged passes hidden in the whole list; hidden containers aren't counted as passes. */
   hiddenCount: number;
 }
 
@@ -62,7 +62,8 @@ function countEntries(
   options: PassTreeOptions,
 ): void {
   for (const entry of entries) {
-    if (!entry.isContainer) group.passCount++;
+    if (entry.isContainer) continue;
+    group.passCount++;
     if (isHidden(entry, options)) group.hiddenCount++;
   }
 }
@@ -84,7 +85,7 @@ export function buildPassTree(all: readonly PassEntry[], options: PassTreeOption
   const terms = options.filter ?? [];
   const entries = terms.length > 0 ? all.filter((e) => matchesFilter(e, terms)) : all;
   const nodes = build(entries, options);
-  const hiddenCount = entries.filter((e) => isHidden(e, options)).length;
+  const hiddenCount = entries.filter((e) => !e.isContainer && isHidden(e, options)).length;
   return { nodes, hiddenCount };
 }
 

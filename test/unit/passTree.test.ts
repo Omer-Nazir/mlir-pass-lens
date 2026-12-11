@@ -51,7 +51,8 @@ describe('buildPassTree', () => {
   it('lists passes in execution order, hiding unchanged passes and containers', () => {
     const tree = buildPassTree(entries, { mode: 'flat', showUnchanged: false });
     expect(render(tree.nodes)).toEqual(['#1 a', '#3 c', '#4 d', '#6 e']);
-    expect(tree.hiddenCount).toBe(2);
+    // The hidden container is not a pass, so only the unchanged pass counts.
+    expect(tree.hiddenCount).toBe(1);
   });
 
   it('shows hidden passes dimmed on request', () => {
