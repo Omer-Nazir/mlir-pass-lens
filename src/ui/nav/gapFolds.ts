@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { planFolds } from '../../core/nav/foldPlan';
 import { gapFolded } from '../../core/nav/foldState';
 
 interface FoldGap {
@@ -9,6 +10,8 @@ interface FoldGap {
 
 /** Quiet time before stale fold ranges are removed. */
 const CLEANUP_DELAY_MS = 1500;
+/** Time VS Code gets to restore a returning editor's folds (it takes ~300 ms). */
+const RESTORE_WAIT_MS = 600;
 
 /**
  * The folds of one navigation view's editor (gaps are folded by
@@ -16,10 +19,10 @@ const CLEANUP_DELAY_MS = 1500;
  * provider plus `editor.fold` would wait for VS Code to re-query the
  * provider (~300 ms) on every change. Removing a manual range makes the
  * next create wait for a fold recompute (~300 ms) too, so a gap that goes
- * away is only unfolded and kept in a pool, removed when the view is idle. Unchanged gaps are left alone,
- * so a gap the user opened stays open. VS Code exposes no fold state, so
- * this mirrors what the extension did, and learns which gaps the user opened
- * or closed from the lines on screen.
+ * away is only unfolded and kept in a pool, removed when the view is idle.
+ * Unchanged gaps are left alone, so a gap the user opened stays open. VS
+ * Code exposes no fold state, so this mirrors what the extension did, and
+ * learns which gaps the user opened or closed from the lines on screen.
  */
 export class GapFolds implements vscode.Disposable {
   private folded = new Map<string, FoldGap>();
@@ -29,6 +32,9 @@ export class GapFolds implements vscode.Disposable {
   /** The editor's folds may not match `folded` (text changed, or edited while inactive). */
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Waiting for VS Code to restore the folds of an editor the user came back to. */
+  private restoring = false;
+  private restoreTimer: ReturnType<typeof setTimeout> | undefined;
   /** The editor the folds were made in; another editor for the same document starts over. */
   private editor: vscode.TextEditor | undefined;
 
@@ -54,16 +60,23 @@ export class GapFolds implements vscode.Disposable {
     this.stale.clear();
     this.open.clear();
     this.dirty = false;
+    this.restoring = false;
   }
 
   /** Makes the active editor's folds match `gaps`. */
   async sync(editor: vscode.TextEditor, gaps: readonly FoldGap[]): Promise<void> {
     if (editor !== this.editor) {
-      // A new editor (tab reopened or moved) has none of the folds made in the old one.
+      // Coming back to the tab gives a new editor whose folds VS Code
+      // restores a moment later; making them again meanwhile flickers. Keep
+      // the record and check it once the restore has had time.
+      const returning = this.editor !== undefined && !this.dirty;
       this.editor = editor;
-      this.folded.clear();
-      this.stale.clear();
-      this.open.clear();
+      if (returning) this.awaitRestore(editor);
+      else {
+        this.folded.clear();
+        this.stale.clear();
+        this.open.clear();
+      }
     }
     if (this.dirty) await this.clear(editor);
     // VS Code opens a fold to reveal a cursor inside it; after a text swap the
@@ -73,37 +86,70 @@ export class GapFolds implements vscode.Disposable {
       return g ? atLine(g.line) : s;
     });
     if (parked.some((s, i) => s !== editor.selections[i])) editor.selections = parked;
-    const wanted = new Map(gaps.map((g) => [key(g), g]));
-    const gone = [...this.folded].filter(([k]) => !wanted.has(k));
-    if (gone.length > 0) {
-      await withSelections(
-        editor,
-        gone.map(([, g]) => atLine(g.line)),
-        'editor.unfold',
-        { levels: 1 },
-      );
-      for (const [k, g] of gone) this.stale.set(k, g);
-    }
-    // Always create, never refold a pooled range: VS Code resolves overlapping
-    // and same-start manual ranges correctly on create, while `editor.fold` on
-    // a shared start line may pick the wrong range.
-    const created = [...wanted].filter(([k]) => !this.folded.has(k));
-    for (const [k] of created) {
-      this.stale.delete(k);
-      this.open.delete(k);
-    }
-    for (const k of this.open) if (!wanted.has(k)) this.open.delete(k);
-    if (created.length > 0) {
+    const plan = planFolds([...this.folded.values()], [...this.stale.values()], gaps);
+    if (plan.create.length > 0) {
       const doc = editor.document;
-      const lineEnd = (line: number) => doc.lineAt(Math.min(line, doc.lineCount - 1)).text.length;
+      const last = doc.lineCount - 1;
+      const lineEnd = (line: number) => doc.lineAt(Math.min(line, last)).text.length;
+      // From the end of the gap's first line to the start of the line after
+      // it (a selection ending at column 0 leaves that line out): the
+      // selection, momentarily visible, covers no text on screen.
+      const selection = (g: FoldGap) =>
+        g.end < last
+          ? new vscode.Selection(g.end + 1, 0, g.line, lineEnd(g.line))
+          : new vscode.Selection(g.end, lineEnd(g.end), g.line, lineEnd(g.line));
       await withSelections(
         editor,
-        created.map(([, g]) => new vscode.Selection(g.line, 0, g.end, lineEnd(g.end))),
+        plan.create.map(selection),
         'editor.createFoldingRangeFromSelection',
       );
     }
+    if (plan.unfold.length > 0) {
+      await vscode.commands.executeCommand('editor.unfold', {
+        levels: 1,
+        selectionLines: plan.unfold.map((g) => g.line),
+      });
+    }
+    this.stale = new Map([...plan.stale, ...plan.unfold].map((g) => [key(g), g]));
+    const wanted = new Map(gaps.map((g) => [key(g), g]));
+    for (const g of plan.create) this.open.delete(key(g));
+    for (const k of this.open) if (!wanted.has(k)) this.open.delete(k);
     this.folded = wanted;
     if (this.stale.size > 0) this.scheduleCleanup(editor);
+  }
+
+  /**
+   * Checks a returning editor once VS Code has restored its folds, and
+   * makes them again if it didn't (a view reopened in another group).
+   */
+  private awaitRestore(editor: vscode.TextEditor): void {
+    this.restoring = true;
+    clearTimeout(this.restoreTimer);
+    this.restoreTimer = setTimeout(() => {
+      void this.enqueue(async () => {
+        if (editor !== this.editor || !this.restoring) return;
+        this.restoring = false;
+        if (this.dirty || this.matches(editor)) return;
+        if (editor !== vscode.window.activeTextEditor) {
+          this.dirty = true;
+          return;
+        }
+        const gaps = [...this.folded.values()];
+        this.folded.clear();
+        this.stale.clear();
+        this.open.clear();
+        await this.sync(editor, gaps);
+      });
+    }, RESTORE_WAIT_MS);
+  }
+
+  /** Whether no gap on screen contradicts the folds this view expects. */
+  private matches(editor: vscode.TextEditor): boolean {
+    const onScreen = editor.visibleRanges.map((r) => ({ start: r.start.line, end: r.end.line }));
+    const lastLine = editor.document.lineCount - 1;
+    return [...this.folded].every(
+      ([k, g]) => gapFolded(g, onScreen, lastLine) !== this.open.has(k),
+    );
   }
 
   /**
@@ -111,7 +157,8 @@ export class GapFolds implements vscode.Disposable {
    * and unfold by hand); returns whether that changed.
    */
   observe(editor: vscode.TextEditor): boolean {
-    if (editor !== this.editor || this.dirty) return false;
+    // Before a restore lands, missing folds aren't the user's doing.
+    if (editor !== this.editor || this.dirty || this.restoring) return false;
     const onScreen = editor.visibleRanges.map((r) => ({ start: r.start.line, end: r.end.line }));
     const lastLine = editor.document.lineCount - 1;
     let changed = false;
@@ -156,6 +203,7 @@ export class GapFolds implements vscode.Disposable {
 
   dispose(): void {
     clearTimeout(this.timer);
+    clearTimeout(this.restoreTimer);
   }
 }
 

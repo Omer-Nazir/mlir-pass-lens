@@ -183,6 +183,14 @@ export async function run(): Promise<void> {
   await settle();
   assert.equal(folded(), true, 'refolded gap seen folded');
 
+  // To another tab and back: the view comes back with its folds as they were.
+  await vscode.window.showTextDocument(source, { preview: false });
+  await settle();
+  await vscode.window.showTextDocument(view.document, { preview: false });
+  await settle();
+  assert.notEqual(vscode.window.activeTextEditor, view, 'a new editor for the view');
+  assert.deepEqual(shownLines(), initial);
+
   // Close the dump: the pass list empties and a diff of its dumps closes.
   const dumpTabs = () =>
     vscode.window.tabGroups.all
