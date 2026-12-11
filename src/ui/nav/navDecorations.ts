@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { Role } from '../../core/nav/dataflow';
+import { badgeColumn } from '../../core/nav/badgeColumn';
 import type { LineStyles, Tint } from '../../core/nav/lineStyles';
 import { gapSummary } from '../../core/nav/render';
 import { levelColors, SHADES, shadeOf } from './levelColors';
@@ -143,14 +144,32 @@ export class NavDecorations implements vscode.Disposable {
       editor,
       [...markers].map(([line, role]) => [{ role, level: undefined }, textStart(line)]),
     );
-    const badge = (tint: Tint, range: vscode.Range, gap: string): vscode.DecorationOptions => ({
+    const badge = (
+      tint: Tint,
+      range: vscode.Range,
+      gap: string,
+      clickable = false,
+    ): vscode.DecorationOptions => ({
       range,
       renderOptions: tinted(tint, (_, color) => ({
-        before: { contentText: badgeText(tint) + gap, color, fontWeight: 'bold' },
+        before: {
+          contentText: badgeText(tint) + gap,
+          color,
+          fontWeight: 'bold',
+          // The only way to give decoration text a pointer: CSS after `none;`.
+          ...(clickable && { textDecoration: 'none; cursor: pointer' }),
+        },
       })),
     });
+    // On an op's line, in the indentation (the space after it is the gap).
+    const opBadge = ([line, tint]: [number, Tint]) => {
+      const column = line < doc.lineCount ? badgeColumn(doc.lineAt(line).text) : undefined;
+      return column === undefined
+        ? badge(tint, textStart(line), ' ')
+        : badge(tint, new vscode.Range(line, column, line, column), '', expands(tint.role));
+    };
     editor.setDecorations(this.badge, [
-      ...[...styles.badges].map(([line, tint]) => badge(tint, textStart(line), ' ')),
+      ...[...styles.badges].map(opBadge),
       ...styles.argumentBadges.map((a) =>
         badge(a, new vscode.Range(a.line, a.start, a.line, a.start), ''),
       ),
@@ -215,6 +234,11 @@ export class NavDecorations implements vscode.Disposable {
 }
 
 /** `▲2` for a producer two steps from the focus; the focus and related ops have no level. */
+/** Whether clicking a badge of this role expands the op (its producers or consumers). */
+export function expands(role: Role): boolean {
+  return role === 'producer' || role === 'consumer';
+}
+
 function badgeText(tint: Tint): string {
   return BADGES[tint.role] + (hasLevel(tint.role) && tint.level !== undefined ? tint.level : '');
 }

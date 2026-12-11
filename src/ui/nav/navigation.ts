@@ -23,6 +23,7 @@ import {
   traceOptions,
 } from '../../core/nav/actions';
 import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import { badgeColumn } from '../../core/nav/badgeColumn';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
 import {
@@ -41,9 +42,9 @@ import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
 import { GapFolds } from './gapFolds';
-import { NavDecorations } from './navDecorations';
+import { expands, NavDecorations } from './navDecorations';
 import { type HoverPosition, navHover } from './navHover';
-import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
+import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 
 /** Labels of the Trace to Focus questions. */
@@ -59,6 +60,9 @@ const QUESTIONS = {
 } as const;
 
 /** A state change to apply to a view. */
+/** A view action on the op or value it was asked for on. */
+type Action = (view: NavView, target: Target) => NavState | undefined;
+
 interface Change {
   state: NavState;
   record?: boolean;
@@ -99,6 +103,7 @@ export class Navigation implements vscode.Disposable {
       }),
       vscode.window.onDidChangeTextEditorSelection((e) => {
         if (e.textEditor === vscode.window.activeTextEditor) this.updateCursorContext();
+        if (e.kind === vscode.TextEditorSelectionChangeKind.Mouse) this.badgeClicked(e);
       }),
       vscode.window.onDidChangeTextEditorVisibleRanges((e) => this.foldsSeen(e.textEditor)),
       vscode.commands.registerCommand('mlirPassLens.viewActions', () => this.pickViewAction()),
@@ -131,7 +136,6 @@ export class Navigation implements vscode.Disposable {
 
   /** The view actions, each applied to the target under the cursor. */
   private registerActions(): vscode.Disposable[] {
-    type Action = (view: NavView, target: Target) => NavState | undefined;
     const actions: Record<string, Action> = {
       expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
       expandOperand: (v, t) => (t.operand ? expandProducers(v.graph, v.state, t) : undefined),
@@ -146,15 +150,7 @@ export class Navigation implements vscode.Disposable {
       ...Object.entries(actions).map(([name, action]) =>
         vscode.commands.registerCommand(`mlirPassLens.${name}`, (from?: HoverPosition) => {
           const view = this.viewAt(from);
-          if (!view) return;
-          // The target is read when the update's turn comes, from the state it applies to.
-          return this.fromHover(from, () =>
-            this.run(view, () => {
-              const target = this.targetIn(view, from);
-              const state = target && action(view, target);
-              return state && { state };
-            }),
-          );
+          if (view) return this.fromHover(from, () => this.runAction(view, action, from));
         }),
       ),
       vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) => {
@@ -227,6 +223,37 @@ export class Navigation implements vscode.Disposable {
   ): Promise<void> {
     if (from) await vscode.commands.executeCommand('editor.action.hideHover');
     await action();
+  }
+
+  /** Runs an action on the target at `from` (else under the cursor). */
+  private runAction(view: NavView, action: Action, from?: HoverPosition): Promise<void> {
+    // The target is read when the update's turn comes, from the state it applies to.
+    return this.run(view, () => {
+      const target = this.targetIn(view, from);
+      const state = target && action(view, target);
+      return state && { state };
+    });
+  }
+
+  /** A click on an op's ▲ or ▼ badge expands that op's producers or consumers. */
+  private badgeClicked(e: vscode.TextEditorSelectionChangeEvent): void {
+    const editor = e.textEditor;
+    const view = this.viewOf(editor);
+    const [click] = e.selections;
+    if (!view?.shows(editor.document) || e.selections.length !== 1 || !click?.isEmpty) return;
+    const { line, character } = click.active;
+    const role = view.styles.badges.get(line)?.role;
+    const text = editor.document.lineAt(line).text;
+    if (role === undefined || !expands(role) || badgeColumn(text) !== character) return;
+    // The op's first name is right after the badge's space.
+    const from = { view: viewNumber(view.uri), line, character: character + 1 };
+    void this.runAction(
+      view,
+      role === 'producer'
+        ? (v, t) => expandProducers(v.graph, v.state, t)
+        : (v, t) => expandConsumers(v.graph, v.state, t),
+      from,
+    );
   }
 
   /** Trace to Focus on the value under the cursor, also inside an unfolded gap. */
