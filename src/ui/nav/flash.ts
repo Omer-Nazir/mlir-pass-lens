@@ -1,9 +1,11 @@
 import * as vscode from 'vscode';
 
-/** Opacity of each step of the fade; the first is held longer, the rest follow quickly. */
-const STEPS = [0.32, 0.26, 0.2, 0.14, 0.09, 0.05];
+const PEAK = 0.32;
+const STEP_COUNT = 20;
+/** Opacity of each step of the fade, falling evenly from the peak; the first is held longer. */
+const STEPS = Array.from({ length: STEP_COUNT }, (_, i) => PEAK * (1 - i / STEP_COUNT));
 const HOLD_MS = 250;
-const STEP_MS = 60;
+const STEP_MS = 25;
 
 /**
  * Highlights lines briefly, fading out. Decorations can't animate, so the
