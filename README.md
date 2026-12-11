@@ -31,8 +31,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   the view offers to open the MLIR file in the editor and links to _Show Dump
   Flags_, a short guide to the flags that make the best dumps.
 - **Pass list**: one entry per pass run, Before and After paired, under a
-  header with the dump's name, pass count and size (hover it for Reload and
-  Close; click it to reveal the file). Group flat, by scope, by phase, or by phase then scope.
+  header with the dump's name, pass count and size (click it to reveal the
+  file). Group flat, by scope, by phase, or by phase then scope.
   By scope keeps passes in the order they ran: passes on nested ops that ran
   between two passes on the outer op are grouped by op, so a nested pipeline
   reads as inner passes, outer pass, inner passes. Single files printed without

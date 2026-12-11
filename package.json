@@ -558,16 +558,6 @@
           "group": "2_compare@2"
         },
         {
-          "command": "mlirPassLens.reload",
-          "when": "view == mlirPassLens.passList && viewItem == dumpHeader",
-          "group": "inline@1"
-        },
-        {
-          "command": "mlirPassLens.closeDump",
-          "when": "view == mlirPassLens.passList && viewItem == dumpHeader",
-          "group": "inline@2"
-        },
-        {
           "command": "mlirPassLens.diffWithPrevious",
           "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
           "group": "inline@1"
@@ -595,18 +585,8 @@
       ],
       "view/title": [
         {
-          "command": "mlirPassLens.openDumpFile",
-          "when": "view == mlirPassLens.passList",
-          "group": "navigation@1"
-        },
-        {
-          "command": "mlirPassLens.openDumpFolder",
-          "when": "view == mlirPassLens.passList",
-          "group": "navigation@2"
-        },
-        {
           "command": "mlirPassLens.filter",
-          "when": "view == mlirPassLens.passList",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
           "group": "navigation@3"
         },
         {
@@ -622,17 +602,17 @@
         {
           "command": "mlirPassLens.showUnchanged",
           "when": "view == mlirPassLens.passList && mlirPassLens.loaded && !mlirPassLens.showUnchanged",
-          "group": "navigation@6"
+          "group": "navigation@5"
         },
         {
           "command": "mlirPassLens.hideUnchanged",
           "when": "view == mlirPassLens.passList && mlirPassLens.loaded && mlirPassLens.showUnchanged",
-          "group": "navigation@6"
+          "group": "navigation@5"
         },
         {
           "command": "mlirPassLens.reload",
           "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
-          "group": "overflow@1"
+          "group": "navigation@6"
         },
         {
           "command": "mlirPassLens.collapseAll",
