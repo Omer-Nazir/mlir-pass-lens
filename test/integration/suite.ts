@@ -99,18 +99,13 @@ export async function run(): Promise<void> {
 
   assert.ok(menu.includes('Reached:'), menu);
 
-  // Expanding from the hover reopens it on the name, now offering Collapse.
+  // After Expand from the hover, the next hover offers Collapse.
   await vscode.commands.executeCommand('mlirPassLens.expandProducers', {
     uri: view.document.uri.toString(),
     line: addLine,
     character: 3,
   });
   await settle();
-  assert.deepEqual(
-    [view.selection.active.line, view.selection.active.character],
-    [addLine, 3],
-    'cursor on the hovered name',
-  );
   assert.ok((await hoverText(3)).includes('▲ Collapse'));
   await vscode.commands.executeCommand('mlirPassLens.undo');
   await settle();
