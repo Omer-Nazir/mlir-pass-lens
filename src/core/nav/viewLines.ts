@@ -20,6 +20,8 @@ interface UseSite {
 export interface ViewLines {
   /** Lines that show a visible node, with the node. */
   nodeLines: Map<number, Node>;
+  /** Visible block arguments: several can share a line, of which `nodeLines` keeps one. */
+  arguments: Node[];
   /** Structure lines of enclosing ops and blocks: no role, dimmed. */
   context: Set<number>;
   useSites: UseSite[];
@@ -37,11 +39,13 @@ export interface ViewLines {
 export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
   const visible = visibleNodes(graph, state);
   const byLine = new Map<number, Node>();
+  const args: Node[] = [];
   const context = new Set<number>();
   const useSites: UseSite[] = [];
 
   for (const node of visible.values()) {
     for (const line of nodeLines(node)) if (!byLine.has(line)) byLine.set(line, node);
+    if (node.kind === 'argument') args.push(node);
     addContext(context, node.kind === 'op' ? node.op.block : argumentBlock(node));
   }
 
@@ -68,6 +72,7 @@ export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
   for (const line of usedAliases(graph, shown)) shown.add(line);
   return {
     nodeLines: byLine,
+    arguments: args,
     context,
     useSites,
     shown,

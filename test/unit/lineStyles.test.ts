@@ -116,6 +116,48 @@ describe('lineStyles', () => {
     expect(styles.badges.get(at(3))?.chainEnd).toBe(false); // %1 feeds on
   });
 
+  it('tints every line of a header its argument is declared in', () => {
+    const DISPATCH = [
+      'func.func @f(%x: f32) -> f32 {', // 0
+      '  %r = flow.dispatch.workgroups(%x) : (f32) -> f32 =', // 1
+      '      (%a: f32, %out: f32) {', // 2
+      '    %v = arith.negf %a : f32', // 3
+      '    flow.return', // 4
+      '  }',
+      '  return %r : f32',
+      '}',
+    ];
+    const graph = buildGraph(DISPATCH.join('\n'));
+    const state = initialState(graph, focusAt(graph, 3, 5)!); // %v: its producer is %a
+    const { lines, rendered } = layoutView(graph, state);
+    const styles = lineStyles(graph, state, lines, rendered);
+    const at = (l: number) => rendered.docLineOf.get(l)!;
+    expect(styles.roleLines.get(at(1))?.role).toBe('producer');
+    expect(styles.roleLines.get(at(2))?.role).toBe('producer');
+  });
+
+  it('badges every visible argument declared on one line, in source order', () => {
+    const SHARED = [
+      'func.func @f(%x: f32, %y: f32) -> f32 {', // 0
+      '  %r = flow.dispatch.workgroups(%x, %y) : (f32, f32) -> f32 =', // 1
+      '      (%a: f32, %b: f32, %out: f32) {', // 2
+      '    %v = arith.addf %b, %a : f32', // 3
+      '    flow.return', // 4
+      '  }',
+      '  return %r : f32',
+      '}',
+    ];
+    const graph = buildGraph(SHARED.join('\n'));
+    const state = initialState(graph, focusAt(graph, 3, 5)!);
+    const { lines, rendered } = layoutView(graph, state);
+    const styles = lineStyles(graph, state, lines, rendered);
+    const header = rendered.docLineOf.get(2)!;
+    const names = styles.argumentBadges
+      .filter((b) => b.line === header)
+      .map((b) => SHARED[2]!.slice(b.start, b.end));
+    expect(names).toEqual(['%a', '%b']);
+  });
+
   it('tints a signature line in its strongest argument tint, but not a block label', () => {
     const SIGNATURE = [
       'func.func @g(%a: f32, %b: f32) -> f32 {', // 0

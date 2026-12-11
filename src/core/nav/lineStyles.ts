@@ -78,35 +78,14 @@ export function lineStyles(
 
   const seen = new Set<string>();
   const barOwners = new Map<number, number>();
-  /** Lines of arguments declared in their op's header (a signature), in the strongest tint there. */
+  /** Lines of arguments declared in their op's header (a signature, all of it), in the strongest tint there. */
   const argumentLines = new Map<number, Tint>();
   for (const [line, node] of lines.nodeLines) {
     const key = nodeKey(node);
     const tint: Tint = { role: roleOf(roles, node), level: levels.get(key) };
     const at = doc(line);
     if (at === undefined) continue;
-    if (node.kind === 'argument') {
-      if (!seen.has(key)) {
-        seen.add(key);
-        const span = node.value.span;
-        const spanLine = doc(span.line);
-        if (spanLine !== undefined) {
-          const chainEnd = isChainEnd(graph, node, tint.role);
-          styles.argumentBadges.push({
-            line: spanLine,
-            start: span.start,
-            end: span.end,
-            ...tint,
-            chainEnd,
-          });
-          if (!inBlockLabel(node.value, span.line)) {
-            const there = argumentLines.get(spanLine);
-            if (!there || stronger(tint, there)) argumentLines.set(spanLine, tint);
-          }
-        }
-      }
-      continue;
-    }
+    if (node.kind === 'argument') continue;
     styles.roleLines.set(at, tint);
     if (line === node.op.startLine) {
       const way =
@@ -119,6 +98,29 @@ export function lineStyles(
       addRegionBars(styles, barOwners, node, tint, doc);
     }
   }
+  for (const node of lines.arguments) {
+    if (node.kind !== 'argument') continue;
+    const span = node.value.span;
+    const spanLine = doc(span.line);
+    if (spanLine === undefined) continue;
+    const tint: Tint = { role: roleOf(roles, node), level: levels.get(nodeKey(node)) };
+    const chainEnd = isChainEnd(graph, node, tint.role);
+    styles.argumentBadges.push({
+      line: spanLine,
+      start: span.start,
+      end: span.end,
+      ...tint,
+      chainEnd,
+    });
+    for (const line of headerLines(node.value)) {
+      const lineAt = doc(line);
+      if (lineAt === undefined) continue;
+      const there = argumentLines.get(lineAt);
+      if (!there || stronger(tint, there)) argumentLines.set(lineAt, tint);
+    }
+  }
+  // In source order, so a line's badges read like its arguments.
+  styles.argumentBadges.sort((a, b) => a.line - b.line || a.start - b.start);
   // An op's own tint on the line wins over its arguments'.
   for (const [line, tint] of argumentLines) {
     if (!styles.roleLines.has(line)) styles.roleLines.set(line, tint);
@@ -155,11 +157,29 @@ function isChainEnd(graph: SsaGraph, node: Node, role: Role): boolean {
   return false;
 }
 
-/** Whether an argument is declared in a block label (`^bb0(...)`) rather than in its op's header. */
-function inBlockLabel(value: Value, line: number): boolean {
-  if (value.def.kind !== 'argument') return false;
-  const { labelLine, labelEndLine } = value.def.block;
-  return labelLine !== undefined && line >= labelLine && line <= (labelEndLine ?? labelLine);
+/**
+ * The header lines an argument is declared in: all of its op's header (a
+ * signature can span lines), or its region's opener. None for an argument
+ * in a block label (`^bb0(...)`), whose line the owner's region bar colours.
+ */
+function headerLines(value: Value): number[] {
+  if (value.def.kind !== 'argument') return [];
+  const { block } = value.def;
+  const line = value.span.line;
+  const within = (from: number, to: number) => line >= from && line <= to;
+  const span = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+  if (
+    block.labelLine !== undefined &&
+    within(block.labelLine, block.labelEndLine ?? block.labelLine)
+  )
+    return [];
+  const opener = block.region.opener;
+  if (opener && within(opener.start, opener.end)) return span(opener.start, opener.end);
+  const owner = block.region.owner;
+  if (owner && within(owner.startLine, owner.headerEndLine))
+    return span(owner.startLine, owner.headerEndLine);
+  return [line];
 }
 
 /** The focus first, then the fewest steps from it. */
