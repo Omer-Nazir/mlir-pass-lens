@@ -83,6 +83,7 @@ describe('package.json contributions', () => {
     const hidden = menus['commandPalette']!.filter((m) => m.when === 'false').map((m) => m.command);
     expect(hidden.sort()).toEqual(
       [
+        'mlirPassLens.expandLevels',
         'mlirPassLens.goToDefinition',
         'mlirPassLens.goToDefinitionAt',
         'mlirPassLens.openPass',

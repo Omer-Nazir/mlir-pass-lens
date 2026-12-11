@@ -45,7 +45,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   a time (Alt+Up / Alt+Down), collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z
   / Ctrl+Y), and F12 inside the view. Hover a result name for ▲ / ▼ Expand or
   Collapse, Focus, Trace and Hide, which sends the op to a gap until an
-  expansion reaches it again.
+  expansion reaches it again. On the focus, the hover also expands producers or
+  consumers several levels at once: 1, 3, 5, All or a number you enter.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.

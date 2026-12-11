@@ -2,11 +2,21 @@ import * as vscode from 'vscode';
 import {
   argumentOperand,
   applicableActions,
+  type BadgeWay,
   canNextConnection,
+  type Levels,
   type Target,
   targetAt,
 } from '../../core/nav/actions';
-import { type Node, nodeKey, nodeLabel, nodeLine, nodeOfValue } from '../../core/nav/dataflow';
+import {
+  consumerPoints,
+  type Node,
+  nodeKey,
+  nodeLabel,
+  nodeLine,
+  nodeOfValue,
+  producerPoints,
+} from '../../core/nav/dataflow';
 import { nameAt } from '../../core/nav/focusAt';
 import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -23,8 +33,15 @@ export interface HoverPosition {
   character: number;
 }
 
+/** An Expand Levels link: where, which way, and how deep (or ask). */
+export interface LevelsLink extends HoverPosition {
+  way: BadgeWay;
+  levels: Levels | 'custom';
+}
+
 const COMMANDS = [
   'mlirPassLens.expandProducers',
+  'mlirPassLens.expandLevels',
   'mlirPassLens.expandOperand',
   'mlirPassLens.expandConsumers',
   'mlirPassLens.collapseProducers',
@@ -153,6 +170,35 @@ function appendMenu(
     links.push(link('Hide', 'mlirPassLens.hide', at));
   }
   md.appendMarkdown(links.join(' · '));
+  if (!applicable.notFocus) appendLevels(md, view, target, at);
+}
+
+/** On the focus: `▲ Levels: 1 · 3 · 5 · All · Custom…`, and the same for ▼, each way it has. */
+function appendLevels(
+  md: vscode.MarkdownString,
+  view: NavView,
+  target: Target,
+  at: HoverPosition,
+): void {
+  const rows: [BadgeWay, string, boolean][] = [
+    ['producers', '▲', producerPoints(view.graph, target.node).length > 0],
+    ['consumers', '▼', consumerPoints(view.graph, target.node).length > 0],
+  ];
+  for (const [way, arrow, has] of rows) {
+    if (!has) continue;
+    const options: [string, Levels | 'custom'][] = [
+      ['1', 1],
+      ['3', 3],
+      ['5', 5],
+      ['All', 'all'],
+      ['Custom…', 'custom'],
+    ];
+    const links = options.map(([title, levels]) => {
+      const args: LevelsLink = { ...at, way, levels };
+      return link(title, 'mlirPassLens.expandLevels', args);
+    });
+    md.appendMarkdown(`\n\n${arrow} Levels: ${links.join(' · ')}`);
+  }
 }
 
 /** On a traced op: the breadcrumb `fv ◀ p1 ◀ … ▶ tv`, each step a link. */

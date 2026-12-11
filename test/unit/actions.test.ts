@@ -5,6 +5,7 @@ import {
   collapseProducers,
   definitionAt,
   expandConsumers,
+  expandLevels,
   expandProducers,
   focusHere,
   focusOfTarget,
@@ -83,6 +84,43 @@ describe('navigation actions', () => {
     state = expandProducers(graph, state, at(3, 2));
     const reset = resetView(graph, state);
     expect(visibleLines(reset)).toEqual(visibleLines(start(4)));
+  });
+});
+
+describe('expandLevels', () => {
+  const focusNode = (state: NavState) => state.focus.node;
+
+  it('expands producers that many steps deep', () => {
+    const initial = start(5); // %4: shows %3 and the return
+    const levels = (n: number) =>
+      visibleLines(expandLevels(graph, initial, focusNode(initial), 'producers', n));
+    expect(levels(1)).toEqual(visibleLines(initial));
+    expect(levels(2)).toEqual([1, 3, 4, 5, 6]); // %2, %0
+    expect(levels(3)).toEqual([0, 1, 2, 3, 4, 5, 6]); // %1, %a
+  });
+
+  it('expands every level there is, and only the way asked', () => {
+    const initial = start(5);
+    const all = expandLevels(graph, initial, focusNode(initial), 'producers', 'all');
+    expect(visibleLines(all)).toEqual([0, 0, 1, 2, 3, 4, 5, 6]); // %b too
+    expect(
+      visibleLines(expandLevels(graph, initial, focusNode(initial), 'consumers', 'all')),
+    ).toEqual(visibleLines(initial));
+  });
+
+  it('expands consumers that many steps deep', () => {
+    const initial = start(1); // %0: shows %a, %2 and %3
+    const levels = (n: number | 'all') =>
+      visibleLines(expandLevels(graph, initial, focusNode(initial), 'consumers', n));
+    expect(levels(1)).toEqual([0, 1, 3, 4]);
+    expect(levels(2)).toEqual([0, 1, 3, 4, 5]);
+    expect(levels('all')).toEqual([0, 1, 3, 4, 5, 6]);
+  });
+
+  it('only adds to what is shown', () => {
+    const initial = start(5);
+    const deep = expandLevels(graph, initial, focusNode(initial), 'producers', 'all');
+    expect(sameState(expandLevels(graph, deep, focusNode(deep), 'producers', 1), deep)).toBe(true);
   });
 });
 

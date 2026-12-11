@@ -22,6 +22,7 @@ import {
   targetAt,
   toggleWay,
   traceOptions,
+  expandLevels,
 } from '../../core/nav/actions';
 import { nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { badgeColumn } from '../../core/nav/badgeColumn';
@@ -40,7 +41,8 @@ import { readSetting } from '../settings';
 import { Flash } from './flash';
 import { GapFolds } from './gapFolds';
 import { clickable, NavDecorations } from './navDecorations';
-import { type HoverPosition, navHover } from './navHover';
+import { askLevels } from './askLevels';
+import { type HoverPosition, type LevelsLink, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 
@@ -152,6 +154,19 @@ export class Navigation implements vscode.Disposable {
           if (view) return this.fromHover(from, () => this.runAction(view, action, from));
         }),
       ),
+      vscode.commands.registerCommand('mlirPassLens.expandLevels', (link: LevelsLink) => {
+        const view = this.viewAt(link);
+        if (!view) return;
+        return this.fromHover(link, async () => {
+          const levels = link.levels === 'custom' ? await askLevels(link.way) : link.levels;
+          if (levels === undefined) return;
+          await this.runAction(
+            view,
+            (v, t) => expandLevels(v.graph, v.state, t.node, link.way, levels),
+            link,
+          );
+        });
+      }),
       vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) => {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.traceToFocus(from));

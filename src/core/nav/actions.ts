@@ -2,6 +2,7 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import {
   boundValue,
   computeRoles,
+  consumerPoints,
   definedValues,
   type Node,
   nodeKey,
@@ -129,6 +130,42 @@ export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: Bad
   return way === 'producers'
     ? expandProducers(graph, state, whole)
     : expandConsumers(graph, state, whole);
+}
+
+/** How deep Expand Levels goes: a number of steps, or until nothing new is reached. */
+export type Levels = number | 'all';
+
+/**
+ * Expand Levels: the node's producers (or consumers), then theirs, `levels`
+ * steps deep. Each node is expanded once, so cycles end the walk.
+ */
+export function expandLevels(
+  graph: SsaGraph,
+  state: NavState,
+  node: Node,
+  way: BadgeWay,
+  levels: Levels,
+): NavState {
+  const pointsOf = way === 'producers' ? producerPoints : consumerPoints;
+  const seen = new Set([nodeKey(node)]);
+  const add: Point[] = [];
+  let frontier = [node];
+  for (let level = 0; frontier.length > 0 && (levels === 'all' || level < levels); level++) {
+    const next: Node[] = [];
+    for (const from of frontier) {
+      for (const point of pointsOf(graph, from)) {
+        add.push(point);
+        for (const target of pointTargets(graph, point)) {
+          const key = nodeKey(target);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          next.push(target);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return expand(graph, state, add);
 }
 
 /** On an operand the target is the op using it; otherwise a named result counts alone. */
