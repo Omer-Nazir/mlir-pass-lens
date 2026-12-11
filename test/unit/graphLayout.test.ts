@@ -121,4 +121,51 @@ describe('layoutGraph', () => {
     // The operand drawn to the argument it binds is not drawn to the box as well.
     expect(layout.edges.filter((e) => e.target === dispatch && e.kind !== 'exit')).toEqual([]);
   });
+
+  const FORALL = [
+    'func.func @f(%t: tensor<8xf32>) -> tensor<8xf32> {', // 0
+    '  %e = tensor.empty() : tensor<8xf32>', // 1
+    '  %r = scf.forall (%i) in (8) shared_outs(%arg1 = %e) -> (tensor<8xf32>) {', // 2
+    '    %s = tensor.extract_slice %t[%i] [1] [1] : tensor<8xf32> to tensor<1xf32>', // 3
+    '    %g = linalg.generic ins(%s : tensor<1xf32>) outs(%s : tensor<1xf32>) {', // 4
+    '    ^bb0(%in: f32, %out: f32):', // 5
+    '      %a = arith.addf %in, %out : f32', // 6
+    '      linalg.yield %a : f32', // 7
+    '    } -> tensor<1xf32>', // 8
+    '    scf.forall.in_parallel {', // 9
+    '      tensor.parallel_insert_slice %g into %arg1[%i] [1] [1] : tensor<1xf32> into tensor<8xf32>', // 10
+    '    }', // 11
+    '  }', // 12
+    '  return %r : tensor<8xf32>', // 13
+    '}', // 14
+  ];
+
+  it('lays out edges from one open box into another beside it', async () => {
+    const graph = buildGraph(FORALL.join('\n'));
+    const on = (line: number) => ({
+      node: { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! } as const,
+      value: undefined,
+      operand: undefined,
+    });
+    let state = initialState(graph, focusAt(graph, 1, 3)!);
+    state = expandLevels(graph, state, state.focus.node, 'consumers', 'all');
+    state = expandLevels(graph, state, state.focus.node, 'producers', 'all');
+    state = openRegion(openRegion(openRegion(state, on(2)), on(4)), on(9));
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(
+      model,
+      () => ({ width: 100, height: 24 }),
+      new ELK(),
+      () => ({ header: 24, minWidth: 100 }),
+    );
+    expect(layout.regions.size).toBe(3);
+    const generic = model.nodes.find((n) => n.label === '%g = linalg.generic')!.id;
+    const insert = model.nodes.find((n) => n.label === 'tensor.parallel_insert_slice')!.id;
+    const edge = layout.edges.find((e) => e.source === generic && e.target === insert)!;
+    // From the generic box's bottom to the insert, inside the in_parallel box.
+    const from = layout.boxes.get(generic)!;
+    expect(edge.points[0]!.y).toBe(from.y + from.height);
+    expect(edge.points.at(-1)!.y).toBe(layout.boxes.get(insert)!.y);
+    for (const e of layout.edges) expect(e.points.length).toBeGreaterThanOrEqual(2);
+  });
 });

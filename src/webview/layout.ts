@@ -111,35 +111,51 @@ export async function layoutGraph(
         )
       ),
   );
-  /** Ports on a box's top for its bound arguments, one each, so each binding reads apart. */
-  const bindPorts = new Map<string, string[]>();
-  // Each edge goes in the innermost box holding both ends (ELK wants it there).
+  /** Ports on a box's top for edges entering it, one per target inside, so each reads apart. */
+  const entryPorts = new Map<string, Set<string>>();
+  /** ELK edges by the box holding both their ends (ELK wants them there). */
   const edgesIn = new Map<string | undefined, ElkExtendedEdge[]>();
+  /** Ports some edge ends at: ELK can fail on a box with ports nothing uses. */
+  const usedPorts = new Set<string>();
   const add = (container: string | undefined, id: string, source: string, target: string) => {
+    usedPorts.add(source).add(target);
     const edge: ElkExtendedEdge = { id, sources: [source], targets: [target] };
     const list = edgesIn.get(container);
     if (list) list.push(edge);
     else edgesIn.set(container, [edge]);
   };
-  const innermost = (a: string, b: string) => enclosing(a).find((c) => enclosing(b).includes(c));
-  edges.forEach((e, i) => {
-    const owner = parentOf(e.target);
-    if (e.kind === 'binding' && owner !== undefined && !within(e.source, owner)) {
-      // Into the box through the argument's own port: the argument stays at the box's top.
-      const port = `${owner}:bind:${e.target}`;
-      bindPorts.set(owner, [...(bindPorts.get(owner) ?? []), port]);
-      const from = regions.has(e.source) ? outPort(e.source) : e.source;
-      add(innermost(e.source, owner), `e${i}`, from, port);
-      add(owner, `e${i}:in`, port, e.target);
-      return;
-    }
+  /** Each drawn edge's ELK edges, in order from source to target. */
+  const pieces = edges.map((e, i) => {
     const fromBox = regions.has(e.source) && !within(e.target, e.source);
     const intoBox = regions.has(e.target) && !within(e.source, e.target);
     const leaving = e.kind === 'exit' && regions.has(e.target) && within(e.source, e.target);
     const source = fromBox ? outPort(e.source) : e.source;
     const target = leaving ? outPort(e.target) : intoBox ? inPort(e.target) : e.target;
-    // From inside a box to its own port, the edge stays inside it.
-    add(leaving ? e.target : innermost(e.source, e.target), `e${i}`, source, target);
+    // The boxes around each end; a box's out-port is inside it for an edge leaving through it.
+    const around = enclosing(e.source);
+    const aroundTarget = leaving ? chain(e.target) : enclosing(e.target);
+    const common = around.find((box) => aroundTarget.includes(box));
+    const up = common === undefined ? around : around.slice(0, around.indexOf(common));
+    const down = (
+      common === undefined ? aroundTarget : aroundTarget.slice(0, aroundTarget.indexOf(common))
+    ).reverse();
+    // ELK fails on some edges that cross a box's border: every crossing is through a port.
+    const ids: string[] = [];
+    let from = source;
+    const piece = (container: string | undefined, to: string) => {
+      const id = ids.length === 0 ? `e${i}` : `e${i}:${ids.length}`;
+      add(container, id, from, to);
+      ids.push(id);
+      from = to;
+    };
+    for (const box of up) piece(box, outPort(box));
+    for (const box of down) {
+      const port = `${box}:to:${target}`;
+      entryPorts.set(box, (entryPorts.get(box) ?? new Set()).add(port));
+      piece(parentOf(box), port);
+    }
+    piece(down.at(-1) ?? common, target);
+    return ids;
   });
 
   const elkNode = (node: GraphNode): ElkNode => {
@@ -163,13 +179,12 @@ export async function layoutGraph(
         'elk.nodeSize.minimum': `(${minWidth}, ${header})`,
       },
       ports: [
-        { id: inPort(node.id), layoutOptions: { 'elk.port.side': 'NORTH' } },
-        ...(bindPorts.get(node.id) ?? []).map((id) => ({
+        ...[inPort(node.id), ...(entryPorts.get(node.id) ?? [])].map((id) => ({
           id,
           layoutOptions: { 'elk.port.side': 'NORTH' },
         })),
         { id: outPort(node.id), layoutOptions: { 'elk.port.side': 'SOUTH' } },
-      ],
+      ].filter((port) => usedPorts.has(port.id)),
       children: (children.get(node.id) ?? []).map(elkNode),
       edges: edgesIn.get(node.id) ?? [],
     };
@@ -201,10 +216,10 @@ export async function layoutGraph(
     height: placed.height ?? 0,
     boxes,
     regions,
-    // A binding through a port is two ELK edges, drawn as one.
+    // An edge through ports is several ELK edges, drawn as one.
     edges: edges.map((e, i) => ({
       ...e,
-      points: [...(sections.get(`e${i}`) ?? []), ...(sections.get(`e${i}:in`) ?? []).slice(1)],
+      points: (pieces[i] ?? []).flatMap((id, k) => (sections.get(id) ?? []).slice(k === 0 ? 0 : 1)),
     })),
   };
 }
