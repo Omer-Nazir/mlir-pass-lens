@@ -13,7 +13,10 @@ export interface EntryNode {
   dimmed: boolean;
 }
 
-export interface GroupNode {
+/** A compiler phase, a run of passes over several ops, or the passes on one op. */
+export type GroupRole = { role: 'phase' } | { role: 'run' } | { role: 'op'; scope: Scope };
+
+export type GroupNode = GroupRole & {
   kind: 'group';
   /** Stable across rebuilds, for keeping expansion state. */
   id: string;
@@ -25,7 +28,7 @@ export interface GroupNode {
   hiddenCount: number;
   /** For a run over several ops: how many. */
   opCount?: number;
-}
+};
 
 export type PassNode = EntryNode | GroupNode;
 
@@ -110,7 +113,7 @@ function byPhase(
     let last = groups[groups.length - 1];
     if (last?.group.id !== id) {
       const label = phases.runCount > 1 ? `Run ${run} › ${phase}` : phase;
-      last = { group: makeGroup(id, label), entries: [] };
+      last = { group: makeGroup(id, label, { role: 'phase' }), entries: [] };
       groups.push(last);
     }
     last.entries.push(entry);
@@ -203,7 +206,7 @@ function runNodes(
   }
   const visible: { scope: Scope; group: GroupNode }[] = [];
   for (const [label, { scope, items }] of byOp) {
-    const group = makeGroup(`${id}/${label}`, label);
+    const group = makeGroup(`${id}/${label}`, label, { role: 'op', scope });
     countEntries(
       group,
       items.map((i) => i.entry),
@@ -213,7 +216,7 @@ function runNodes(
     if (group.children.length > 0) visible.push({ scope, group });
   }
   if (visible.length <= 1) return visible.map((v) => v.group);
-  const wrapper = makeGroup(id, runLabel(visible.map((v) => v.scope)));
+  const wrapper = makeGroup(id, runLabel(visible.map((v) => v.scope)), { role: 'run' });
   wrapper.opCount = visible.length;
   countEntries(
     wrapper,
@@ -229,8 +232,8 @@ function runLabel(scopes: readonly Scope[]): string {
   return [...new Set(scopes.map((s) => s.opName))].join(', ');
 }
 
-function makeGroup(id: string, label: string): GroupNode {
-  return { kind: 'group', id, label, children: [], passCount: 0, hiddenCount: 0 };
+function makeGroup(id: string, label: string, role: GroupRole): GroupNode {
+  return { ...role, kind: 'group', id, label, children: [], passCount: 0, hiddenCount: 0 };
 }
 
 /** Drops groups with nothing visible inside; their hidden passes still count upward. */

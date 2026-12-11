@@ -13,6 +13,7 @@ import {
 } from '../../core/passes/passTree';
 import { dumpFilePath } from '../../core/dump/loadSource';
 import { entryTitle, logUri } from '../dumpDocuments';
+import { entryIcon, groupIcon } from './passIcons';
 import type { Session } from '../session';
 
 export interface LogNode {
@@ -92,8 +93,13 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
    */
   private groupItem(group: GroupNode): vscode.TreeItem {
     const filtering = this.filter.length > 0;
+    // Phases read as section headers: their whole name is highlighted.
+    const label: vscode.TreeItemLabel = {
+      label: group.label,
+      highlights: group.role === 'phase' ? [[0, group.label.length]] : [],
+    };
     const item = new vscode.TreeItem(
-      group.label,
+      label,
       filtering
         ? vscode.TreeItemCollapsibleState.Expanded
         : vscode.TreeItemCollapsibleState.Collapsed,
@@ -101,6 +107,8 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
     item.id = filtering ? `filter:${group.id}` : `${this.collapseEpoch}:${group.id}`;
     item.contextValue = 'passGroup';
     item.description = groupDescription(group);
+    item.iconPath = groupIcon(group);
+    item.tooltip = groupTooltip(group);
     return item;
   }
 
@@ -138,7 +146,7 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
     item.id = `entry:${entry.primary.index}`;
     item.description = this.entryScope(node);
     item.tooltip = this.entryTooltip(entry);
-    item.iconPath = entryIcon(entry);
+    item.iconPath = entryIcon(entry, node.dimmed);
     if (node.dimmed) item.resourceUri = vscode.Uri.from({ scheme: DIM_SCHEME, path: item.id });
     item.contextValue = [
       'passEntry',
@@ -194,18 +202,22 @@ function phaseReasonText(reason: PhaseReason): string {
 }
 
 function groupDescription(group: GroupNode): string {
-  const count = `${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}`;
-  const passes = group.opCount ? `${group.opCount} ops · ${count}` : count;
-  return group.hiddenCount > 0 ? `${passes} · ${group.hiddenCount} unchanged hidden` : passes;
+  const parts = [`${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}`];
+  if (group.opCount) parts.unshift(`${group.opCount} ops`);
+  if (group.hiddenCount > 0) parts.push(`${group.hiddenCount} hidden`);
+  return parts.join(' · ');
 }
 
-function entryIcon(entry: PassEntry): vscode.ThemeIcon {
-  if (entry.primary.header.failed || entry.before?.header.failed) {
-    return new vscode.ThemeIcon('error', new vscode.ThemeColor('list.errorForeground'));
-  }
-  if (entry.isContainer) return new vscode.ThemeIcon('package');
-  if (entry.primary.isInput) return new vscode.ThemeIcon('file-code');
-  return new vscode.ThemeIcon(entry.before && entry.after ? 'diff' : 'circle-small');
+function groupTooltip(group: GroupNode): string {
+  const what =
+    group.role === 'phase'
+      ? `Phase ${group.label}`
+      : group.role === 'run'
+        ? `Passes on ${group.opCount ?? 0} ops (${group.label}), run between two passes on the op above`
+        : `Passes on ${group.label}`;
+  const hidden =
+    group.hiddenCount > 0 ? `, ${group.hiddenCount} unchanged or containers hidden` : '';
+  return `${what}\n${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}${hidden}`;
 }
 
 /** Dims unchanged passes and containers when they are shown. */
