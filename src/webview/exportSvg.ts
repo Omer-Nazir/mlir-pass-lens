@@ -1,0 +1,60 @@
+import { SVG_NS } from './scene';
+
+/** Styles that come from CSS (theme variables, classes) and so must be written into the file. */
+const SHAPE_STYLES = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray'] as const;
+const TEXT_STYLES = ['fill', 'font-family', 'font-size'] as const;
+const MARGIN = 16;
+
+/**
+ * The drawn graph as a standalone SVG file: all of it, not just what the
+ * window shows, with every theme colour and font resolved to a value (CSS
+ * variables mean nothing outside VS Code) on the editor's background.
+ */
+export function exportSvg(
+  svg: SVGSVGElement,
+  layer: SVGGElement,
+  size: { width: number; height: number },
+): string {
+  const copy = document.createElementNS(SVG_NS, 'svg');
+  const width = Math.ceil(size.width + 2 * MARGIN);
+  const height = Math.ceil(size.height + 2 * MARGIN);
+  copy.setAttribute('xmlns', SVG_NS);
+  copy.setAttribute('width', String(width));
+  copy.setAttribute('height', String(height));
+  copy.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const background = document.createElementNS(SVG_NS, 'rect');
+  background.setAttribute('width', '100%');
+  background.setAttribute('height', '100%');
+  background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
+  copy.append(background);
+  for (const part of [svg.querySelector('defs'), layer]) {
+    if (!part) continue;
+    const clone = resolved(part);
+    if (part === layer) clone.setAttribute('transform', `translate(${MARGIN} ${MARGIN})`);
+    copy.append(clone);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(copy)}\n`;
+}
+
+/** A deep copy of an element with computed styles as attributes, and no classes or data. */
+function resolved(original: Element): Element {
+  const clone = document.createElementNS(SVG_NS, original.localName);
+  for (const { name, value } of original.attributes) {
+    if (name !== 'class' && name !== 'style' && !name.startsWith('data-')) {
+      clone.setAttribute(name, value);
+    }
+  }
+  const style = getComputedStyle(original);
+  const names =
+    original.localName === 'text'
+      ? TEXT_STYLES
+      : original.localName === 'rect' || original.localName === 'path'
+        ? SHAPE_STYLES
+        : [];
+  for (const name of names) clone.setAttribute(name, style.getPropertyValue(name));
+  for (const child of original.childNodes) {
+    if (child instanceof Element) clone.append(resolved(child));
+    else if (child.nodeType === Node.TEXT_NODE) clone.append(child.textContent ?? '');
+  }
+  return clone;
+}

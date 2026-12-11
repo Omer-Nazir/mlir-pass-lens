@@ -56,7 +56,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   the view, including undo and source edits, and closes with the view. Dashed
   edges bind a region argument to its operand; dotted edges lead a value into
   the region that captures it. Drag to pan, scroll to zoom. Click a node to
-  put the view's cursor on it; hover it for its full text and types.
+  put the view's cursor on it; hover it for its full text and types. _Export
+  SVG…_ in the graph's title bar saves the whole graph, colours included.
 
 ## Limitation
 

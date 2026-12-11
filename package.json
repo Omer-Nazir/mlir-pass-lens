@@ -312,6 +312,12 @@
         "title": "View as Graph",
         "category": "MLIR Pass Lens",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "mlirPassLens.exportGraphSvg",
+        "title": "Export SVG…",
+        "category": "MLIR Pass Lens",
+        "icon": "$(export)"
       }
     ],
     "menus": {
@@ -487,6 +493,10 @@
         {
           "command": "mlirPassLens.viewAsGraph",
           "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.exportGraphSvg",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
         }
       ],
       "view/item/context": [
@@ -664,6 +674,11 @@
           "command": "mlirPassLens.viewAsGraph",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@4"
+        },
+        {
+          "command": "mlirPassLens.exportGraphSvg",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'",
+          "group": "navigation@1"
         }
       ],
       "editor/context": [

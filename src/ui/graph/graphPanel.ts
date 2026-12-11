@@ -7,11 +7,16 @@ import type { Navigation } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { graphHtml } from './graphHtml';
 
+/** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
+const EXPORT_TIMEOUT_MS = 15_000;
+
 /** The graph webview of one navigation view: it draws what the view shows. */
 export class GraphPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
   /** The page's script listens; until then a model would be lost. */
   private ready = false;
+  /** Waiting for the page's SVG. */
+  private exporting: ((svg: string | undefined) => void) | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -42,15 +47,40 @@ export class GraphPanel implements vscode.Disposable {
         if (message?.type === 'ready') {
           this.ready = true;
           this.post();
+          if (this.exporting) this.send({ type: 'export' });
         } else if (message?.type === 'select') {
           void navigation.revealNode(view, message.id);
+        } else if (message?.type === 'exported') {
+          this.exporting?.(message.svg);
         }
       }),
       this.panel.onDidDispose(() => {
+        this.exporting?.(undefined);
         for (const d of this.disposables) d.dispose();
         onClosed();
       }),
     );
+  }
+
+  /** Whether this panel is the active editor (its title bar is the one showing). */
+  get active(): boolean {
+    return this.panel.active;
+  }
+
+  /** The graph as drawn, as an SVG file; undefined if nothing is drawn within a few seconds. */
+  requestSvg(): Promise<string | undefined> {
+    this.exporting?.(undefined);
+    return new Promise((resolve) => {
+      // A failed layout never answers.
+      const timer = setTimeout(() => done(undefined), EXPORT_TIMEOUT_MS);
+      const done = (svg: string | undefined): void => {
+        clearTimeout(timer);
+        this.exporting = undefined;
+        resolve(svg);
+      };
+      this.exporting = done;
+      if (this.ready) this.send({ type: 'export' });
+    });
   }
 
   reveal(): void {
@@ -63,10 +93,10 @@ export class GraphPanel implements vscode.Disposable {
   }
 
   private post(): void {
-    const message: ToWebview = {
-      type: 'show',
-      model: graphModel(this.view.graph, this.view.state),
-    };
+    this.send({ type: 'show', model: graphModel(this.view.graph, this.view.state) });
+  }
+
+  private send(message: ToWebview): void {
     void this.panel.webview.postMessage(message);
   }
 

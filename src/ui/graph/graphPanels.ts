@@ -1,5 +1,8 @@
+import { homedir } from 'node:os';
+import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
+import { errorText } from '../session';
 import type { NavView } from '../nav/navView';
 import { GraphPanel } from './graphPanel';
 
@@ -17,6 +20,7 @@ export class GraphPanels implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
         this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
       ),
+      vscode.commands.registerCommand('mlirPassLens.exportGraphSvg', () => this.exportActive()),
       navigation.onDidUpdateView((view) => this.panels.get(view)?.update()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
     ];
@@ -34,6 +38,38 @@ export class GraphPanels implements vscode.Disposable {
       view,
       new GraphPanel(view, this.navigation, this.extensionUri, () => this.panels.delete(view)),
     );
+  }
+
+  /** Export SVG: the active graph, as drawn, to a file the user picks. */
+  private async exportActive(): Promise<void> {
+    const panel = [...this.panels.values()].find((p) => p.active);
+    if (!panel) return;
+    // What is on screen now, before the dialog: the view may change meanwhile.
+    const svg = await panel.requestSvg();
+    if (svg === undefined) {
+      void vscode.window.showErrorMessage('Export SVG failed: the graph has not been drawn.');
+      return;
+    }
+    const source = panel.view.source.uri;
+    const folder =
+      source.scheme === 'file'
+        ? vscode.Uri.joinPath(source, '..')
+        : (vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir()));
+    // `%3 · canonicalize.mlir` becomes `3-canonicalize.svg`.
+    const name = basename(panel.view.uri.path, '.mlir')
+      .replace(/[^\w.-]+/g, '-')
+      .replace(/^-|-$/g, '');
+    const target = await vscode.window.showSaveDialog({
+      title: 'Export SVG',
+      defaultUri: vscode.Uri.joinPath(folder, `${name || 'graph'}.svg`),
+      filters: { 'SVG image': ['svg'] },
+    });
+    if (!target) return;
+    try {
+      await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(svg));
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Export SVG failed: ${errorText(error)}`);
+    }
   }
 
   /** Closes the graph of a view no tab shows any more. Closing a graph leaves its view open. */

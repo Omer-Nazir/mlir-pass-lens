@@ -30,6 +30,10 @@ describe('graph messages', () => {
     expect(parseToWebview(json)?.type).toBe('show');
   });
 
+  it('accepts a request for the SVG', () => {
+    expect(parseToWebview({ type: 'export' })).toEqual({ type: 'export' });
+  });
+
   it('ignores malformed messages without throwing', () => {
     const node = MODEL.nodes[0]!;
     for (const bad of [
@@ -48,13 +52,18 @@ describe('graph messages', () => {
     }
   });
 
-  it('accepts ready and node clicks from the webview and nothing else', () => {
+  it('accepts ready, node clicks and the SVG from the webview and nothing else', () => {
     expect(parseFromWebview({ type: 'ready' })).toEqual({ type: 'ready' });
     expect(parseFromWebview({ type: 'select', id: 'op:3' })).toEqual({
       type: 'select',
       id: 'op:3',
     });
     expect(parseFromWebview({ type: 'select', id: 3 })).toBeUndefined();
+    expect(parseFromWebview({ type: 'exported', svg: '<svg/>' })).toEqual({
+      type: 'exported',
+      svg: '<svg/>',
+    });
+    expect(parseFromWebview({ type: 'exported' })).toBeUndefined();
     expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();
   });

@@ -1,17 +1,19 @@
 import { isRecord } from '../typeGuards';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
 
-/** Extension to webview: draw this model. */
-export type ToWebview = { type: 'show'; model: GraphModel };
+/** Extension to webview: draw this model; or send the drawing as an SVG file. */
+export type ToWebview = { type: 'show'; model: GraphModel } | { type: 'export' };
 
-/** Webview to extension: the script is listening, send the model; or a node was clicked. */
-export type FromWebview = { type: 'ready' } | { type: 'select'; id: string };
+/** Webview to extension: the script listens (send the model), a node was clicked, or the SVG asked for. */
+export type FromWebview =
+  { type: 'ready' } | { type: 'select'; id: string } | { type: 'exported'; svg: string };
 
 /** A message for the webview, or undefined for anything malformed. */
 export function parseToWebview(data: unknown): ToWebview | undefined {
   if (!isRecord(data)) return undefined;
   if (data['type'] === 'show' && isModel(data['model']))
     return { type: 'show', model: data['model'] };
+  if (data['type'] === 'export') return { type: 'export' };
   return undefined;
 }
 
@@ -21,6 +23,8 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
   if (data['type'] === 'ready') return { type: 'ready' };
   if (data['type'] === 'select' && typeof data['id'] === 'string')
     return { type: 'select', id: data['id'] };
+  if (data['type'] === 'exported' && typeof data['svg'] === 'string')
+    return { type: 'exported', svg: data['svg'] };
   return undefined;
 }
 

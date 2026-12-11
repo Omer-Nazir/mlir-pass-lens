@@ -1,6 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { GraphModel } from '../core/graph/graphModel';
 import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
+import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
 import { PanZoom } from './panZoom';
@@ -31,6 +32,8 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
 let shown: { model: GraphModel; layout: Layout } | undefined;
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
+/** The newest drawing; an export waits for it. */
+let drawing: Promise<void> = Promise.resolve();
 
 const theme = () => themeKind([...document.body.classList]);
 
@@ -93,7 +96,13 @@ svg.addEventListener('pointerleave', () => tooltip.hide());
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);
-  if (message?.type === 'show') void show(message.model);
+  if (message?.type === 'show') drawing = show(message.model);
+  else if (message?.type === 'export') {
+    void drawing.then(() => {
+      // Nothing drawn (the layout failed): no reply, and the extension says so.
+      if (shown) api.postMessage({ type: 'exported', svg: exportSvg(svg, layer, shown.layout) });
+    });
+  }
 });
 
 // Producer and consumer colours are computed per theme kind, not CSS variables: redraw on a switch.

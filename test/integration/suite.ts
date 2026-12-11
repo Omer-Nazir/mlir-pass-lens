@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
 import { graphModel } from '../../src/core/graph/graphModel';
 import { gapFolded } from '../../src/core/nav/foldState';
@@ -250,6 +250,25 @@ export async function run(): Promise<void> {
   await api.navigation.revealNode(navView, producer.id);
   const cursorLine = vscode.window.activeTextEditor!.selection.active.line;
   assert.ok(view.document.lineAt(cursorLine).text.includes('%0 = arith.addf'));
+  // Export SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
+  const svgFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.svg`);
+  let offered: vscode.SaveDialogOptions | undefined;
+  window.showSaveDialog = async (options) => {
+    offered = options;
+    return vscode.Uri.file(svgFile);
+  };
+  try {
+    await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+    await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
+    const exported = await readFile(svgFile, 'utf8');
+    assert.ok(exported.startsWith('<?xml') && exported.includes('<svg'), exported.slice(0, 80));
+    assert.ok(exported.includes('%0 = arith.addf'), 'node labels exported');
+    assert.ok(!exported.includes('var(--'), 'theme colours resolved');
+    assert.equal(basename(offered!.defaultUri!.path), '1-chain.svg');
+  } finally {
+    window.showSaveDialog = showSaveDialog;
+    await rm(svgFile, { force: true });
+  }
   const viewTab = vscode.window.tabGroups.all
     .flatMap((g) => g.tabs)
     .find(
