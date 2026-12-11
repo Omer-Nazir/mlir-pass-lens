@@ -251,6 +251,13 @@ export async function run(): Promise<void> {
   await api.navigation.revealNode(navView, producer.id);
   const cursorLine = vscode.window.activeTextEditor!.selection.active.line;
   assert.ok(view.document.lineAt(cursorLine).text.includes('%0 = arith.addf'));
+  // Hide from the graph's node menu, then Ctrl+Z in the graph: the node comes back.
+  const nodeIds = () => graphModel(navView.graph, navView.state).nodes.map((n) => n.id);
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'hide' });
+  assert.ok(!nodeIds().includes(producer.id), 'hidden from the graph');
+  await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+  assert.ok(nodeIds().includes(producer.id), 'back after undo in the graph');
   // Export SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
   const svgFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.svg`);
   let offered: vscode.SaveDialogOptions | undefined;

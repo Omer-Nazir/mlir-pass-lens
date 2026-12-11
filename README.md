@@ -73,7 +73,10 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   edges bind a region argument to its operand, or lead a value out of its
   region to the owner's result; dotted edges lead a value into the region
   that captures it. Drag to pan, scroll to zoom. Click a node to
-  put the view's cursor on it; hover it for its full text and types. _Export
+  put the view's cursor on it; hover it for its full text and types. Its ▲ /
+  ▼ badge expands or collapses it as in the text view; right-click it for
+  Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
+  Levels. Ctrl+Z / Ctrl+Y in the graph undo and redo the view. _Export
   SVG…_ in the graph's title bar saves the whole graph, colours included.
   Above 1,000 nodes the graph asks before drawing, since laying it out takes
   a few seconds; a graph too large to show whole opens around the focus.

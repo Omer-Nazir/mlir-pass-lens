@@ -55,6 +55,18 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
+#graph .badge.clickable { cursor: pointer; }
+#node-menu { display: none; position: fixed; z-index: 2; min-width: 12em; padding: 4px 0; border-radius: 4px;
+  background: var(--vscode-menu-background); color: var(--vscode-menu-foreground);
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
+#node-menu button { border: none; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+#node-menu button.item { display: block; width: 100%; padding: 3px 16px; }
+#node-menu .levels { display: flex; align-items: center; gap: 2px; padding: 3px 8px 3px 16px; white-space: nowrap; }
+#node-menu .levels span { margin-right: 6px; }
+#node-menu button.level { padding: 1px 6px; border-radius: 3px; }
+#node-menu button:hover, #node-menu button:focus { outline: none;
+  background: var(--vscode-menu-selectionBackground); color: var(--vscode-menu-selectionForeground); }
 #size-guard { display: none; position: fixed; top: 30%; left: 50%; transform: translateX(-50%); max-width: 32em; padding: 12px 16px;
   background: var(--vscode-editorWidget-background); color: var(--vscode-editorWidget-foreground);
   border: 1px solid var(--vscode-editorWidget-border); border-radius: 4px; font-family: var(--vscode-font-family); }

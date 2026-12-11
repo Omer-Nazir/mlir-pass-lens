@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { type ToWebview, parseFromWebview } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
 import { visibleNodes } from '../../core/nav/navState';
-import type { Navigation } from '../nav/navigation';
+import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { graphHtml } from './graphHtml';
 
@@ -32,7 +32,7 @@ export class GraphPanel implements vscode.Disposable {
 
   constructor(
     readonly view: NavView,
-    navigation: Navigation,
+    private readonly navigation: Navigation,
     extensionUri: vscode.Uri,
     onClosed: () => void,
   ) {
@@ -64,6 +64,13 @@ export class GraphPanel implements vscode.Disposable {
           this.post();
         } else if (message?.type === 'select') {
           void navigation.revealNode(view, message.id);
+        } else if (message?.type === 'toggle') {
+          void this.command(message.id, { kind: 'toggle', way: message.way });
+        } else if (message?.type === 'act') {
+          void this.command(message.id, { kind: message.action });
+        } else if (message?.type === 'levels') {
+          const { way, levels } = message;
+          void this.command(message.id, { kind: 'levels', way, levels });
         } else if (message?.type === 'exported') {
           this.exporting?.(message.svg);
         }
@@ -74,6 +81,28 @@ export class GraphPanel implements vscode.Disposable {
         onClosed();
       }),
     );
+  }
+
+  /** A node's badge or menu was used: change the view, which then redraws the graph. */
+  private async command(id: string, command: NodeCommand): Promise<void> {
+    await this.afterChange(() => this.navigation.nodeCommand(this.view, id, command));
+  }
+
+  /** Undo or redo in the view, from the graph. */
+  stepHistory(direction: 'undo' | 'redo'): Promise<void> {
+    return this.afterChange(() => this.navigation.stepHistory(this.view, direction));
+  }
+
+  /**
+   * Runs a change to the view; if it changed anything, the text view's
+   * folds catch up and the graph takes the keyboard back for the next click.
+   */
+  private async afterChange(change: () => Promise<void>): Promise<void> {
+    const before = this.view.state;
+    await change();
+    if (this.view.state === before) return;
+    await this.navigation.catchUp(this.view);
+    this.panel.reveal(this.panel.viewColumn, false);
   }
 
   /** Whether this panel is the active editor (its title bar is the one showing). */

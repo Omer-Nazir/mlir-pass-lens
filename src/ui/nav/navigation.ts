@@ -23,6 +23,8 @@ import {
   type Target,
   targetAt,
   toggleWay,
+  type BadgeWay,
+  type Levels,
   traceOptions,
   expandLevels,
 } from '../../core/nav/actions';
@@ -50,6 +52,7 @@ import { GapFolds } from './gapFolds';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
 import { type HoverPosition, type LevelsLink, navHover } from './navHover';
+import type { NodeAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 
@@ -68,6 +71,26 @@ const QUESTIONS = {
 /** A state change to apply to a view. */
 /** A view action on the op or value it was asked for on. */
 type Action = (view: NavView, target: Target) => NavState | undefined;
+
+/** The view actions, each applied to a target: the one under the cursor, a hover link's or a graph node's. */
+const actions: Record<string, Action> = {
+  expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
+  expandOperand: (v, t) => (t.operand ? expandProducers(v.graph, v.state, t) : undefined),
+  expandConsumers: (v, t) => expandConsumers(v.graph, v.state, t),
+  collapseProducers: (v, t) => collapseProducers(v.state, t),
+  collapseOperand: (v, t) => collapseOperand(v.state, t),
+  collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
+  focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
+  hide: (v, t) => hideNode(v.state, t),
+  openRegion: (v, t) => openRegion(v.state, t),
+  closeRegion: (v, t) => closeRegion(v.state, t),
+};
+
+/** What the graph does to one of its nodes: its badge, its Levels menu, or another menu action. */
+export type NodeCommand =
+  | { kind: 'toggle'; way: BadgeWay }
+  | { kind: 'levels'; way: BadgeWay; levels: Levels | 'custom' }
+  | { kind: NodeAction };
 
 interface Change {
   state: NavState;
@@ -146,20 +169,8 @@ export class Navigation implements vscode.Disposable {
     );
   }
 
-  /** The view actions, each applied to the target under the cursor. */
+  /** The view actions as commands, each applied to the target under the cursor or a hover link's. */
   private registerActions(): vscode.Disposable[] {
-    const actions: Record<string, Action> = {
-      expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
-      expandOperand: (v, t) => (t.operand ? expandProducers(v.graph, v.state, t) : undefined),
-      expandConsumers: (v, t) => expandConsumers(v.graph, v.state, t),
-      collapseProducers: (v, t) => collapseProducers(v.state, t),
-      collapseOperand: (v, t) => collapseOperand(v.state, t),
-      collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
-      focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
-      hide: (v, t) => hideNode(v.state, t),
-      openRegion: (v, t) => openRegion(v.state, t),
-      closeRegion: (v, t) => closeRegion(v.state, t),
-    };
     return [
       ...Object.entries(actions).map(([name, action]) =>
         vscode.commands.registerCommand(`mlirPassLens.${name}`, (from?: HoverPosition) => {
@@ -229,8 +240,8 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.goToDefinitionAt', (from: HoverPosition) =>
         this.goToDefinition(from),
       ),
-      vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepHistory('undo')),
-      vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepHistory('redo')),
+      vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepActive('undo')),
+      vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepActive('redo')),
       vscode.commands.registerCommand('mlirPassLens.resetView', () =>
         this.withActiveView((view) =>
           this.run(view, () => ({ state: resetView(view.graph, view.state) })),
@@ -377,12 +388,16 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
-  private async stepHistory(direction: 'undo' | 'redo'): Promise<void> {
+  private stepActive(direction: 'undo' | 'redo'): Promise<void> {
     const view = this.activeView();
-    const editor = vscode.window.activeTextEditor;
-    if (!view || !editor) return;
+    return view ? this.stepHistory(view, direction) : Promise.resolve();
+  }
+
+  /** Undo or redo in a view, also while another editor (its graph) has the keyboard. */
+  async stepHistory(view: NavView, direction: 'undo' | 'redo'): Promise<void> {
     await this.run(view, () => {
-      const line = sourceAt(view.rendered, editor.selection.active.line);
+      const editor = this.editorOf(view);
+      const line = editor && sourceAt(view.rendered, editor.selection.active.line);
       const entry =
         direction === 'undo'
           ? view.history.undo(view.state, line)
@@ -549,6 +564,80 @@ export class Navigation implements vscode.Disposable {
     // line), where the next reveal would scroll the view sideways.
     const focus = view.state.focus;
     placeCursor(editor, view, nodeLine(focus.node), focus.value?.span.start ?? 0);
+  }
+
+  /**
+   * Runs a graph action on one of a view's nodes (by node key), as a hover
+   * link on the node's line would. A node the view no longer shows is ignored.
+   */
+  async nodeCommand(view: NavView, key: string, command: NodeCommand): Promise<void> {
+    const from = this.positionOf(view, key);
+    if (!from) return;
+    switch (command.kind) {
+      case 'toggle':
+        return this.runAction(
+          view,
+          (v, t) => toggleWay(v.graph, v.state, t.node, command.way),
+          from,
+        );
+      case 'levels': {
+        const levels = command.levels === 'custom' ? await askLevels(command.way) : command.levels;
+        if (levels === undefined) return;
+        return this.runAction(
+          view,
+          (v, t) => expandLevels(v.graph, v.state, t.node, command.way, levels),
+          from,
+        );
+      }
+      case 'traceToFocus':
+        return this.traceToFocus(from);
+      default:
+        return this.runAction(view, actions[command.kind]!, from);
+    }
+  }
+
+  /**
+   * Where a shown node's line is in the view, at a column that targets the
+   * node itself: its first value's name, else the op's name.
+   */
+  private positionOf(view: NavView, key: string): HoverPosition | undefined {
+    const node = visibleNodes(view.graph, view.state).get(key);
+    const line = node && shownDocLine(view.rendered, nodeLine(node));
+    if (!node || line === undefined) return undefined;
+    const value = definedValues(view.graph, node)[0];
+    const character =
+      value?.span.start ??
+      (node.kind === 'op'
+        ? Math.max(
+            0,
+            view.graph.structure.scanned.clean[node.op.startLine]?.indexOf(node.op.name) ?? 0,
+          )
+        : 0);
+    return { view: viewNumber(view.uri), line, character };
+  }
+
+  /**
+   * Brings a view's folds up to date after a change made from its graph.
+   * Folding works only in the active editor, so a view shown in a tab group
+   * is activated for it; the caller gives the keyboard back.
+   */
+  catchUp(view: NavView): Promise<void> {
+    return this.enqueue(view, async () => {
+      const shown = this.editorOf(view);
+      if (!shown || shown === vscode.window.activeTextEditor) return;
+      const editor = await vscode.window.showTextDocument(view.uri, {
+        viewColumn: shown.viewColumn,
+        preview: false,
+      });
+      await this.activated(editor, view);
+    });
+  }
+
+  /** The editor showing a view, if one is visible. */
+  private editorOf(view: NavView): vscode.TextEditor | undefined {
+    return vscode.window.visibleTextEditors.find(
+      (e) => e.document.uri.toString() === view.uri.toString(),
+    );
   }
 
   /**

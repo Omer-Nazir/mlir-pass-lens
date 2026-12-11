@@ -92,6 +92,8 @@ describe('package.json contributions', () => {
         'mlirPassLens.expandLevels',
         'mlirPassLens.goToDefinition',
         'mlirPassLens.goToDefinitionAt',
+        'mlirPassLens.graphRedo',
+        'mlirPassLens.graphUndo',
         'mlirPassLens.openPass',
         'mlirPassLens.viewActions',
       ].sort(),
@@ -130,10 +132,20 @@ describe('package.json contributions', () => {
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
   });
 
-  it('binds navigation keys only in navigation views', () => {
-    const navKeys = keybindings.filter((k) => k.command !== 'mlirPassLens.navigateValue');
+  it('binds navigation keys only in navigation views and their graphs', () => {
+    const graphKeys = keybindings.filter((k) => k.command.startsWith('mlirPassLens.graph'));
+    for (const k of graphKeys) expect(k.when).toBe("activeWebviewPanelId == 'mlirPassLens.graph'");
+    expect(graphKeys.map((k) => k.key).sort()).toEqual(['ctrl+shift+z', 'ctrl+y', 'ctrl+z']);
+    const navKeys = keybindings.filter(
+      (k) => k.command !== 'mlirPassLens.navigateValue' && !graphKeys.includes(k),
+    );
     for (const k of navKeys) expect(k.when).toContain('resourceScheme == mlir-pass-lens-nav');
-    expect(keybindings.map((k) => k.key).sort()).toEqual(
+    expect(
+      keybindings
+        .filter((k) => !graphKeys.includes(k))
+        .map((k) => k.key)
+        .sort(),
+    ).toEqual(
       [
         'alt+down',
         'alt+enter',

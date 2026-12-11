@@ -1,9 +1,11 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import type { GraphModel } from '../core/graph/graphModel';
+import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
+import { badgeWay, menuEntries } from './nodeActions';
+import { NodeMenu } from './nodeMenu';
 import { PanZoom } from './panZoom';
 import { arrowMarker, drawScene, type Metrics, nodeSize, SVG_NS } from './scene';
 import { SizeGuard } from './sizeGuard';
@@ -30,9 +32,14 @@ const guard = new SizeGuard(document.body, (nodes) => {
   setStatus(`Laying out ${nodes.toLocaleString('en-US')} nodes…`);
   api.postMessage({ type: 'drawAnyway' });
 });
+const menu = new NodeMenu(document.body, (message) => api.postMessage(message));
 const panZoom = new PanZoom(svg, layer, (x, y) => {
-  const id = nodeIdAt(document.elementFromPoint(x, y));
-  if (id !== undefined) api.postMessage({ type: 'select', id });
+  const target = document.elementFromPoint(x, y);
+  const node = nodeAt(target);
+  if (!node) return;
+  // On the badge: expand or collapse that way, as the text view's badge does.
+  const way = target instanceof Element && target.closest('.badge') ? badgeWay(node) : undefined;
+  api.postMessage(way ? { type: 'toggle', id: node.id, way } : { type: 'select', id: node.id });
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
@@ -104,24 +111,35 @@ async function show(model: GraphModel): Promise<void> {
   }
 }
 
-/** The id of the node an element belongs to, if any. */
-function nodeIdAt(target: EventTarget | null): string | undefined {
-  const node = target instanceof Element ? target.closest('.node') : null;
-  return node instanceof SVGElement ? node.dataset['id'] : undefined;
+/** The shown node an element belongs to, if any. */
+function nodeAt(target: EventTarget | null): GraphNode | undefined {
+  const element = target instanceof Element ? target.closest('.node') : null;
+  const id = element instanceof SVGElement ? element.dataset['id'] : undefined;
+  return id === undefined ? undefined : shown?.model.nodes.find((n) => n.id === id);
 }
 
 svg.addEventListener('pointermove', (e) => {
-  const id = panZoom.dragging ? undefined : nodeIdAt(e.target);
-  const node = id === undefined ? undefined : shown?.model.nodes.find((n) => n.id === id);
+  const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
   if (node) tooltip.show(tooltipText(node), e.clientX, e.clientY);
   else tooltip.hide();
+});
+// A node's own menu, not the page's.
+svg.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const node = nodeAt(e.target);
+  if (!node) return;
+  tooltip.hide();
+  menu.show(menuEntries(node), e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => tooltip.hide());
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);
-  if (message?.type === 'show') drawing = show(message.model);
-  else if (message?.type === 'tooLarge') {
+  if (message?.type === 'show') {
+    // The menu was for the old drawing.
+    menu.hide();
+    drawing = show(message.model);
+  } else if (message?.type === 'tooLarge') {
     // What was drawn no longer matches the view: show the warning instead.
     latest++;
     shown = undefined;

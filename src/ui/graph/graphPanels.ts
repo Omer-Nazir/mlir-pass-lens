@@ -21,6 +21,13 @@ export class GraphPanels implements vscode.Disposable {
         this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
       ),
       vscode.commands.registerCommand('mlirPassLens.exportGraphSvg', () => this.exportActive()),
+      // Ctrl+Z / Ctrl+Y while a graph has the keyboard: its view's undo and redo.
+      vscode.commands.registerCommand('mlirPassLens.graphUndo', () =>
+        this.activePanel()?.stepHistory('undo'),
+      ),
+      vscode.commands.registerCommand('mlirPassLens.graphRedo', () =>
+        this.activePanel()?.stepHistory('redo'),
+      ),
       navigation.onDidUpdateView((view) => this.panels.get(view)?.update()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
     ];
@@ -40,9 +47,13 @@ export class GraphPanels implements vscode.Disposable {
     );
   }
 
+  private activePanel(): GraphPanel | undefined {
+    return [...this.panels.values()].find((p) => p.active);
+  }
+
   /** Export SVG: the active graph, as drawn, to a file the user picks. */
   private async exportActive(): Promise<void> {
-    const panel = [...this.panels.values()].find((p) => p.active);
+    const panel = this.activePanel();
     if (!panel) return;
     // What is on screen now, before the dialog: the view may change meanwhile.
     const svg = await panel.requestSvg();

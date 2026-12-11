@@ -1,5 +1,12 @@
 import { isRecord } from '../typeGuards';
+import type { BadgeWay } from '../nav/actions';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
+
+/** What a node's menu can do; each is the navigation view action of that name. */
+export type NodeAction = 'focusHere' | 'traceToFocus' | 'hide' | 'openRegion' | 'closeRegion';
+
+/** How many levels a Levels choice expands; `custom` asks. */
+export type LevelsChoice = number | 'all' | 'custom';
 
 /**
  * Extension to webview: draw this model; or the view shows more nodes than
@@ -13,11 +20,16 @@ export type ToWebview =
 
 /**
  * Webview to extension: the script listens (send the model), a node was
- * clicked, draw a large graph anyway, or the SVG asked for.
+ * clicked, its badge was clicked (expand or collapse that way), a menu
+ * action or a number of levels was chosen on it, draw a large graph
+ * anyway, or the SVG asked for.
  */
 export type FromWebview =
   | { type: 'ready' }
   | { type: 'select'; id: string }
+  | { type: 'toggle'; id: string; way: BadgeWay }
+  | { type: 'act'; id: string; action: NodeAction }
+  | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
   | { type: 'exported'; svg: string };
 
@@ -38,10 +50,42 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
   if (data['type'] === 'ready') return { type: 'ready' };
   if (data['type'] === 'select' && typeof data['id'] === 'string')
     return { type: 'select', id: data['id'] };
+  if (data['type'] === 'toggle' && typeof data['id'] === 'string' && isWay(data['way']))
+    return { type: 'toggle', id: data['id'], way: data['way'] };
+  if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))
+    return { type: 'act', id: data['id'], action: data['action'] };
+  if (
+    data['type'] === 'levels' &&
+    typeof data['id'] === 'string' &&
+    isWay(data['way']) &&
+    isLevels(data['levels'])
+  )
+    return { type: 'levels', id: data['id'], way: data['way'], levels: data['levels'] };
   if (data['type'] === 'drawAnyway') return { type: 'drawAnyway' };
   if (data['type'] === 'exported' && typeof data['svg'] === 'string')
     return { type: 'exported', svg: data['svg'] };
   return undefined;
+}
+
+const WAYS: readonly unknown[] = ['producers', 'consumers'] satisfies BadgeWay[];
+const ACTIONS: readonly unknown[] = [
+  'focusHere',
+  'traceToFocus',
+  'hide',
+  'openRegion',
+  'closeRegion',
+] satisfies NodeAction[];
+
+function isWay(value: unknown): value is BadgeWay {
+  return WAYS.includes(value);
+}
+
+function isAction(value: unknown): value is NodeAction {
+  return ACTIONS.includes(value);
+}
+
+function isLevels(value: unknown): value is LevelsChoice {
+  return value === 'all' || value === 'custom' || (isCount(value) && value > 0);
 }
 
 function isCount(value: unknown): value is number {
@@ -71,6 +115,9 @@ function isNode(v: unknown): v is GraphNode {
     (v['level'] === undefined || typeof v['level'] === 'number') &&
     typeof v['chainEnd'] === 'boolean' &&
     typeof v['expanded'] === 'boolean' &&
+    Array.isArray(v['ways']) &&
+    v['ways'].every(isWay) &&
+    (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
     typeof v['focus'] === 'boolean' &&
     typeof v['traced'] === 'boolean' &&
     typeof v['summary'] === 'string' &&

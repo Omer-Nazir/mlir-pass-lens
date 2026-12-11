@@ -1,12 +1,14 @@
 import { stripLocations } from '../dump/locations';
-import { isExpanded } from '../nav/actions';
+import { type BadgeWay, canOpenRegion, isExpanded } from '../nav/actions';
 import {
   boundValue,
+  consumerPoints,
   type Node,
   nodeKey,
   nodeLine,
   nodeOfValue,
   nodeOpName,
+  producerPoints,
   type Role,
 } from '../nav/dataflow';
 import { isChainEnd, nodeTint } from '../nav/lineStyles';
@@ -33,8 +35,12 @@ export interface GraphNode {
   level: number | undefined;
   /** A producer with no producers at all, or a consumer with no consumers. */
   chainEnd: boolean;
-  /** Whether the way its badge points (producers or consumers) is expanded; ops only. */
+  /** Whether the way its badge points (producers or consumers) is expanded. */
   expanded: boolean;
+  /** The ways it can be expanded at all: the focus offers several levels of each. */
+  ways: BadgeWay[];
+  /** A region op that can be opened (`closed`) or closed again (`open`). */
+  region: 'closed' | 'open' | undefined;
   focus: boolean;
   traced: boolean;
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
@@ -86,7 +92,12 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       role,
       level,
       chainEnd: isChainEnd(graph, node, role),
-      expanded: node.kind === 'op' && way !== undefined && isExpanded(graph, state, node, way),
+      expanded: way !== undefined && isExpanded(graph, state, node, way),
+      ways: [
+        ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
+        ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
+      ],
+      region: state.opened.has(id) ? 'open' : canOpenRegion(state, node) ? 'closed' : undefined,
       focus: id === focusKey,
       traced: traced?.has(id) ?? false,
       summary: summary(graph, node),

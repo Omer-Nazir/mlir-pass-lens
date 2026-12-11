@@ -275,6 +275,16 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.graphUndo",
+        "title": "Undo in Graph",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.graphRedo",
+        "title": "Redo in Graph",
+        "category": "MLIR Pass Lens"
+      },
+      {
         "command": "mlirPassLens.openInNewView",
         "title": "Open in New View",
         "category": "MLIR Pass Lens"
@@ -517,6 +527,14 @@
         },
         {
           "command": "mlirPassLens.viewActions",
+          "when": "false"
+        },
+        {
+          "command": "mlirPassLens.graphUndo",
+          "when": "false"
+        },
+        {
+          "command": "mlirPassLens.graphRedo",
           "when": "false"
         },
         {
@@ -1031,6 +1049,23 @@
       }
     ],
     "keybindings": [
+      {
+        "command": "mlirPassLens.graphUndo",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+      },
+      {
+        "command": "mlirPassLens.graphRedo",
+        "key": "ctrl+y",
+        "mac": "cmd+shift+z",
+        "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+      },
+      {
+        "command": "mlirPassLens.graphRedo",
+        "key": "ctrl+shift+z",
+        "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+      },
       {
         "command": "mlirPassLens.undo",
         "key": "ctrl+z",

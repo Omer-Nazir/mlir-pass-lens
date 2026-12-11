@@ -12,6 +12,8 @@ const MODEL: GraphModel = {
       level: undefined,
       chainEnd: false,
       expanded: false,
+      ways: ['producers'],
+      region: undefined,
       focus: true,
       traced: false,
       summary: '%0 = arith.negf %a : f32',
@@ -53,6 +55,8 @@ describe('graph messages', () => {
       { type: 'show', model: { nodes: {}, edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, role: 'boss' }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, types: [{ name: 1 }] }], edges: [] } },
+      { type: 'show', model: { nodes: [{ ...node, ways: ['sideways'] }], edges: [] } },
+      { type: 'show', model: { nodes: [{ ...node, region: 'ajar' }], edges: [] } },
       { type: 'show', model: { nodes: [], edges: [{ source: 'a', target: 'b', kind: 'x' }] } },
     ]) {
       expect(parseToWebview(bad)).toBeUndefined();
@@ -74,5 +78,36 @@ describe('graph messages', () => {
     expect(parseFromWebview({ type: 'drawAnyway' })).toEqual({ type: 'drawAnyway' });
     expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();
+  });
+
+  it('accepts badge toggles, menu actions and levels on a node, and nothing malformed', () => {
+    expect(parseFromWebview({ type: 'toggle', id: 'op:3', way: 'consumers' })).toEqual({
+      type: 'toggle',
+      id: 'op:3',
+      way: 'consumers',
+    });
+    expect(parseFromWebview({ type: 'act', id: 'op:3', action: 'openRegion' })).toEqual({
+      type: 'act',
+      id: 'op:3',
+      action: 'openRegion',
+    });
+    for (const levels of [3, 'all', 'custom'] as const) {
+      expect(parseFromWebview({ type: 'levels', id: 'op:3', way: 'producers', levels })).toEqual({
+        type: 'levels',
+        id: 'op:3',
+        way: 'producers',
+        levels,
+      });
+    }
+    for (const bad of [
+      { type: 'toggle', id: 'op:3', way: 'up' },
+      { type: 'toggle', way: 'producers' },
+      { type: 'act', id: 'op:3', action: 'delete' },
+      { type: 'levels', id: 'op:3', way: 'producers', levels: 0 },
+      { type: 'levels', id: 'op:3', way: 'producers', levels: 2.5 },
+      { type: 'levels', id: 'op:3', way: 'producers', levels: 'many' },
+    ]) {
+      expect(parseFromWebview(bad)).toBeUndefined();
+    }
   });
 });

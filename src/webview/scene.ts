@@ -1,6 +1,7 @@
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import { badgeText } from '../ui/nav/badgeText';
 import type { Layout, Point } from './layout';
+import { badgeWay } from './nodeActions';
 import { nodeColors, type ThemeKind } from './nodeColors';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -97,7 +98,10 @@ function drawNode(
   tint.style.setProperty('fill', colors.background);
   tint.style.setProperty('stroke', colors.foreground);
   const badge = text(PAD_X, box.height / 2, badgeText(node));
-  badge.setAttribute('class', 'badge');
+  // A badge that expands or collapses gets its way; a click on it does that.
+  const way = badgeWay(node);
+  badge.setAttribute('class', way ? 'badge clickable' : 'badge');
+  if (way) badge.dataset['way'] = way;
   badge.style.setProperty('fill', colors.foreground);
   const badgeWidth = metrics.measure(badgeText(node));
   const label = text(PAD_X + badgeWidth + BADGE_GAP, box.height / 2, node.label);
