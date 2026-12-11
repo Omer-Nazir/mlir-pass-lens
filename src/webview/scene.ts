@@ -86,14 +86,15 @@ export function drawScene(
     if (box) regions.append(drawRegion(node, box, theme, metrics));
   }
   const edges = document.createElementNS(SVG_NS, 'g');
-  for (const edge of layout.edges) {
-    if (edge.points.length < 2) continue;
+  layout.edges.forEach((edge, index) => {
+    if (edge.points.length < 2) return;
     const path = document.createElementNS(SVG_NS, 'path');
+    path.dataset['index'] = String(index);
     path.setAttribute('d', pathOf(edge.points));
     path.setAttribute('class', `edge edge-${edge.kind}`);
     path.setAttribute('marker-end', 'url(#arrow)');
     edges.append(path);
-  }
+  });
   const nodes = document.createElementNS(SVG_NS, 'g');
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);

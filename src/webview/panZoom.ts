@@ -77,6 +77,10 @@ export class PanZoom {
     return { width, height };
   }
 
+  get current(): View {
+    return this.view;
+  }
+
   get dragging(): boolean {
     return this.drag?.moved ?? false;
   }

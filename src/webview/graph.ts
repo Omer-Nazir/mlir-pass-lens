@@ -10,6 +10,8 @@ import { PanZoom } from './panZoom';
 import { arrowMarker, drawScene, type Metrics, nodeSize, regionFrame, SVG_NS } from './scene';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
+import { changes } from './redrawChanges';
+import { animate } from './transitions';
 import { tooltipText } from './tooltipText';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
@@ -101,6 +103,7 @@ async function show(model: GraphModel): Promise<void> {
     );
     if (request !== latest) return;
     const previous = shown;
+    const viewBefore = panZoom.current;
     shown = { model, layout };
     drawScene(layer, model, layout, theme(), metrics);
     setStatus('');
@@ -114,6 +117,8 @@ async function show(model: GraphModel): Promise<void> {
     const before = focus === undefined ? undefined : previous.layout.boxes.get(focus);
     if (before && after) panZoom.keep(centre(before), centre(after));
     else if (after) panZoom.centre(centre(after));
+    // What still moved on screen glides there, so the eye can follow it.
+    animate(layer, layout, changes(previous.layout, viewBefore, layout, panZoom.current));
   } catch (error) {
     if (request !== latest) return;
     setStatus(
