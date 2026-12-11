@@ -24,7 +24,10 @@ export class PassListView implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private filterText = '';
 
-  constructor(private readonly session: Session) {
+  constructor(
+    private readonly session: Session,
+    private readonly extensionUri: vscode.Uri,
+  ) {
     this.provider = new PassListProvider(session);
     this.view = vscode.window.createTreeView('mlirPassLens.passList', {
       treeDataProvider: this.provider,
@@ -94,6 +97,12 @@ export class PassListView implements vscode.Disposable {
       command('mlirPassLens.showUnchanged', () => this.setShowUnchanged(true)),
       command('mlirPassLens.hideUnchanged', () => this.setShowUnchanged(false)),
       command('mlirPassLens.collapseAll', () => this.provider.collapseAll()),
+      command('mlirPassLens.showDumpFlags', () =>
+        vscode.commands.executeCommand(
+          'markdown.showPreview',
+          vscode.Uri.joinPath(this.extensionUri, 'media', 'dump-flags.md'),
+        ),
+      ),
     ];
   }
 

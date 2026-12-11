@@ -26,6 +26,7 @@ const ids = new Set(commands.map((c) => c.command));
 const EXPECTED_COMMANDS = [
   'Open Dump File…',
   'Open Dump Folder…',
+  'Show Dump Flags',
   'Filter',
   'Clear Filter',
   'Group By…',
