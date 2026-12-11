@@ -262,3 +262,54 @@ export function insOutsBindings(
   }
   return bindings.length > 0 && bindings.length === argumentCount ? bindings : undefined;
 }
+
+/**
+ * Maps region arguments declared in an op's header after its operands, as
+ * in `flow.dispatch.workgroups(%0, %1) : ... = (%arg2: ..., %arg3: ...)`,
+ * to the operands of the op's first parenthesized list, in order. Arguments
+ * past that list (the op's results) stay plain boundaries. Undefined when
+ * the list holds no operands (a `func.func` signature declares, it doesn't use).
+ */
+export function operandListBindings(
+  clean: readonly string[],
+  start: number,
+  end: number,
+  header: ParsedHeader,
+): ArgumentBinding[] | undefined {
+  const text = joinLines(clean, start, end).value;
+  const from = RESULT_LIST.exec(text)?.[0].length ?? 0;
+  const names: string[] = [];
+  const stack: string[] = [];
+  let listDone = false;
+  for (let i = from; i < text.length && !listDone; i++) {
+    const c = text[i]!;
+    if (c === '"') {
+      i = text.indexOf('"', i + 1);
+      if (i < 0) break;
+    } else if ('([{<'.includes(c)) {
+      stack.push(c);
+    } else if (')]}>'.includes(c)) {
+      // `->` is not a closer.
+      if (c === '>' && text[i - 1] === '-') continue;
+      stack.pop();
+      if (c === ')' && stack.length === 0) listDone = true;
+    } else if (c === ':' && stack.length === 0) {
+      break;
+    } else if (c === '%' && stack.length === 1 && stack[0] === '(') {
+      const name = /^%[\w$.-]+(?:#\d+)?/.exec(text.slice(i))?.[0];
+      if (name) {
+        names.push(name);
+        i += name.length - 1;
+      }
+    }
+  }
+  const used = new Set<number>();
+  const bindings: ArgumentBinding[] = [];
+  for (const name of names) {
+    const operand = header.operands.findIndex((s, k) => s.name === name && !used.has(k));
+    if (operand < 0) return undefined;
+    used.add(operand);
+    bindings.push({ operand, kind: 'ins' });
+  }
+  return bindings.length > 0 ? bindings : undefined;
+}

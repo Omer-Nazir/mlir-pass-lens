@@ -2,6 +2,7 @@ import {
   type ArgumentBinding,
   type Declaration,
   insOutsBindings,
+  operandListBindings,
   type OperandSlot,
   parseLabel,
   parseOpHeader,
@@ -143,9 +144,13 @@ export function buildGraph(text: string): SsaGraph {
         let typedIndex = 0;
         const args: Value[] = [];
         const regionArgs =
-          block === entry && block.labelLine !== undefined
-            ? insOutsBindings(header, typedCount)
-            : undefined;
+          block !== entry
+            ? undefined
+            : block.labelLine !== undefined
+              ? insOutsBindings(header, typedCount)
+              : header.declarations.length > 0
+                ? operandListBindings(clean, op.startLine, op.headerEndLine, header)
+                : undefined;
         declarations.forEach((declaration, index) => {
           let binding: (ArgumentBinding & { op: Op }) | undefined;
           if (declaration.kind === 'binding' && declaration.boundOperand !== undefined) {

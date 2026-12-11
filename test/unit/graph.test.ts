@@ -100,6 +100,25 @@ describe('buildGraph', () => {
     expect(valueAt(g, 4, '%in_0').def).toMatchObject({ binding: { operand: 1, kind: 'ins' } });
   });
 
+  it('binds region arguments declared after the operands to them, in order', () => {
+    const g = graphOf(
+      'func.func @f(%arg0: f32, %arg1: f32) -> f32 {', // 0
+      '  %r = flow.dispatch.workgroups[%w](%arg0, %arg1) : (f32, f32) -> f32 =', // 1
+      '      (%a: f32, %b: f32, %out: f32) {', // 2
+      '    flow.return', // 3
+      '  }',
+      '  return %r : f32',
+      '}',
+    );
+    const operands = g.info[opAt(g, 1).id]!.header.operands.map((s) => s.name);
+    expect(operands).toEqual(['%w', '%arg0', '%arg1']);
+    expect(valueAt(g, 2, '%a').def).toMatchObject({ binding: { operand: 1, kind: 'ins' } });
+    expect(valueAt(g, 2, '%b').def).toMatchObject({ binding: { operand: 2, kind: 'ins' } });
+    // The result's argument, and a signature that declares without using, stay boundaries.
+    expect(valueAt(g, 2, '%out').def).toMatchObject({ binding: undefined });
+    expect(valueAt(g, 0, '%arg0').def).toMatchObject({ binding: undefined });
+  });
+
   it('gives no binding when region argument and operand counts differ', () => {
     const g = graphOf(
       '%g = linalg.generic ins(%a : f32) outs(%c : f32) {',
