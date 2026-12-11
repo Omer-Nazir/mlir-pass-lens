@@ -5,7 +5,7 @@ import { readSetting, updateSetting } from '../settings';
 const SETTING = 'diff.stripLocations';
 
 /**
- * The Strip Locations toggle for diffs opened by the extension (SPEC §4):
+ * The Strip Locations toggle for diffs opened by the extension:
  * the setting, its title-bar commands, and the context keys that show the
  * toggle only when a side of the active diff contains locations.
  */

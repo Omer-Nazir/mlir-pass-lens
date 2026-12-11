@@ -3,7 +3,7 @@ import type { Op } from '../ssa/structure';
 
 /**
  * A node of the navigation graph: an op, or a block argument (which has no
- * producer op and is shown where it is declared, SPEC §6.4).
+ * producer op and is shown where it is declared).
  */
 export type Node = { kind: 'op'; op: Op } | { kind: 'argument'; value: Value };
 
@@ -19,7 +19,7 @@ export function nodeOfValue(value: Value): Node {
 }
 
 /**
- * An expansion point (SPEC §5.4). Producer points are an op (all its
+ * An expansion point. Producer points are an op (all its
  * operands and captures), one operand slot, or a bound block argument (walk
  * through to its operand). Consumer points are values (results, or a block
  * argument).
@@ -160,7 +160,7 @@ export function nodeLine(node: Node): number {
 }
 
 /**
- * Roles relative to the focus in the whole data-flow graph (SPEC §5.5),
+ * Roles relative to the focus in the whole data-flow graph,
  * independent of how a node was revealed: producers are what the focus
  * depends on transitively, consumers what depends on it; anything else is
  * related.

@@ -6,7 +6,7 @@ import { type NavState, visibleNodes } from './navState';
 import { blockLabelLines, nodeLines, opFrameLines, range } from './nodeLines';
 import { type RenderedView, renderView } from './render';
 
-/** A line revealed because a visible value is captured into a visible op's region (SPEC §5.3). */
+/** A line revealed because a visible value is captured into a visible op's region. */
 interface UseSite {
   line: number;
   /** Columns of the captured name, for the underline. */
@@ -29,7 +29,7 @@ export interface ViewLines {
   shown: Set<number>;
 }
 
-/** Works out which source lines a view shows and why (SPEC §5.2, §5.3). */
+/** Works out which source lines a view shows and why. */
 export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
   const visible = visibleNodes(graph, state);
   const byLine = new Map<number, Node>();

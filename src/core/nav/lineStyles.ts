@@ -24,7 +24,7 @@ export interface Span {
   end: number;
 }
 
-/** How each document line of a view is styled (SPEC §5.5, §7.3). All lines are document lines. */
+/** How each document line of a view is styled. All lines are document lines. */
 export interface LineStyles {
   /** Line background in the role's colour, for lines that show an op. */
   roleLines: Map<number, Role>;
@@ -37,7 +37,7 @@ export interface LineStyles {
   /** Body lines of visible region ops, by the owner's role. */
   regionBars: Map<number, Role>;
   useSites: (Span & { role: Role })[];
-  /** Lines of traced ops: they get the trace outline (SPEC §5.7). */
+  /** Lines of traced ops: they get the trace outline. */
   traceLines: Set<number>;
   /** Region argument labels; coloured by the operand's role when it is visible. */
   argumentLabels: { line: number; column: number; text: string; role: Role | undefined }[];

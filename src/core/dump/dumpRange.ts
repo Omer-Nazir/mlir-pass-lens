@@ -1,7 +1,7 @@
 import { isHeaderLine } from './header';
 
 /**
- * The lines of the dump that contains `line` (SPEC §5.1, §6): from the line
+ * The lines of the dump that contains `line`: from the line
  * after the header before it to the line before the next header. A text
  * without headers is analysed whole.
  */

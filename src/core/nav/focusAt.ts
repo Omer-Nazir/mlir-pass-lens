@@ -18,7 +18,7 @@ export function opAtLine(graph: SsaGraph, line: number): Op | undefined {
 }
 
 /**
- * The focus for a cursor (SPEC §5.1): the SSA value under it, otherwise the
+ * The focus for a cursor: the SSA value under it, otherwise the
  * op on its line, meaning its first result, or the op itself when it has no
  * results.
  */

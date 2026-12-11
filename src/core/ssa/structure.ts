@@ -52,7 +52,7 @@ export interface IrStructure {
 }
 
 /**
- * Builds ops, regions and blocks from statements (SPEC §6.3). Ops are
+ * Builds ops, regions and blocks from statements. Ops are
  * recognised by structure: inside a region, every statement that isn't a
  * block label or a closing `}` is an op.
  */
@@ -126,7 +126,7 @@ function newBlock(region: Region): Block {
 
 /**
  * The quoted name of the generic form, otherwise the first token after the
- * results (SPEC §6.3). A name without a dot gets the enclosing op's dialect.
+ * results. A name without a dot gets the enclosing op's dialect.
  */
 function opName(line: string, enclosing: Op | undefined): string {
   const name = opNameOfLine(line.trimStart());

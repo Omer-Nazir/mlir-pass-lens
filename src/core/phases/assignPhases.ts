@@ -34,7 +34,7 @@ interface Unit {
   candidate: Candidate | undefined;
 }
 
-/** Assigns `(run, phase)` to every dump following SPEC §3.2.1. */
+/** Assigns `(run, phase)` to every dump following the profile's rules. */
 export function assignPhases(dumps: readonly Dump[], profile: PhaseProfile): PhaseAssignment {
   const order = new Map(profile.phases.map((p, i) => [p, i]));
   const rank = (phase: string): number => order.get(phase) ?? -1;

@@ -1,7 +1,7 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import { boundValue } from './dataflow';
 
-/** A `← %3` / `← %4 (out)` label after a region argument (SPEC §5.2). Lines are source lines. */
+/** A `← %3` / `← %4 (out)` label after a region argument. Lines are source lines. */
 interface ArgumentLabel {
   line: number;
   /** Where the argument's type ends: the label goes there. */

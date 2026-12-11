@@ -1,5 +1,5 @@
 /**
- * Reads the SSA names of an op header or block label (SPEC §6.1, §6.4) from
+ * Reads the SSA names of an op header or block label from
  * clean lines (strings and comments blanked), keeping positions.
  */
 
@@ -246,7 +246,7 @@ export interface ArgumentBinding {
 
 /**
  * Maps the arguments of a region's entry block to the op's `ins(...)` then
- * `outs(...)` operands, in order (SPEC §6.4). Undefined when the op has no
+ * `outs(...)` operands, in order. Undefined when the op has no
  * such operands or the counts don't match: the arguments stay plain
  * boundaries.
  */

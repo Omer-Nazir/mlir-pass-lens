@@ -8,7 +8,7 @@ const decoder = new TextDecoder('utf-8');
 
 /**
  * Hash of a dump's text with trailing whitespace and locations normalised
- * away (SPEC §3.3). Works on byte ranges so a 200 MB file is hashed without
+ * away. Works on byte ranges so a 200 MB file is hashed without
  * decoding most of it: only lines that mention `loc(` or start with `#loc`
  * are turned into strings.
  */

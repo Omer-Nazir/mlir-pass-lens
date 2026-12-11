@@ -2,7 +2,7 @@ import { isLocAlias } from '../dump/locations';
 import { stringLiteralEnd } from '../dump/stringLiteral';
 
 /**
- * Splits MLIR text into statements (SPEC §6.2). Error tolerant: any text
+ * Splits MLIR text into statements. Error tolerant: any text
  * becomes some sequence of statements, never an exception.
  */
 
@@ -79,7 +79,7 @@ export function scanText(text: string): ScannedText {
     if (regionTails.length === 0 && ALIAS_DEF.test(code)) {
       const end = continuationEnd(clean, i, []);
       const name = ALIAS_DEF.exec(code)![1]!;
-      // Locations are not aliases a reader needs (SPEC §6.2).
+      // Locations are not aliases a reader needs.
       if (!isLocAlias(name)) {
         aliases.push({
           name,

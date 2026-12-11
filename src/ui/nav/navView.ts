@@ -17,7 +17,7 @@ export interface NavSource {
 }
 
 /**
- * One navigation view (SPEC §5): its source, the graph built once from it,
+ * One navigation view: its source, the graph built once from it,
  * the state, and the document rendered from them.
  */
 export class NavView {

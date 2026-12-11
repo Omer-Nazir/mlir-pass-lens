@@ -4,7 +4,7 @@ interface HistoryEntry<T> {
   subjectLine: number | undefined;
 }
 
-/** Per-view undo/redo (SPEC §5.8): every change pushes the previous state. */
+/** Per-view undo/redo: every change pushes the previous state. */
 export class History<T> {
   private undoStack: HistoryEntry<T>[] = [];
   private redoStack: HistoryEntry<T>[] = [];

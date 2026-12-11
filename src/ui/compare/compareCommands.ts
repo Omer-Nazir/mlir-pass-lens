@@ -12,7 +12,7 @@ interface DiffSide {
   label: string;
 }
 
-/** Opens VS Code's diff editor, earlier dump on the left (SPEC §4). */
+/** Opens VS Code's diff editor, earlier dump on the left. */
 async function openDiff(
   session: Session,
   left: DiffSide,
@@ -85,7 +85,7 @@ function sharedScope(a: PassEntry, b: PassEntry): string {
   return left === scopeLabel(b.primary.header.scope) ? left : '';
 }
 
-/** Compares two entries; the earlier one is always on the left (SPEC §4). */
+/** Compares two entries; the earlier one is always on the left. */
 export async function compareEntries(session: Session, a: PassEntry, b: PassEntry): Promise<void> {
   const [left, right] = a.primary.index <= b.primary.index ? [a, b] : [b, a];
   await openDiff(session, entrySide(left), entrySide(right), sharedScope(left, right));

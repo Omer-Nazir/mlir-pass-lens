@@ -17,7 +17,7 @@ function shownLines(): string[] {
 }
 
 /**
- * The integration test of SPEC §9: load a fixture, open a diff, open a
+ * The integration test: load a fixture, open a diff, open a
  * navigation view (and run one action and its undo).
  */
 export async function run(): Promise<void> {

@@ -17,7 +17,7 @@ export type ValueDef =
       block: Block;
       index: number;
       declaration: Declaration;
-      /** The operand it stands for (SPEC §6.4); producer walks continue there. */
+      /** The operand it stands for; producer walks continue there. */
       binding: (ArgumentBinding & { op: Op }) | undefined;
     };
 
@@ -35,7 +35,7 @@ export interface Value {
 
 /**
  * A use of a value. `op` is the user in the graph, always in the value's
- * region; when the value is captured into a region (SPEC §6.6), `op` is the
+ * region; when the value is captured into a region, `op` is the
  * region's owner and `site` is the inner op that names it.
  */
 export interface Use {
@@ -217,7 +217,7 @@ export interface Producer {
   captured: boolean;
 }
 
-/** An op's producers: its operands' values, then the values it captures (SPEC §6.1). */
+/** An op's producers: its operands' values, then the values it captures. */
 export function producersOf(graph: SsaGraph, op: Op): Producer[] {
   const info = graph.info[op.id]!;
   const producers = new Map<Value, Producer>();

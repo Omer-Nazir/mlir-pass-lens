@@ -3,7 +3,7 @@ import { buildGraph, type SsaGraph, type Value } from './graph';
 import type { Block, Op } from './structure';
 
 /**
- * The graph of one navigation view (SPEC §6 intro): built once, read by
+ * The graph of one navigation view: built once, read by
  * every expand, collapse, trace and undo, and rebuilt only when the text
  * actually changes.
  */

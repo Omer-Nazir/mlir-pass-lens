@@ -13,7 +13,7 @@ export const DUMP_SCHEME = 'mlir-pass-lens-dump';
 
 /** How a dump is shown; encoded in the URI query so each variant is its own document. */
 export interface DumpView {
-  /** Show only this op, extracted from the dump of an enclosing scope (SPEC §4). */
+  /** Show only this op, extracted from the dump of an enclosing scope. */
   extract?: Scope[];
   /** A side of a diff opened by the extension: locations follow the Strip Locations toggle. */
   diff?: true;

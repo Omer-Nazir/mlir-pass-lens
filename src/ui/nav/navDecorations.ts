@@ -9,7 +9,7 @@ const BADGES: Record<Role, string> = { focus: '◆', producer: '▲', consumer: 
 const background = (role: Role) => new vscode.ThemeColor(`mlirPassLens.${role}Background`);
 const foreground = (role: Role) => new vscode.ThemeColor(`mlirPassLens.${role}Foreground`);
 
-/** The decoration types of navigation views (SPEC §7.3). None of them is clickable. */
+/** The decoration types of navigation views. None of them is clickable. */
 export class NavDecorations implements vscode.Disposable {
   private readonly line = perRole((role) =>
     vscode.window.createTextEditorDecorationType({

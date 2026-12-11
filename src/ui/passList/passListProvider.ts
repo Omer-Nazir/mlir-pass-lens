@@ -34,7 +34,7 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   /** Bumped by Collapse All so every group gets a fresh, collapsed id. */
   private collapseEpoch = 0;
 
-  /** The chosen mode; `auto` resolves per source (SPEC §3.2). */
+  /** The chosen mode; `auto` resolves per source. */
   mode: GroupingMode | 'auto' = 'auto';
   showUnchanged = false;
 

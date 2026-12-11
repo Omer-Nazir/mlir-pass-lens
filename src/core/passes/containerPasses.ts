@@ -2,10 +2,10 @@ import type { Dump } from '../dump/dump';
 import type { PassEntry } from './passEntries';
 
 /**
- * Marks entries whose pass argument names a container pass (SPEC §2.3,
- * §3.3), but only when some of its nested passes were dumped. Tree dumps
- * with number paths already know this from their paths. Without them, a
- * nested pass shows up as a dump between the container's Before and After,
+ * Marks entries whose pass argument names a container pass, but only when
+ * some of its nested passes were dumped. Tree dumps with number paths
+ * already know this from their paths. Without them, a nested pass
+ * shows up as a dump between the container's Before and After,
  * or right before an After-only container (right after a Before-only one),
  * that isn't itself a container.
  */

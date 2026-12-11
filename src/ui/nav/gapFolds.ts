@@ -10,7 +10,7 @@ interface FoldGap {
 const CLEANUP_DELAY_MS = 1500;
 
 /**
- * The folds of one navigation view's editor (SPEC §5.2: gaps folded by
+ * The folds of one navigation view's editor (gaps are folded by
  * default). It uses manual fold ranges, which apply at once; a folding
  * provider plus `editor.fold` would wait for VS Code to re-query the
  * provider (~300 ms) on every change. Removing a manual range makes the

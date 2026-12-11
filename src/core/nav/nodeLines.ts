@@ -3,8 +3,8 @@ import type { Node } from './dataflow';
 
 /**
  * The source lines that show a node. An op with regions shows its header
- * and the `}` lines of its regions; its body follows the normal rules (SPEC
- * §5.3). A region-less op shows its whole statement. A block argument shows
+ * and the `}` lines of its regions; its body follows the normal rules.
+ * A region-less op shows its whole statement. A block argument shows
  * the lines that declare it.
  */
 export function nodeLines(node: Node): number[] {

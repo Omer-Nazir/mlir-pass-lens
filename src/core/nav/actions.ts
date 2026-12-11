@@ -23,7 +23,7 @@ import {
 } from './navState';
 import { candidatesOf, type Question, type TraceSpec } from './trace';
 
-/** What the cursor is on, for the actions of SPEC §5.6. */
+/** What the cursor is on, for the view actions. */
 export interface Target {
   node: Node;
   /** The value named under the cursor (a definition or a use), if any. */
@@ -106,7 +106,7 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
 }
 
 /**
- * Focus Here (SPEC §5.6): expansion points still reachable from the new
+ * Focus Here: expansion points still reachable from the new
  * focus stay, the rest are dropped, and the new focus is expanded both ways.
  */
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
@@ -142,7 +142,7 @@ export function argumentOperand(
 }
 
 /**
- * Go to Definition inside the view (SPEC §5.2): the definition of the value
+ * Go to Definition inside the view: the definition of the value
  * under the cursor, or for a labelled region argument, of its operand. When
  * `isShown` says the definition is hidden, `state` reveals it by expanding
  * that operand, so undo hides it again.
@@ -166,7 +166,7 @@ export function definitionAt(
   return { value, state: reveals ? next : undefined };
 }
 
-/** What Trace to Focus can show for a target (SPEC §5.7). */
+/** What Trace to Focus can show for a target. */
 export type TraceOptions =
   | { kind: 'directed'; state: NavState }
   /** No directed path: one state per question that has an answer. */
@@ -219,7 +219,7 @@ export function clearTrace(state: NavState): NavState {
   return { ...state, trace: undefined };
 }
 
-/** Which actions apply to what the cursor is on (SPEC §7.2, §7.5), by the actions' own rules. */
+/** Which actions apply to what the cursor is on, by the actions' own rules. */
 export interface ApplicableActions {
   expandProducers: boolean;
   expandOperand: boolean;

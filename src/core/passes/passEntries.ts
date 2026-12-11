@@ -16,7 +16,7 @@ export interface PassEntry {
    * printed none because it changed nothing.
    */
   unchanged: boolean;
-  /** Only repeats the effect of passes nested in it (SPEC §3.3). */
+  /** Only repeats the effect of passes nested in it. */
   isContainer: boolean;
 }
 

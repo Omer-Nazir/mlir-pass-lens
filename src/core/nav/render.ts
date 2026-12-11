@@ -27,7 +27,7 @@ export interface RenderedView {
 }
 
 /**
- * Lays out the document (SPEC §5.2): source lines in their original order
+ * Lays out the document: source lines in their original order
  * and indentation. In gaps mode the document is the whole dump, whatever
  * is shown, so changing what is shown never changes the text: hidden runs
  * become gaps that the view folds. In hidden mode the hidden lines are left

@@ -1,7 +1,7 @@
 import type { SsaGraph } from '../ssa/graph';
 import { consumerNeighbours, type Node, nodeKey, nodeLine, producerNeighbours } from './dataflow';
 
-/** A connection question (SPEC §5.7): common source or meeting point. */
+/** A connection question: common source or meeting point. */
 export type Question = 'source' | 'meeting';
 
 /**
@@ -158,7 +158,7 @@ export function candidatesOf(
 }
 
 /**
- * Derives a trace's ops and chain (SPEC §5.7). Undefined when the target
+ * Derives a trace's ops and chain. Undefined when the target
  * isn't connected that way, or the picked candidate no longer is one.
  */
 export function computeTrace(graph: SsaGraph, focus: Node, spec: TraceSpec): Trace | undefined {

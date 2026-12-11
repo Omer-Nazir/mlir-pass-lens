@@ -45,7 +45,7 @@ import { type HoverPosition, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 
-/** Labels of the Trace to Focus questions (SPEC §5.7). */
+/** Labels of the Trace to Focus questions. */
 const QUESTIONS = {
   source: {
     label: 'Common source',
@@ -131,7 +131,7 @@ export class Navigation implements vscode.Disposable {
     );
   }
 
-  /** The view actions of SPEC §5.6, each applied to the target under the cursor. */
+  /** The view actions, each applied to the target under the cursor. */
   private registerActions(): vscode.Disposable[] {
     type Action = (view: NavView, target: Target) => NavState | undefined;
     const actions: Record<string, Action> = {
@@ -209,7 +209,7 @@ export class Navigation implements vscode.Disposable {
     ];
   }
 
-  /** Trace to Focus (SPEC §5.7) on the value under the cursor, also inside an unfolded gap. */
+  /** Trace to Focus on the value under the cursor, also inside an unfolded gap. */
   private async traceToFocus(from?: HoverPosition): Promise<void> {
     const view = this.viewAt(from);
     const target = view && this.targetIn(view, from);
@@ -253,7 +253,7 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * F12 / the hover link: Go to Definition inside the view (SPEC §5.2). A
+   * F12 / the hover link: Go to Definition inside the view. A
    * hidden definition is revealed by expanding that operand (undoable).
    */
   private async goToDefinition(from?: HoverPosition): Promise<void> {
@@ -288,7 +288,7 @@ export class Navigation implements vscode.Disposable {
       : new vscode.Location(view.uri, new vscode.Range(at, def.start, at, def.end));
   }
 
-  /** Reveal in Source: the current line in the original dump or file (SPEC §5.2). */
+  /** Reveal in Source: the current line in the original dump or file. */
   private async revealInSource(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     const view = this.activeView();
@@ -325,7 +325,7 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Context keys for menu entries that apply to what the cursor is on (SPEC §7.5).
+   * Context keys for menu entries that apply to what the cursor is on.
    */
   private updateCursorContext(): void {
     const view = this.activeView();
@@ -351,7 +351,7 @@ export class Navigation implements vscode.Disposable {
     void setContext('mlirPassLens.editorIsOtherDump', isOtherDump);
   }
 
-  /** Only the focus op's name, e.g. `◆ linalg.matmul` (SPEC §5.9). */
+  /** Only the focus op's name, e.g. `◆ linalg.matmul`. */
   private updateStatus(): void {
     const view = this.activeView();
     if (!view) {
@@ -420,7 +420,7 @@ export class Navigation implements vscode.Disposable {
     if (view) await action(view);
   }
 
-  /** Navigate Value: a new view focused on the value or op under the cursor (SPEC §5.1). */
+  /** Navigate Value: a new view focused on the value or op under the cursor. */
   private async navigateFromEditor(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     if (!editor) return;
@@ -441,7 +441,7 @@ export class Navigation implements vscode.Disposable {
     await this.open(this.createView({ uri: doc.uri, startLine: range.start, label }, cache, focus));
   }
 
-  /** Opens a view on `focus` in a new tab with its own state (Open in New View, SPEC §5.6). */
+  /** Opens a view on `focus` in a new tab with its own state (Open in New View). */
   async openNewView(from: NavView, focus: Focus): Promise<void> {
     // Its own cache, so a source edit rebuilds and rebases each view once.
     const cache = new GraphCache(from.graph.structure.scanned.lines.join('\n'));
@@ -485,7 +485,7 @@ export class Navigation implements vscode.Disposable {
    * Runs a change on a view after the ones before it. `compute` reads the
    * view's state and graph only when its turn comes, so rapid commands and
    * source edits never build on a state that is about to be replaced. User
-   * changes are recorded for undo (SPEC §5.8); `cursorTo` puts the cursor
+   * changes are recorded for undo; `cursorTo` puts the cursor
    * on a source line afterwards. A change that keeps the state is dropped.
    */
   run(view: NavView, compute: () => Change | undefined): Promise<void> {
@@ -593,7 +593,7 @@ export class Navigation implements vscode.Disposable {
 
   /**
    * A source document changed: rebuild the graph of views on it and carry
-   * their state over (SPEC §6 intro). If the focus is gone, keep the last
+   * their state over. If the focus is gone, keep the last
    * good view and say so.
    */
   private sourceChanged(doc: vscode.TextDocument): void {
@@ -646,7 +646,7 @@ export class Navigation implements vscode.Disposable {
     }
   }
 
-  /** The pass argument of the dump, or the file name (SPEC §5.1 tab title). */
+  /** The pass argument of the dump, or the file name (the tab title). */
   private sourceLabel(doc: vscode.TextDocument, lines: readonly string[], start: number): string {
     if (doc.uri.scheme === DUMP_SCHEME) {
       const dump = dumpOfUri(this.session, doc.uri);
@@ -695,7 +695,7 @@ function placeCursor(
   return true;
 }
 
-/** The context keys of right-click entries that apply to the cursor (SPEC §7.5). */
+/** The context keys of right-click entries that apply to the cursor. */
 const CURSOR_KEYS = [
   'expandProducers',
   'expandOperand',

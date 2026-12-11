@@ -6,7 +6,7 @@ import type { Focus, NavState } from './navState';
 import { computeTrace, type TraceSpec } from './trace';
 
 /**
- * Carries a view's state to a rebuilt graph (SPEC §6 intro): the focus and
+ * Carries a view's state to a rebuilt graph: the focus and
  * each expansion point are found again by their identity keys; points that
  * no longer resolve are dropped. Undefined when the focus itself is gone.
  */

@@ -33,7 +33,7 @@ const COMMANDS = [
   'revealLine',
 ];
 
-/** Hover contents of a navigation view (SPEC §7.2); it doesn't repeat the badge or the op name. */
+/** Hover contents of a navigation view; it doesn't repeat the badge or the op name. */
 export function navHover(view: NavView, position: vscode.Position): vscode.Hover | undefined {
   const source = sourceAt(view.rendered, position.line);
   if (source === undefined) return undefined;
@@ -136,7 +136,7 @@ function appendNode(
   if (links.length > 0) md.appendMarkdown(links.join(' · '));
 }
 
-/** On a traced op: the breadcrumb `fv ◀ p1 ◀ … ▶ tv`, each step a link (SPEC §5.7, §7.2). */
+/** On a traced op: the breadcrumb `fv ◀ p1 ◀ … ▶ tv`, each step a link. */
 function appendTrace(
   md: vscode.MarkdownString,
   view: NavView,

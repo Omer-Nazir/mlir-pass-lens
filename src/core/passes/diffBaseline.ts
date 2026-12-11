@@ -2,7 +2,7 @@ import { type Dump, scopePathKey } from '../dump/dump';
 import { isTopLevelModuleScope, type Scope } from '../dump/header';
 import type { PassEntry } from './passEntries';
 
-/** What to put on the left of Diff with Previous (SPEC §4). */
+/** What to put on the left of Diff with Previous. */
 export type DiffBaseline =
   | { kind: 'dump'; dump: Dump }
   /** No earlier dump of the same scope: extract the op at `path` from an enclosing one. */

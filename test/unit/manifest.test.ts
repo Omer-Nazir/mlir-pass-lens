@@ -22,8 +22,8 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
 const { commands, menus, keybindings, views } = manifest.contributes;
 const ids = new Set(commands.map((c) => c.command));
 
-/** Every command SPEC §7 lists, by title. */
-const SPEC_COMMANDS = [
+/** Every command the extension must contribute, by title. */
+const EXPECTED_COMMANDS = [
   'Open Dump File…',
   'Open Dump Folder…',
   'Filter',
@@ -69,10 +69,10 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-describe('package.json contributions (SPEC §7, §8)', () => {
+describe('package.json contributions', () => {
   it('contributes every command the spec lists, under the MLIR Pass Lens category', () => {
     const titles = new Set(commands.map((c) => c.title));
-    expect(SPEC_COMMANDS.filter((t) => !titles.has(t))).toEqual([]);
+    expect(EXPECTED_COMMANDS.filter((t) => !titles.has(t))).toEqual([]);
     for (const c of commands) {
       expect(c.command).toMatch(/^mlirPassLens\./);
       expect(c.category).toBe('MLIR Pass Lens');
@@ -148,7 +148,7 @@ describe('package.json contributions (SPEC §7, §8)', () => {
   });
 });
 
-describe('settings (SPEC §8)', () => {
+describe('settings', () => {
   const properties = manifest.contributes.configuration.properties;
 
   it('declares exactly the spec settings with their defaults', () => {

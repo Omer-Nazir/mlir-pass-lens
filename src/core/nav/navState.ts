@@ -14,19 +14,19 @@ import {
 
 export type RemainingIr = 'gaps' | 'hidden';
 
-/** What the view is about: a value, or an op without results (SPEC §5.1). */
+/** What the view is about: a value, or an op without results. */
 export interface Focus {
   node: Node;
   /** The focused value; undefined when the focus is an op with no results. */
   value: Value | undefined;
 }
 
-/** The state of a navigation view (SPEC §5.4). Treated as immutable. */
+/** The state of a navigation view. Treated as immutable. */
 export interface NavState {
   focus: Focus;
   /** Producer and consumer expansion points, by point key. */
   points: ReadonlyMap<string, Point>;
-  /** At most one trace (SPEC §5.7); its ops are derived, not expansion points. */
+  /** At most one trace; its ops are derived, not expansion points. */
   trace: TraceSpec | undefined;
   remaining: RemainingIr;
 }
@@ -45,7 +45,7 @@ export function sameState(a: NavState, b: NavState): boolean {
   return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
-/** The focus node expanded in both directions; nothing else (SPEC §5.4). */
+/** The focus node expanded in both directions; nothing else. */
 export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> {
   const points = new Map<string, Point>();
   for (const p of [...producerPoints(graph, focus), ...consumerPoints(graph, focus)]) {

@@ -1,6 +1,6 @@
 import { isRecord } from '../typeGuards';
 
-/** A phase profile as written in settings or the built-in table (SPEC §3.2.1). */
+/** A phase profile as written in settings or the built-in table. */
 export interface PhaseProfileSpec {
   name: string;
   detect: string;
@@ -12,7 +12,7 @@ export interface PhaseProfileSpec {
   restart?: RestartRule;
 }
 
-/** Detects a new pipeline run (SPEC §3.2.1 step 3b). */
+/** Detects a new pipeline run. */
 export interface RestartRule {
   earlyUntil: string;
   lateFrom: string;

@@ -31,7 +31,7 @@ export interface PassTreeOptions {
   showUnchanged: boolean;
   /** Needed by the phase modes; without it they fall back to flat. */
   phases?: PhaseAssignment;
-  /** Filter terms (SPEC §3.4); entries that don't match are left out entirely. */
+  /** Filter terms; entries that don't match are left out entirely. */
   filter?: readonly string[];
 }
 
