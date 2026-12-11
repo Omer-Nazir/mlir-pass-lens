@@ -81,7 +81,7 @@ export function pointTargets(graph: SsaGraph, point: Point): Node[] {
   }
 }
 
-/** Every producer point a node has (for roles and the gutter). */
+/** Every producer point a node has. */
 export function producerPoints(graph: SsaGraph, node: Node): Point[] {
   if (node.kind === 'op')
     return producersOf(graph, node.op).length > 0 ? [{ kind: 'producers', op: node.op }] : [];
@@ -140,7 +140,13 @@ function bindingIndex(graph: SsaGraph): Map<Value, Value[]> {
 
 export type Role = 'focus' | 'producer' | 'consumer' | 'related';
 
-const rolesByGraph = new WeakMap<SsaGraph, Map<string, Map<string, Role>>>();
+interface RoleMap {
+  roles: Map<string, Role>;
+  /** Producers and consumers: the fewest data-flow steps from the focus. */
+  levels: Map<string, number>;
+}
+
+const rolesByGraph = new WeakMap<SsaGraph, Map<string, RoleMap>>();
 
 /** A node's name for titles and breadcrumbs: its first value, else the op name. */
 export function nodeLabel(graph: SsaGraph, node: Node): string {
@@ -166,28 +172,47 @@ export function nodeLine(node: Node): number {
  * related.
  */
 export function computeRoles(graph: SsaGraph, focus: Node): Map<string, Role> {
+  return roleMap(graph, focus).roles;
+}
+
+/**
+ * How far each producer and consumer is from the focus: the fewest
+ * data-flow steps, so direct producers and consumers are level 1.
+ */
+export function computeLevels(graph: SsaGraph, focus: Node): Map<string, number> {
+  return roleMap(graph, focus).levels;
+}
+
+function roleMap(graph: SsaGraph, focus: Node): RoleMap {
   // Roles depend only on the graph and the focus: expand, collapse and undo reuse them.
   let byFocus = rolesByGraph.get(graph);
   if (!byFocus) rolesByGraph.set(graph, (byFocus = new Map()));
   const cached = byFocus.get(nodeKey(focus));
   if (cached) return cached;
-  const roles = new Map<string, Role>();
-  byFocus.set(nodeKey(focus), roles);
+  const map: RoleMap = { roles: new Map(), levels: new Map() };
+  byFocus.set(nodeKey(focus), map);
+  const { roles, levels } = map;
+  // Breadth first, so a node's level is its shortest distance from the focus.
   const walk = (neighbours: (n: Node) => Node[], role: Role): void => {
-    const queue = [focus];
-    while (queue.length > 0) {
-      for (const next of neighbours(queue.pop()!)) {
-        const key = nodeKey(next);
-        if (roles.has(key)) continue;
-        roles.set(key, role);
-        queue.push(next);
+    let frontier = [focus];
+    for (let level = 1; frontier.length > 0; level++) {
+      const next: Node[] = [];
+      for (const node of frontier) {
+        for (const neighbour of neighbours(node)) {
+          const key = nodeKey(neighbour);
+          if (roles.has(key)) continue;
+          roles.set(key, role);
+          levels.set(key, level);
+          next.push(neighbour);
+        }
       }
+      frontier = next;
     }
   };
   roles.set(nodeKey(focus), 'focus');
   walk((n) => producerNeighbours(graph, n), 'producer');
   walk((n) => consumerNeighbours(graph, n), 'consumer');
-  return roles;
+  return map;
 }
 
 export function roleOf(roles: Map<string, Role>, node: Node): Role {

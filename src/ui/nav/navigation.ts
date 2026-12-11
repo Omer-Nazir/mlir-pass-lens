@@ -71,14 +71,10 @@ export class Navigation implements vscode.Disposable {
   private nextId = 1;
   private readonly pending = new WeakMap<NavView, Promise<void>>();
 
-  private readonly decorations: NavDecorations;
+  private readonly decorations = new NavDecorations();
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
-  constructor(
-    private readonly session: Session,
-    extensionUri: vscode.Uri,
-  ) {
-    this.decorations = new NavDecorations(vscode.Uri.joinPath(extensionUri, 'media'));
+  constructor(private readonly session: Session) {
     this.updateDumpContext(vscode.window.activeTextEditor);
     this.status.command = 'mlirPassLens.viewActions';
     this.status.tooltip = 'Navigation view actions';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeRoles, nodeKey } from '../../src/core/nav/dataflow';
+import { computeLevels, computeRoles, nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { lineStyles } from '../../src/core/nav/lineStyles';
 import { initialState } from '../../src/core/nav/navState';
@@ -43,16 +43,33 @@ describe('roles', () => {
     const arg = graph.values.find((v) => v.name === '%a')!;
     expect(roles.get(nodeKey({ kind: 'argument', value: arg }))).toBe('producer');
   });
+
+  it('levels producers and consumers by their fewest data-flow steps from the focus', () => {
+    const graph = buildGraph(TEXT.join('\n'));
+    const focus = focusAt(graph, 3, 2)!; // %1
+    const levels = computeLevels(graph, focus.node);
+    const level = (line: number) =>
+      levels.get(
+        nodeKey({ kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! }),
+      );
+    expect(level(1)).toBe(1); // %0, an operand of %1
+    expect(level(4)).toBe(1); // captures %1
+    expect(level(8)).toBe(2); // returns %2
+    expect(level(2)).toBeUndefined(); // related
+    expect(levels.has(nodeKey(focus.node))).toBe(false);
+    const arg = graph.values.find((v) => v.name === '%a')!;
+    expect(levels.get(nodeKey({ kind: 'argument', value: arg }))).toBe(2);
+  });
 });
 
 describe('lineStyles', () => {
   it('badges an op on its first line and colours its lines by role', () => {
     const { styles, rendered } = setup(3, 2);
     const at = (l: number) => rendered.docLineOf.get(l)!;
-    expect(styles.badges.get(at(3))).toBe('focus');
-    expect(styles.badges.get(at(1))).toBe('producer');
-    expect(styles.badges.get(at(4))).toBe('consumer');
-    expect(styles.roleLines.get(at(7))).toBe('consumer'); // the region's closing line
+    expect(styles.badges.get(at(3))?.role).toBe('focus');
+    expect(styles.badges.get(at(1))?.role).toBe('producer');
+    expect(styles.badges.get(at(4))?.role).toBe('consumer');
+    expect(styles.roleLines.get(at(7))?.role).toBe('consumer'); // the region's closing line
     expect(styles.badges.has(at(7))).toBe(false);
   });
 
@@ -65,15 +82,16 @@ describe('lineStyles', () => {
       [at(5), 'consumer'],
       [at(5), 'consumer'],
     ]);
-    expect(styles.regionBars.get(at(5))).toBe('consumer');
+    expect(styles.regionBars.get(at(5))?.role).toBe('consumer');
   });
 
-  it('shows expansion state in the gutter', () => {
+  it('gives producers and consumers their level, the fewest steps from the focus', () => {
     const { styles, rendered } = setup(3, 2);
     const at = (l: number) => rendered.docLineOf.get(l)!;
-    expect(styles.gutter.get(at(3))).toEqual({ up: 'filled', down: 'filled' });
-    expect(styles.gutter.get(at(1))).toEqual({ up: 'outline', down: 'outline' });
-    expect(styles.gutter.get(at(4))).toEqual({ up: 'outline', down: 'outline' });
+    expect(styles.badges.get(at(3))).toEqual({ role: 'focus', level: undefined });
+    expect(styles.badges.get(at(1))).toEqual({ role: 'producer', level: 1 });
+    expect(styles.badges.get(at(4))).toEqual({ role: 'consumer', level: 1 });
+    expect(styles.roleLines.get(at(1))).toEqual({ role: 'producer', level: 1 });
   });
 
   it('puts a block argument focus badge on the argument name', () => {

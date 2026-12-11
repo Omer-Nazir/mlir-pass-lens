@@ -1,12 +1,10 @@
 import type { SsaGraph } from '../ssa/graph';
 import {
+  computeLevels,
   computeRoles,
-  consumerPoints,
   type Node,
   nodeKey,
   nodeOfValue,
-  pointKey,
-  producerPoints,
   type Role,
   roleOf,
 } from './dataflow';
@@ -15,8 +13,11 @@ import { type NavState, traceOf } from './navState';
 import type { RenderedView } from './render';
 import type { ViewLines } from './viewLines';
 
-export type UpState = 'none' | 'outline' | 'partial' | 'filled';
-export type DownState = 'none' | 'outline' | 'filled';
+/** A role and, for producers and consumers, its level (steps from the focus), which shades its colour. */
+export interface Tint {
+  role: Role;
+  level: number | undefined;
+}
 
 export interface Span {
   line: number;
@@ -27,15 +28,14 @@ export interface Span {
 /** How each document line of a view is styled. All lines are document lines. */
 export interface LineStyles {
   /** Line background in the role's colour, for lines that show an op. */
-  roleLines: Map<number, Role>;
+  roleLines: Map<number, Tint>;
   /** Lines that get the role badge before the text (an op's first line). */
-  badges: Map<number, Role>;
+  badges: Map<number, Tint>;
   /** Block arguments: badge and highlight on the argument name. */
-  argumentBadges: (Span & { role: Role })[];
+  argumentBadges: (Span & Tint)[];
   context: Set<number>;
-  gutter: Map<number, { up: UpState; down: DownState }>;
-  /** Body lines of visible region ops, by the owner's role. */
-  regionBars: Map<number, Role>;
+  /** Body lines of visible region ops, in the owner's tint. */
+  regionBars: Map<number, Tint>;
   useSites: (Span & { role: Role })[];
   /** Lines of traced ops: they get the trace outline. */
   traceLines: Set<number>;
@@ -50,13 +50,13 @@ export function lineStyles(
   rendered: RenderedView,
 ): LineStyles {
   const roles = computeRoles(graph, state.focus.node);
+  const levels = computeLevels(graph, state.focus.node);
   const doc = (line: number): number | undefined => rendered.docLineOf.get(line);
   const styles: LineStyles = {
     roleLines: new Map(),
     badges: new Map(),
     argumentBadges: [],
     context: new Set(),
-    gutter: new Map(),
     regionBars: new Map(),
     useSites: [],
     argumentLabels: [],
@@ -67,7 +67,7 @@ export function lineStyles(
   const barOwners = new Map<number, number>();
   for (const [line, node] of lines.nodeLines) {
     const key = nodeKey(node);
-    const role = roleOf(roles, node);
+    const tint: Tint = { role: roleOf(roles, node), level: levels.get(key) };
     const at = doc(line);
     if (at === undefined) continue;
     if (node.kind === 'argument') {
@@ -76,19 +76,15 @@ export function lineStyles(
         const span = node.value.span;
         const spanLine = doc(span.line);
         if (spanLine !== undefined)
-          styles.argumentBadges.push({ line: spanLine, start: span.start, end: span.end, role });
-        styles.gutter.set(spanLine ?? at, gutterState(graph, state, node));
+          styles.argumentBadges.push({ line: spanLine, start: span.start, end: span.end, ...tint });
       }
       continue;
     }
-    styles.roleLines.set(at, role);
-    if (line === node.op.startLine) {
-      styles.badges.set(at, role);
-      styles.gutter.set(at, gutterState(graph, state, node));
-    }
+    styles.roleLines.set(at, tint);
+    if (line === node.op.startLine) styles.badges.set(at, tint);
     if (!seen.has(key)) {
       seen.add(key);
-      addRegionBars(styles, barOwners, node, role, doc);
+      addRegionBars(styles, barOwners, node, tint, doc);
     }
   }
   for (const line of lines.context) {
@@ -119,44 +115,12 @@ export function lineStyles(
   return styles;
 }
 
-const operandOps = new WeakMap<NavState, Set<unknown>>();
-
-/** Ops with some operands expanded, once per state. */
-function opsWithOperandPoints(state: NavState): Set<unknown> {
-  let ops = operandOps.get(state);
-  if (!ops) {
-    ops = new Set([...state.points.values()].flatMap((p) => (p.kind === 'operand' ? [p.op] : [])));
-    operandOps.set(state, ops);
-  }
-  return ops;
-}
-
-/** Filled when expanded, outline when it can be, partial when some operands are, absent when there's nothing. */
-function gutterState(
-  graph: SsaGraph,
-  state: NavState,
-  node: Node,
-): { up: UpState; down: DownState } {
-  const producers = producerPoints(graph, node);
-  let up: UpState = 'none';
-  if (producers.length > 0) {
-    if (producers.every((p) => state.points.has(pointKey(p)))) up = 'filled';
-    else if (node.kind === 'op' && opsWithOperandPoints(state).has(node.op)) up = 'partial';
-    else up = 'outline';
-  }
-  const consumers = consumerPoints(graph, node);
-  let down: DownState = 'none';
-  if (consumers.length > 0)
-    down = consumers.some((p) => state.points.has(pointKey(p))) ? 'filled' : 'outline';
-  return { up, down };
-}
-
 /** Lines strictly inside a region op's body that are in the document; the innermost owner wins. */
 function addRegionBars(
   styles: LineStyles,
   owners: Map<number, number>,
   node: Node & { kind: 'op' },
-  role: Role,
+  tint: Tint,
   doc: (line: number) => number | undefined,
 ): void {
   const op = node.op;
@@ -165,6 +129,6 @@ function addRegionBars(
     const at = doc(line);
     if (at === undefined || (owners.get(at) ?? -1) > op.startLine) continue;
     owners.set(at, op.startLine);
-    styles.regionBars.set(at, role);
+    styles.regionBars.set(at, tint);
   }
 }

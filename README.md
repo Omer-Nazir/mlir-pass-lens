@@ -37,10 +37,11 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   (two entries), or _Select for Compare_ then _Compare with Selected_. The
   title-bar toggle strips locations so renumbered `loc(...)` don't show.
 - **Navigate Value** (Ctrl+Alt+N in any `.mlir` editor): opens a view of the
-  value under the cursor with its producers (▲) and consumers (▼), the rest of
-  the IR folded into gaps. Expand one step at a time (Alt+Up / Alt+Down),
-  collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z / Ctrl+Y), and F12 inside
-  the view.
+  value under the cursor with its producers (▲, blue) and consumers (▼, orange),
+  the rest of the IR folded into gaps. Each badge shows the level, the fewest
+  steps from the focus (`▲2`), and the colour fades with it. Expand one step at
+  a time (Alt+Up / Alt+Down), collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z
+  / Ctrl+Y), and F12 inside the view.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.

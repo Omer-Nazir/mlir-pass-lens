@@ -15,7 +15,7 @@ export interface ExtensionApi {
 export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const session = new Session();
   const passList = new PassListView(session);
-  const navigation = new Navigation(session, context.extensionUri);
+  const navigation = new Navigation(session);
   const strip = new StripLocations();
   const documents = new DumpDocumentProvider(session, strip);
   context.subscriptions.push(
