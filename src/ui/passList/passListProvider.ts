@@ -93,13 +93,8 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
    */
   private groupItem(group: GroupNode): vscode.TreeItem {
     const filtering = this.filter.length > 0;
-    // Phases read as section headers: their whole name is highlighted.
-    const label: vscode.TreeItemLabel = {
-      label: group.label,
-      highlights: group.role === 'phase' ? [[0, group.label.length]] : [],
-    };
     const item = new vscode.TreeItem(
-      label,
+      group.label,
       filtering
         ? vscode.TreeItemCollapsibleState.Expanded
         : vscode.TreeItemCollapsibleState.Collapsed,
