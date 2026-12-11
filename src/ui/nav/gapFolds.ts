@@ -187,9 +187,14 @@ export class GapFolds implements vscode.Disposable {
     this.timer = setTimeout(() => {
       void this.enqueue(async () => {
         if (editor !== vscode.window.activeTextEditor || this.dirty) return;
-        // A range starting on a current gap's line would take that gap's fold with it.
-        const busy = new Set([...this.folded.values()].map((g) => g.line));
-        const removable = [...this.stale].filter(([, g]) => !busy.has(g.line));
+        // A range starting on a current gap's line would take that gap's fold
+        // with it. One inside a gap is removed by putting the cursor on a line
+        // the fold hides, and the editor moves it to the end of the gap's first
+        // line, scrolling sideways; it waits until that gap goes away.
+        const gaps = [...this.folded.values()];
+        const removable = [...this.stale].filter(
+          ([, s]) => !gaps.some((g) => g.line <= s.line && s.line <= g.end),
+        );
         if (removable.length === 0) return;
         await withSelections(
           editor,
