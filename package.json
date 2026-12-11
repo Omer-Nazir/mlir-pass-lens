@@ -265,6 +265,16 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.openRegion",
+        "title": "Open Region",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.closeRegion",
+        "title": "Close Region",
+        "category": "MLIR Pass Lens"
+      },
+      {
         "command": "mlirPassLens.openInNewView",
         "title": "Open in New View",
         "category": "MLIR Pass Lens"
@@ -468,6 +478,14 @@
         {
           "command": "mlirPassLens.hide",
           "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.openRegion",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.openRegion"
+        },
+        {
+          "command": "mlirPassLens.closeRegion",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.closeRegion"
         },
         {
           "command": "mlirPassLens.openInNewView",
@@ -732,6 +750,11 @@
           "group": "1_expand@3"
         },
         {
+          "command": "mlirPassLens.openRegion",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.openRegion",
+          "group": "1_expand@4"
+        },
+        {
           "command": "mlirPassLens.collapseProducers",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.collapseProducers",
           "group": "2_collapse@1"
@@ -745,6 +768,11 @@
           "command": "mlirPassLens.collapseConsumers",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.collapseConsumers",
           "group": "2_collapse@3"
+        },
+        {
+          "command": "mlirPassLens.closeRegion",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.closeRegion",
+          "group": "2_collapse@4"
         },
         {
           "command": "mlirPassLens.focusHere",

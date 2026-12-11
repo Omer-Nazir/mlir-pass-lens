@@ -15,6 +15,7 @@ import {
   producerPoints,
 } from './dataflow';
 import { nameAt, opAtLine } from './focusAt';
+import { bodyOpCount, enclosingOps } from './regions';
 import {
   type Focus,
   focusOnValue,
@@ -98,6 +99,31 @@ export function hideNode(state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
   if (key === nodeKey(state.focus.node) || state.hidden.has(key)) return state;
   return { ...state, hidden: new Map([...state.hidden, [key, target.node]]) };
+}
+
+/**
+ * Whether Open Region applies: a region op with a body, not open yet, and
+ * not around the focus, whose region a walk from the focus is already in.
+ */
+export function canOpenRegion(state: NavState, node: Node): boolean {
+  if (node.kind !== 'op' || bodyOpCount(node.op) === 0) return false;
+  const key = nodeKey(node);
+  if (state.opened.has(key)) return false;
+  return !enclosingOps(state.focus.node).some((op) => nodeKey({ kind: 'op', op }) === key);
+}
+
+/** Open Region: the op's body is shown, the way expanded points are. */
+export function openRegion(state: NavState, target: Target): NavState {
+  const node = target.node;
+  if (node.kind !== 'op' || !canOpenRegion(state, node)) return state;
+  return { ...state, opened: new Map([...state.opened, [nodeKey(node), node.op]]) };
+}
+
+/** Close Region: the body goes, unless walks reach parts of it on their own. */
+export function closeRegion(state: NavState, target: Target): NavState {
+  const key = nodeKey(target.node);
+  if (!state.opened.has(key)) return state;
+  return { ...state, opened: new Map([...state.opened].filter(([k]) => k !== key)) };
 }
 
 export function collapseProducers(state: NavState, target: Target): NavState {
@@ -209,7 +235,8 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
   const hidden = new Map([...state.hidden].filter(([k]) => k !== nodeKey(focus.node)));
   const reachable = visibleNodes(graph, { ...state, focus, points, hidden, trace: undefined });
   for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
-  return { ...state, focus, points, hidden, trace: undefined };
+  const opened = new Map([...state.opened].filter(([key]) => reachable.has(key)));
+  return { ...state, focus, points, hidden, opened, trace: undefined };
 }
 
 /** Reset View: the current focus back in its initial state. */
@@ -219,6 +246,7 @@ export function resetView(graph: SsaGraph, state: NavState): NavState {
     points: initialPoints(graph, state.focus.node),
     trace: undefined,
     hidden: new Map(),
+    opened: new Map(),
   };
 }
 
@@ -330,6 +358,8 @@ export interface ApplicableActions {
   /** Focus Here and Trace to Focus: not on the focus itself. */
   notFocus: boolean;
   onOperand: boolean;
+  openRegion: boolean;
+  closeRegion: boolean;
 }
 
 export function applicableActions(
@@ -349,5 +379,7 @@ export function applicableActions(
     collapseConsumers: changes(collapseConsumers(graph, state, target)),
     notFocus: nodeKey(target.node) !== nodeKey(state.focus.node),
     onOperand: target.operand !== undefined,
+    openRegion: canOpenRegion(state, target.node),
+    closeRegion: state.opened.has(nodeKey(target.node)),
   };
 }

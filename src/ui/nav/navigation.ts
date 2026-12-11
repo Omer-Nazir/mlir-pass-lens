@@ -16,6 +16,8 @@ import {
   focusHere,
   focusOfTarget,
   hideNode,
+  openRegion,
+  closeRegion,
   nextConnection,
   resetView,
   type Target,
@@ -155,6 +157,8 @@ export class Navigation implements vscode.Disposable {
       collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
       focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
       hide: (v, t) => hideNode(v.state, t),
+      openRegion: (v, t) => openRegion(v.state, t),
+      closeRegion: (v, t) => closeRegion(v.state, t),
     };
     return [
       ...Object.entries(actions).map(([name, action]) =>
@@ -819,4 +823,6 @@ const CURSOR_KEYS = [
   'collapseOperand',
   'collapseConsumers',
   'notFocus',
+  'openRegion',
+  'closeRegion',
 ] as const satisfies readonly (keyof ApplicableActions)[];

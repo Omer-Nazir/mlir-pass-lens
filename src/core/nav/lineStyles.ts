@@ -12,6 +12,7 @@ import {
 } from './dataflow';
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
+import { enclosingOps } from './regions';
 import type { RenderedView } from './render';
 import type { ViewLines } from './viewLines';
 
@@ -58,14 +59,26 @@ export interface LineStyles {
   argumentLabels: { line: number; column: number; text: string }[];
 }
 
+/**
+ * A node's tint: its role relative to the focus and its level. A node with
+ * no role, shown because its region was opened, takes the tint of the
+ * nearest opened op around it.
+ */
+export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
+  const role = roleOf(computeRoles(graph, state.focus.node), node);
+  if (role !== 'related') {
+    return { role, level: computeLevels(graph, state.focus.node).get(nodeKey(node)) };
+  }
+  const owner = enclosingOps(node).find((op) => state.opened.has(nodeKey({ kind: 'op', op })));
+  return owner ? nodeTint(graph, state, { kind: 'op', op: owner }) : { role, level: undefined };
+}
+
 export function lineStyles(
   graph: SsaGraph,
   state: NavState,
   lines: ViewLines,
   rendered: RenderedView,
 ): LineStyles {
-  const roles = computeRoles(graph, state.focus.node);
-  const levels = computeLevels(graph, state.focus.node);
   const doc = (line: number): number | undefined => rendered.docLineOf.get(line);
   const styles: LineStyles = {
     roleLines: new Map(),
@@ -85,7 +98,7 @@ export function lineStyles(
   const argumentLines = new Map<number, Tint>();
   for (const [line, node] of lines.nodeLines) {
     const key = nodeKey(node);
-    const tint: Tint = { role: roleOf(roles, node), level: levels.get(key) };
+    const tint = nodeTint(graph, state, node);
     const at = doc(line);
     if (at === undefined) continue;
     if (node.kind === 'argument') continue;
@@ -106,7 +119,7 @@ export function lineStyles(
     const span = node.value.span;
     const spanLine = doc(span.line);
     if (spanLine === undefined) continue;
-    const tint: Tint = { role: roleOf(roles, node), level: levels.get(nodeKey(node)) };
+    const tint = nodeTint(graph, state, node);
     const chainEnd = isChainEnd(graph, node, tint.role);
     styles.argumentBadges.push({
       line: spanLine,
@@ -139,7 +152,7 @@ export function lineStyles(
   for (const site of lines.useSites) {
     const at = doc(site.line);
     if (at === undefined) continue;
-    const role = roleOf(roles, { kind: 'op', op: site.owner });
+    const { role } = nodeTint(graph, state, { kind: 'op', op: site.owner });
     styles.useSites.push({ line: at, start: site.start, end: site.end, role });
   }
   const traced = traceOf(graph, state)?.nodes;

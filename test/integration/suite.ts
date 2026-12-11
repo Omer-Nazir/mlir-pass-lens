@@ -126,7 +126,8 @@ export async function run(): Promise<void> {
   const click = async (markdown: string, title: string) => {
     const start = markdown.indexOf(`[${title}](command:`);
     assert.ok(start >= 0, `${title} in ${markdown}`);
-    const target = markdown.slice(start + title.length + 11, markdown.indexOf(')', start));
+    const from = start + title.length + 11;
+    const target = markdown.slice(from, markdown.indexOf(')', from));
     const [command = '', query = ''] = target.split('?');
     const args = decodeURIComponent(decodeURIComponent(query));
     assert.equal(decodeURIComponent(args), args, 'link arguments survive decoding');
@@ -325,6 +326,64 @@ export async function run(): Promise<void> {
   } finally {
     window.showErrorMessage = showErrorMessage;
     await rm(chainFile, { force: true });
+  }
+
+  // The op name of a region op offers Open region: its body shows; undo hides it again.
+  const regionFile = join(tmpdir(), `mlir-pass-lens-region-${process.pid}.mlir`);
+  await writeFile(
+    regionFile,
+    [
+      'func.func @g(%a: f32, %b: f32) -> f32 {',
+      '  %x = arith.negf %a : f32',
+      '  %y = linalg.generic ins(%x : f32) outs(%b : f32) {',
+      '  ^bb0(%in: f32, %out: f32):',
+      '    %s = arith.addf %in, %out : f32',
+      '    linalg.yield %s : f32',
+      '  } -> f32',
+      '  return %y : f32',
+      '}',
+    ].join('\n'),
+  );
+  try {
+    const regionEditor = await vscode.window.showTextDocument(vscode.Uri.file(regionFile));
+    regionEditor.selection = new vscode.Selection(1, 3, 1, 3); // %x
+    await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+    await settle();
+    const regionView = vscode.window.activeTextEditor!;
+    const closed = shownLines();
+    assert.ok(!closed.some((l) => l.startsWith('%s = arith.addf')), 'body starts closed');
+    const genericLine = regionView.document
+      .getText()
+      .split('\n')
+      .findIndex((l) => l.includes('linalg.generic'));
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      regionView.document.uri,
+      new vscode.Position(
+        genericLine,
+        regionView.document.lineAt(genericLine).text.indexOf('linalg.generic') + 2,
+      ),
+    );
+    const offer = hovers
+      .flatMap((h) => h.contents)
+      .map((c) => (c instanceof vscode.MarkdownString ? c.value : String(c)))
+      .join('\n');
+    await click(offer, 'Open region (2 ops)');
+    await settle();
+    assert.ok(
+      shownLines().some((l) => l.startsWith('%s = arith.addf')),
+      'body shown once opened',
+    );
+    await vscode.commands.executeCommand('mlirPassLens.undo');
+    await settle();
+    assert.deepEqual(shownLines(), closed);
+    await vscode.window.tabGroups.close(
+      vscode.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .filter((t) => t.input instanceof vscode.TabInputText),
+    );
+  } finally {
+    await rm(regionFile, { force: true });
   }
 
   // Close the dump: the pass list empties and a diff of its dumps closes.

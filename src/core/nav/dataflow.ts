@@ -122,39 +122,19 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
 }
 
 /**
- * Consumer edges: users of the node's values, plus block arguments bound to
- * them (`%init` flows on into `%acc`), plus the region owner a terminator
- * hands its values to.
+ * Consumer edges: users of the node's values, plus the region owner its
+ * values leave to. Never into a region: a value bound to a region argument
+ * (`outs(%5)` to `%out`) is used by the region op, and its body is shown
+ * only when opened.
  */
 export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
-  const boundTo = bindingIndex(graph);
-  const values = definedValues(graph, node);
   const exit = node.kind === 'op' ? regionExit(graph, node.op) : undefined;
   return uniqueNodes([
-    ...values.flatMap((v) => v.uses.map((u): Node => ({ kind: 'op', op: u.op }))),
-    ...values.flatMap((v) =>
-      (boundTo.get(v) ?? []).map((arg): Node => ({ kind: 'argument', value: arg })),
+    ...definedValues(graph, node).flatMap((v) =>
+      v.uses.map((u): Node => ({ kind: 'op', op: u.op })),
     ),
     ...(exit ? [{ kind: 'op', op: exit.owner } satisfies Node] : []),
   ]);
-}
-
-const bindingIndexes = new WeakMap<SsaGraph, Map<Value, Value[]>>();
-
-/** Block arguments bound to each value, the reverse of `boundValue`; built once per graph. */
-function bindingIndex(graph: SsaGraph): Map<Value, Value[]> {
-  const cached = bindingIndexes.get(graph);
-  if (cached) return cached;
-  const index = new Map<Value, Value[]>();
-  bindingIndexes.set(graph, index);
-  for (const value of graph.values) {
-    const bound = boundValue(graph, value);
-    if (!bound) continue;
-    const list = index.get(bound);
-    if (list) list.push(value);
-    else index.set(bound, [value]);
-  }
-  return index;
 }
 
 export type Role = 'focus' | 'producer' | 'consumer' | 'related';

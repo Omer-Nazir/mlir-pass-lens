@@ -56,6 +56,13 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   Collapse, Focus, Trace and Hide, which sends the op to a gap until an
   expansion reaches it again. On the focus, the hover also expands producers or
   consumers several levels at once: 1, 3, 5, All or a number you enter.
+- **Regions**: walks never go into a region on their own, but they come out:
+  from inside a `linalg.generic`, consumers lead through `linalg.yield` to the
+  generic's result, and from inside a dispatch through
+  `dispatch.tensor.store` (or `scf.forall`'s `parallel_insert_slice`) to the
+  dispatch's result, then on to its users. To look inside a region op, hover
+  its name and click _Open region_ (or right-click → _Open Region_): its body
+  shows in the op's colour, with its own badges, until _Close Region_ or undo.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.
@@ -63,8 +70,9 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   draws what the view shows as a data-flow graph beside it, producers above,
   consumers below, in the same colours and badges. It follows every change in
   the view, including undo and source edits, and closes with the view. Dashed
-  edges bind a region argument to its operand; dotted edges lead a value into
-  the region that captures it. Drag to pan, scroll to zoom. Click a node to
+  edges bind a region argument to its operand, or lead a value out of its
+  region to the owner's result; dotted edges lead a value into the region
+  that captures it. Drag to pan, scroll to zoom. Click a node to
   put the view's cursor on it; hover it for its full text and types. _Export
   SVG…_ in the graph's title bar saves the whole graph, colours included.
   Above 1,000 nodes the graph asks before drawing, since laying it out takes

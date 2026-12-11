@@ -17,7 +17,8 @@ import {
   nodeOfValue,
   producerPoints,
 } from '../../core/nav/dataflow';
-import { nameAt } from '../../core/nav/focusAt';
+import { nameAt, opAtLine } from '../../core/nav/focusAt';
+import { bodyOpCount } from '../../core/nav/regions';
 import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
@@ -48,6 +49,8 @@ const COMMANDS = [
   'mlirPassLens.collapseConsumers',
   'mlirPassLens.focusHere',
   'mlirPassLens.hide',
+  'mlirPassLens.openRegion',
+  'mlirPassLens.closeRegion',
   'mlirPassLens.goToDefinitionAt',
   'mlirPassLens.traceToFocus',
   'mlirPassLens.nextConnection',
@@ -89,6 +92,9 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
       `\`${useSite.value.name}\` is captured by \`${useSite.owner.name}\`${jump}\n\n`,
     );
   }
+
+  const regionHover = !name && regionLinkAt(view, source, position.character, at);
+  if (regionHover) return regionHover;
 
   if (name && target?.operand) {
     appendValue(md, graph, name.value, visible);
@@ -149,7 +155,13 @@ function appendMenu(
     const parts = [nodeLabel(view.graph, view.state.focus.node)];
     path.forEach((step, i) => {
       const arrow =
-        step.direction === 'producer' ? '←' : step.direction === 'consumer' ? '→' : '⋯ trace ⋯';
+        step.direction === 'producer'
+          ? '←'
+          : step.direction === 'consumer'
+            ? '→'
+            : step.direction === 'region'
+              ? '⊞'
+              : '⋯ trace ⋯';
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
@@ -169,8 +181,45 @@ function appendMenu(
     links.push(link('Trace', 'mlirPassLens.traceToFocus', at));
     links.push(link('Hide', 'mlirPassLens.hide', at));
   }
+  const region = regionLink(view, target.node, at);
+  if (region) links.push(region);
   md.appendMarkdown(links.join(' · '));
   if (!applicable.notFocus) appendLevels(md, view, target, at);
+}
+
+/** `Open region (N ops)` or `Close region`, whichever applies to the node. */
+function regionLink(view: NavView, node: Node, at: HoverPosition): string | undefined {
+  const applicable = applicableActions(view.graph, view.state, {
+    node,
+    value: undefined,
+    operand: undefined,
+  });
+  if (applicable.closeRegion) return link('Close region', 'mlirPassLens.closeRegion', at);
+  if (node.kind !== 'op' || !applicable.openRegion) return undefined;
+  const count = bodyOpCount(node.op);
+  return link(`Open region (${count} op${count === 1 ? '' : 's'})`, 'mlirPassLens.openRegion', at);
+}
+
+/**
+ * On the name of a shown region op (`linalg.generic`): the region link.
+ * Ops without results have no name to hover, so this is where they get it.
+ */
+function regionLinkAt(
+  view: NavView,
+  line: number,
+  column: number,
+  at: HoverPosition,
+): vscode.Hover | undefined {
+  const op = opAtLine(view.graph, line);
+  if (!op || op.startLine !== line || op.regions.length === 0) return undefined;
+  if (!visibleNodes(view.graph, view.state).has(nodeKey({ kind: 'op', op }))) return undefined;
+  const start = view.graph.structure.scanned.clean[line]?.indexOf(op.name) ?? -1;
+  if (start < 0 || column < start || column > start + op.name.length) return undefined;
+  const region = regionLink(view, { kind: 'op', op }, at);
+  if (!region) return undefined;
+  const md = new vscode.MarkdownString(region, true);
+  md.isTrusted = { enabledCommands: COMMANDS };
+  return new vscode.Hover(md, new vscode.Range(at.line, start, at.line, start + op.name.length));
 }
 
 /** On the focus: `▲ Levels: 1 · 3 · 5 · All · Custom…`, and the same for ▼, each way it has. */

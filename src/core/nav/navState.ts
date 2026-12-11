@@ -1,4 +1,5 @@
 import type { SsaGraph, Value } from '../ssa/graph';
+import type { Op } from '../ssa/structure';
 import { computeTrace, type Trace, type TraceSpec } from './trace';
 import {
   consumerPoints,
@@ -12,6 +13,7 @@ import {
   pointTargets,
   producerPoints,
 } from './dataflow';
+import { regionBody } from './regions';
 
 /** What the view is about: a value, or an op without results. */
 export interface Focus {
@@ -29,6 +31,8 @@ export interface NavState {
   trace: TraceSpec | undefined;
   /** Nodes the user hid, by node key: not shown, and not walked through. Never the focus. */
   hidden: ReadonlyMap<string, Node>;
+  /** Region ops the user opened, by node key: their bodies are shown while they are. */
+  opened: ReadonlyMap<string, Op>;
 }
 
 export function focusOnValue(value: Value): Focus {
@@ -44,6 +48,8 @@ export function sameState(a: NavState, b: NavState): boolean {
     return false;
   if (a.hidden.size !== b.hidden.size || [...a.hidden.keys()].some((k) => !b.hidden.has(k)))
     return false;
+  if (a.opened.size !== b.opened.size || [...a.opened.keys()].some((k) => !b.opened.has(k)))
+    return false;
   return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
@@ -57,10 +63,19 @@ export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> 
 }
 
 export function initialState(graph: SsaGraph, focus: Focus): NavState {
-  return { focus, points: initialPoints(graph, focus.node), trace: undefined, hidden: new Map() };
+  return {
+    focus,
+    points: initialPoints(graph, focus.node),
+    trace: undefined,
+    hidden: new Map(),
+    opened: new Map(),
+  };
 }
 
-/** The focus, the traced ops, and what expanded points reach from them; hidden nodes stop the walk. */
+/**
+ * The focus, the traced ops, what expanded points reach from them, and the
+ * bodies of opened region ops; hidden nodes stop the walk.
+ */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
   return reach(graph, state).nodes;
 }
@@ -84,8 +99,8 @@ function sameTrace(a: TraceSpec | undefined, b: TraceSpec | undefined): boolean 
 /** A step on the way from the focus to a node: which way the edge went. */
 interface Step {
   node: Node;
-  /** `trace`: the node is on the trace, not reached by an expansion. */
-  direction: 'producer' | 'consumer' | 'trace';
+  /** `trace`: the node is on the trace; `region`: in the body of an opened region op. */
+  direction: 'producer' | 'consumer' | 'trace' | 'region';
 }
 
 /** How a visible node was reached from the focus (for the hover); empty for the focus. */
@@ -142,15 +157,19 @@ function search(graph: SsaGraph, state: NavState): Reach {
       if (i === queue.length) break;
     }
     const node = queue[i]!;
+    const reached = (target: Node, direction: Step['direction']): void => {
+      const key = nodeKey(target);
+      if (visible.has(key) || state.hidden.has(key)) return;
+      visible.set(key, target);
+      via.set(key, { node: target, direction, from: node });
+      queue.push(target);
+    };
     for (const point of byOwner.get(nodeKey(node)) ?? []) {
       const direction = isConsumerPoint(point) ? 'consumer' : 'producer';
-      for (const target of pointTargets(graph, point)) {
-        const key = nodeKey(target);
-        if (visible.has(key) || state.hidden.has(key)) continue;
-        visible.set(key, target);
-        via.set(key, { node: target, direction, from: node });
-        queue.push(target);
-      }
+      for (const target of pointTargets(graph, point)) reached(target, direction);
+    }
+    if (node.kind === 'op' && state.opened.has(nodeKey(node))) {
+      for (const inner of regionBody(graph, node.op)) reached(inner, 'region');
     }
   }
   return { nodes: visible, via };

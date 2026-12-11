@@ -2,17 +2,14 @@ import { stripLocations } from '../dump/locations';
 import { isExpanded } from '../nav/actions';
 import {
   boundValue,
-  computeLevels,
-  computeRoles,
   type Node,
   nodeKey,
   nodeLine,
   nodeOfValue,
   nodeOpName,
   type Role,
-  roleOf,
 } from '../nav/dataflow';
-import { isChainEnd } from '../nav/lineStyles';
+import { isChainEnd, nodeTint } from '../nav/lineStyles';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
@@ -74,22 +71,20 @@ export interface GraphModel {
 /** The nodes a navigation view shows, in source order, and the data flow between them. */
 export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
   const visible = visibleNodes(graph, state);
-  const roles = computeRoles(graph, state.focus.node);
-  const levels = computeLevels(graph, state.focus.node);
   const traced = traceOf(graph, state)?.nodes;
   const focusKey = nodeKey(state.focus.node);
   const ordered = [...visible.values()].sort((a, b) => nodeLine(a) - nodeLine(b) || order(a, b));
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
-    const role = roleOf(roles, node);
+    const { role, level } = nodeTint(graph, state, node);
     const way = role === 'producer' ? 'producers' : role === 'consumer' ? 'consumers' : undefined;
     return {
       id,
       kind: node.kind,
       label: label(graph, node),
       role,
-      level: levels.get(id),
+      level,
       chainEnd: isChainEnd(graph, node, role),
       expanded: node.kind === 'op' && way !== undefined && isExpanded(graph, state, node, way),
       focus: id === focusKey,

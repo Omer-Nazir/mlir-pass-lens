@@ -38,7 +38,19 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = node(n);
     if (moved) hidden.set(nodeKey(moved), moved);
   }
-  return { ...state, focus, points, hidden, trace: rebaseTrace(to, focus, state.trace, node) };
+  const opened = new Map<string, Op>();
+  for (const o of state.opened.values()) {
+    const moved = op(o);
+    if (moved) opened.set(nodeKey({ kind: 'op', op: moved }), moved);
+  }
+  return {
+    ...state,
+    focus,
+    points,
+    hidden,
+    opened,
+    trace: rebaseTrace(to, focus, state.trace, node),
+  };
 }
 
 /** The trace with its nodes found again; dropped when it no longer connects, so a set trace is always live. */
@@ -94,6 +106,12 @@ function rebasePoint(
 
 /** The same focus in another graph built from the same text (Open in New View). */
 export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
-  const bare: NavState = { focus, points: new Map(), trace: undefined, hidden: new Map() };
+  const bare: NavState = {
+    focus,
+    points: new Map(),
+    trace: undefined,
+    hidden: new Map(),
+    opened: new Map(),
+  };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }
