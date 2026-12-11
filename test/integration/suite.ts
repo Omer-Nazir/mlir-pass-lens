@@ -1,4 +1,6 @@
 import * as assert from 'node:assert/strict';
+import { rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { gapFolded } from '../../src/core/nav/foldState';
@@ -135,4 +137,22 @@ export async function run(): Promise<void> {
   await vscode.window.showTextDocument(source);
   await vscode.commands.executeCommand('mlirPassLens.openAsDumpFile');
   assert.equal(loadedPath(), source.uri.fsPath);
+
+  // Same for a dump too large for VS Code to give extensions a text editor (over 50 MB).
+  const big = join(tmpdir(), `mlir-pass-lens-big-${process.pid}.mlir`);
+  const dump =
+    '// -----// IR Dump After CSE (cse) //----- //\n' + 'func.func @f() {\n  return\n}\n';
+  await writeFile(big, dump.repeat(Math.ceil((51 * 1024 * 1024) / dump.length)));
+  try {
+    await vscode.commands.executeCommand('mlirPassLens.closeDump');
+    await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(big));
+    await settle();
+    assert.equal(vscode.window.activeTextEditor, undefined, 'no text editor for a large file');
+    await vscode.commands.executeCommand('mlirPassLens.openAsDumpFile');
+    assert.equal(loadedPath(), big);
+  } finally {
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await vscode.commands.executeCommand('mlirPassLens.closeDump');
+    await rm(big, { force: true });
+  }
 }

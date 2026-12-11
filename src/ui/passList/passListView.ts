@@ -33,7 +33,9 @@ export class PassListView implements vscode.Disposable {
     this.disposables.push(
       this.view,
       session.onDidChange(() => this.update()),
-      vscode.window.onDidChangeActiveTextEditor((editor) => updateEditorContext(editor)),
+      vscode.window.tabGroups.onDidChangeTabs(() => updateEditorContext()),
+      vscode.window.onDidChangeActiveTextEditor(() => updateEditorContext()),
+      vscode.window.tabGroups.onDidChangeTabGroups(() => updateEditorContext()),
       vscode.window.registerFileDecorationProvider(new DimmedEntryDecorations()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (
@@ -48,7 +50,7 @@ export class PassListView implements vscode.Disposable {
       ...this.registerCommands(),
     );
     this.update();
-    updateEditorContext(vscode.window.activeTextEditor);
+    updateEditorContext();
   }
 
   get treeView(): vscode.TreeView<PassListElement> {
@@ -80,7 +82,7 @@ export class PassListView implements vscode.Disposable {
       command('mlirPassLens.openDumpFile', (arg?: unknown) => this.openFile(uriOf(arg))),
       command('mlirPassLens.openDumpFolder', (arg?: unknown) => this.openFolder(uriOf(arg))),
       command('mlirPassLens.openAsDumpFile', (arg?: unknown) =>
-        this.openFile(uriOf(arg) ?? vscode.window.activeTextEditor?.document.uri),
+        this.openFile(uriOf(arg) ?? activeFile()),
       ),
       command('mlirPassLens.reload', () => this.reload()),
       command('mlirPassLens.closeDump', () => this.closeDump()),
@@ -182,13 +184,24 @@ export class PassListView implements vscode.Disposable {
   }
 }
 
-/** Whether the active editor holds an MLIR file on disk, which the empty pass list offers to open. */
-function updateEditorContext(editor: vscode.TextEditor | undefined): void {
-  const doc = editor?.document;
+/**
+ * The file in the active editor tab. Read from the tab, not the text editor:
+ * VS Code gives extensions no text editor for very large files (over 50 MB),
+ * which is what big dumps are.
+ */
+function activeFile(): vscode.Uri | undefined {
+  const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+  return input instanceof vscode.TabInputText ? input.uri : undefined;
+}
+
+/** Whether the active tab holds an MLIR file on disk, which the empty pass list offers to open. */
+function updateEditorContext(): void {
+  const uri = activeFile();
+  const doc = vscode.window.activeTextEditor?.document;
   const isMlirFile =
-    doc !== undefined &&
-    doc.uri.scheme === 'file' &&
-    (doc.languageId === 'mlir' || doc.uri.path.endsWith('.mlir'));
+    uri?.scheme === 'file' &&
+    (uri.path.endsWith('.mlir') ||
+      (doc?.uri.toString() === uri.toString() && doc.languageId === 'mlir'));
   void setContext('mlirPassLens.editorIsMlirFile', isMlirFile);
 }
 
