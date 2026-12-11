@@ -1,0 +1,57 @@
+/** What the graph page needs from its webview: CSP source, a fresh nonce, the script's URI. */
+export interface GraphPage {
+  cspSource: string;
+  nonce: string;
+  scriptUri: string;
+}
+
+/**
+ * The graph webview's page. The CSP allows only the bundled script and the
+ * stylesheet below (both by nonce) and nothing remote; colours come from the
+ * theme's CSS variables, so they follow theme changes by themselves.
+ */
+export function graphHtml(page: GraphPage): string {
+  const nonce = attribute(page.nonce);
+  const csp = [
+    "default-src 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src 'nonce-${nonce}'`,
+    `img-src ${attribute(page.cspSource)} data:`,
+    `font-src ${attribute(page.cspSource)}`,
+  ].join('; ');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style nonce="${nonce}">${STYLE}</style>
+</head>
+<body>
+<script nonce="${nonce}" src="${attribute(page.scriptUri)}"></script>
+</body>
+</html>`;
+}
+
+const STYLE = `
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; }
+body { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
+#graph { display: block; width: 100vw; height: 100vh; cursor: grab; user-select: none; }
+#graph.dragging { cursor: grabbing; }
+#graph text { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); white-space: pre; }
+#graph .label { fill: var(--vscode-editor-foreground); }
+#graph .node-base { fill: var(--vscode-editor-background); }
+#graph .node-tint { stroke-width: 1; }
+#graph .focus .node-tint { stroke-width: 2; }
+#graph .trace { fill: none; stroke: var(--vscode-mlirPassLens-traceOutline); stroke-width: 1.5; }
+#graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
+#graph .edge-binding { stroke-dasharray: 6 4; }
+#graph .edge-capture { stroke-dasharray: 1.5 3; }
+#graph .arrow-head { fill: var(--vscode-descriptionForeground); }
+#status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-errorForeground); font-family: var(--vscode-font-family); }
+`;
+
+/** Escapes text for a double-quoted HTML attribute. */
+function attribute(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}

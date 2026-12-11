@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
@@ -24,6 +25,23 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         { paths: [{ name: 'vscode', message: 'src/core must not depend on the VS Code API.' }] },
+      ],
+    },
+  },
+  {
+    // The graph webview runs in a browser page: neither the VS Code API nor Node is there.
+    files: ['src/webview/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            { name: 'vscode', message: 'src/webview runs in a webview, not the extension host.' },
+          ],
+          patterns: [
+            { group: ['node:*', ...builtinModules], message: 'src/webview has no Node APIs.' },
+          ],
+        },
       ],
     },
   },

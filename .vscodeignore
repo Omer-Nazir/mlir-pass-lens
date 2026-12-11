@@ -1,5 +1,6 @@
 **
 !dist/extension.js
+!dist/graph.js
 !package.json
 !README.md
 !language-configuration.json

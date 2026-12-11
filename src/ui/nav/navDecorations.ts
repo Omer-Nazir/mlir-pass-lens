@@ -1,15 +1,9 @@
 import * as vscode from 'vscode';
-import type { Role } from '../../core/nav/dataflow';
 import type { Badge, ChainTint, LineStyles, Tint } from '../../core/nav/lineStyles';
 import { gapSummary } from '../../core/nav/render';
 import { tipColumn } from '../../core/nav/tipColumn';
+import { badgeText, hasLevel } from './badgeText';
 import { levelColors, SHADES, shadeOf } from './levelColors';
-
-const BADGES: Record<Role, string> = { focus: '◆', producer: '▲', consumer: '▼', related: '◇' };
-/** A producer or consumer badge whose way is expanded is hollow. */
-const EXPANDED_BADGES: Partial<Record<Role, string>> = { producer: '△', consumer: '▽' };
-/** The top of a chain (no producers at all) and its bottom (no consumers). */
-const CHAIN_END_BADGES: Partial<Record<Role, string>> = { producer: '⊤', consumer: '⊥' };
 
 type Color = string | vscode.ThemeColor;
 
@@ -21,10 +15,6 @@ const TINTS: Tint[] = [
     Array.from({ length: SHADES }, (_, i) => ({ role, level: i + 1 })),
   ),
 ];
-
-function hasLevel(role: Role): role is 'producer' | 'consumer' {
-  return role === 'producer' || role === 'consumer';
-}
 
 function tintKey(tint: Tint): string {
   return hasLevel(tint.role) ? `${tint.role}:${shadeOf(tint.level)}` : tint.role;
@@ -328,13 +318,4 @@ class BlankSlots implements vscode.Disposable {
   dispose(): void {
     for (const type of this.types.values()) type.dispose();
   }
-}
-
-/** `▲2` for a producer two steps from the focus; the focus and related ops have no level. */
-function badgeText(tint: ChainTint & Partial<Badge>): string {
-  const glyph =
-    (tint.chainEnd && CHAIN_END_BADGES[tint.role]) ||
-    (tint.expanded && EXPANDED_BADGES[tint.role]) ||
-    BADGES[tint.role];
-  return glyph + (hasLevel(tint.role) && tint.level !== undefined ? tint.level : '');
 }

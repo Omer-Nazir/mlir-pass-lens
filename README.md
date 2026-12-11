@@ -61,3 +61,12 @@ which matters after bufferization.
 
 `mlirPassLens.showUnchangedPasses`, `passListGrouping`, `phaseProfiles`,
 `navigation.openBeside`, `trace.skipTrivialSources`, `diff.stripLocations`.
+
+## Runtime dependency
+
+The graph view lays out its graph with [elkjs](https://github.com/kieler/elkjs)
+(the Eclipse Layout Kernel, EPL-2.0). On real dumps it lays out about 1,000
+nodes in about a second, as fast as dagre or faster, and unlike dagre it
+handles nested graphs well, which region bodies need. It is bundled
+into the graph webview's script (about 1.5 MB) and loaded only when a graph
+opens, never when the extension activates.

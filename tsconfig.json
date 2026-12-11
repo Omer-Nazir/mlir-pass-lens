@@ -15,5 +15,6 @@
     "types": ["node", "vscode"],
     "rootDir": "."
   },
-  "include": ["src", "test/unit", "vitest.config.mts"]
+  "include": ["src", "test/unit", "vitest.config.mts"],
+  "exclude": ["src/webview"]
 }

@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+import { graphHtml } from '../../src/ui/graph/graphHtml';
+
+describe('graphHtml', () => {
+  const html = graphHtml({
+    cspSource: 'https://webview.example',
+    nonce: 'abc123',
+    scriptUri: 'https://webview.example/dist/graph.js?a=1&b="2"',
+  });
+  const csp = /content="([^"]*)"/.exec(html)![1]!;
+
+  it('allows only its own script and style, by nonce, and nothing remote', () => {
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'nonce-abc123'");
+    expect(csp).toContain("style-src 'nonce-abc123'");
+    expect(csp).not.toMatch(/unsafe-(inline|eval)|\*/);
+  });
+
+  it('loads the script with the nonce, its URI escaped', () => {
+    expect(html).toContain(
+      '<script nonce="abc123" src="https://webview.example/dist/graph.js?a=1&amp;b=&quot;2&quot;">',
+    );
+    expect(html).toContain('<style nonce="abc123">');
+  });
+});
