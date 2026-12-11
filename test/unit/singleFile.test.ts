@@ -72,6 +72,12 @@ describe('indexSingleFile', () => {
     expect(log).toBe('');
   });
 
+  it('keeps a column-0 closing bracket of a wrapped attribute in the dump', () => {
+    const { bodies, log } = load('column0-closer.mlir');
+    expect(bodies[0]).toContain('tensor<2xi32>,\n]>\n  util.return\n}');
+    expect(log).toBe('warning: a stray note\n]> after log text\n');
+  });
+
   it('handles CRLF line endings', () => {
     const { index, bodies, log } = load('crlf.mlir');
     expect(index.dumps[0]!.header?.passArg).toBe('cse');

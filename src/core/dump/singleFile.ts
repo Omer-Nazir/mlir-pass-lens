@@ -28,14 +28,18 @@ const decoder = new TextDecoder('utf-8');
 // dialect-prefixed (`func.func`, `hal.executable`), generic, or have results.
 const IR_START =
   /^(?:\}|\^|\/\/|[#!][\w$.-]+\s*=|(?:%[^=]*=\s*)?(?:"[^"]+"|module\b|[A-Za-z_][\w$]*(?:\.[\w$]+)+)(?=[\s({<]|$))/;
+// The printer can break a long attribute (e.g. `#util.composite<..., [`)
+// across lines and put its closing `]>` at column 0. Such a line only ever
+// closes something the IR above opened, so it continues that IR.
+const IR_CLOSER = /^[\])>]/;
 const BLOB_OPEN = '{-#';
 const BLOB_CLOSE = Buffer.from('\n#-}');
 
 /**
  * Splits a single-file pass dump into dumps and a log. Text that isn't IR
  * (diagnostics, the timing report, stray output) is recognised by layout:
- * IR either starts at column 0 with an op, alias, `}` or comment, or is
- * indented below such a line. Anything else at column 0 starts log text, and
+ * IR either starts at column 0 with an op, alias, `}` or comment, is
+ * indented below such a line, or closes a bracket the IR above left open. Anything else at column 0 starts log text, and
  * the indented lines after it (diagnostic snippets, timing rows) stay in it.
  */
 export function indexSingleFile(input: Uint8Array): SingleFileIndex {
@@ -73,7 +77,7 @@ export function indexSingleFile(input: Uint8Array): SingleFileIndex {
         }
         appendLine(current.body, pos, end, line);
         inIr = true;
-      } else if (IR_START.test(text)) {
+      } else if (IR_START.test(text) || (inIr && IR_CLOSER.test(text))) {
         if (current === preamble && !preambleHasIr) {
           preambleHasIr = true;
           preamble.headerLine = line;
