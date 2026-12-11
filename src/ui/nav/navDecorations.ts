@@ -92,8 +92,9 @@ export class NavDecorations implements vscode.Disposable {
     borderStyle: 'solid',
     borderWidth: '0 0 0 2px',
   });
+  // Drawn in the indentation, taking no width, so the line keeps its own indentation.
   private readonly useSiteMarker = new TintTypes((_, foreground) => ({
-    before: { contentText: '↳ ', color: foreground },
+    before: { contentText: '↳', color: foreground, width: '2ch', margin: '0 0 0 -2ch' },
   }));
   /** Badges and labels carry their text, so each decoration carries its colours too. */
   private readonly badge = vscode.window.createTextEditorDecorationType({});
@@ -158,17 +159,12 @@ export class NavDecorations implements vscode.Disposable {
     editor.setDecorations(
       this.label,
       // Labels are text beside the IR, not part of it: copying gives the original text.
-      styles.argumentLabels.map((l) => {
-        const before = (color: Color) => ({
-          before: { contentText: ` ${l.text}`, color, fontStyle: 'italic' },
-        });
-        return {
-          range: new vscode.Range(l.line, l.column, l.line, l.column),
-          renderOptions: l.role
-            ? tinted({ role: l.role, level: undefined }, (_, color) => before(color))
-            : before(neutral),
-        };
-      }),
+      styles.argumentLabels.map((l) => ({
+        range: new vscode.Range(l.line, l.column, l.line, l.column),
+        renderOptions: {
+          before: { contentText: ` ${l.text}`, color: neutral, fontStyle: 'italic' },
+        },
+      })),
     );
     editor.setDecorations(
       this.useSiteName,

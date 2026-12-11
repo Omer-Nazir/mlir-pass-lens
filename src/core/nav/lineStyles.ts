@@ -1,13 +1,5 @@
 import type { SsaGraph } from '../ssa/graph';
-import {
-  computeLevels,
-  computeRoles,
-  type Node,
-  nodeKey,
-  nodeOfValue,
-  type Role,
-  roleOf,
-} from './dataflow';
+import { computeLevels, computeRoles, type Node, nodeKey, type Role, roleOf } from './dataflow';
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
 import type { RenderedView } from './render';
@@ -39,8 +31,8 @@ export interface LineStyles {
   useSites: (Span & { role: Role })[];
   /** Lines of traced ops: they get the trace outline. */
   traceLines: Set<number>;
-  /** Region argument labels; coloured by the operand's role when it is visible. */
-  argumentLabels: { line: number; column: number; text: string; role: Role | undefined }[];
+  /** Region argument labels (`← %3`), all in one neutral colour. */
+  argumentLabels: { line: number; column: number; text: string }[];
 }
 
 export function lineStyles(
@@ -104,13 +96,10 @@ export function lineStyles(
       if (at !== undefined && traced.has(nodeKey(node))) styles.traceLines.add(at);
     }
   }
-  const visible = new Set([...lines.nodeLines.values()].map(nodeKey));
   for (const label of argumentLabels(graph)) {
     const at = doc(label.line);
-    if (at === undefined) continue;
-    const operand = label.operand && nodeOfValue(label.operand);
-    const role = operand && visible.has(nodeKey(operand)) ? roleOf(roles, operand) : undefined;
-    styles.argumentLabels.push({ line: at, column: label.column, text: label.text, role });
+    if (at !== undefined)
+      styles.argumentLabels.push({ line: at, column: label.column, text: label.text });
   }
   return styles;
 }

@@ -1,5 +1,4 @@
-import type { SsaGraph, Value } from '../ssa/graph';
-import { boundValue } from './dataflow';
+import type { SsaGraph } from '../ssa/graph';
 
 /** A `← %3` / `← %4 (out)` label after a region argument. Lines are source lines. */
 interface ArgumentLabel {
@@ -7,9 +6,6 @@ interface ArgumentLabel {
   /** Where the argument's type ends: the label goes there. */
   column: number;
   text: string;
-  argument: Value;
-  /** The operand's value; undefined when it doesn't resolve (the label still shows its name). */
-  operand: Value | undefined;
 }
 
 const labelsByGraph = new WeakMap<SsaGraph, ArgumentLabel[]>();
@@ -29,7 +25,6 @@ export function argumentLabels(graph: SsaGraph): ArgumentLabel[] {
   for (const argument of graph.values) {
     const def = argument.def;
     if (def.kind !== 'argument' || !def.binding || def.binding.kind === 'binding') continue;
-    const operand = boundValue(graph, argument);
     const slot = graph.info[def.binding.op.id]!.header.operands[def.binding.operand];
     if (!slot) continue;
     const { line, end } = argument.span;
@@ -37,8 +32,6 @@ export function argumentLabels(graph: SsaGraph): ArgumentLabel[] {
       line,
       column: typeEnd(clean[line] ?? '', end),
       text: `← ${slot.name}${def.binding.kind === 'outs' ? ' (out)' : ''}`,
-      argument,
-      operand,
     });
   }
   return labels;
