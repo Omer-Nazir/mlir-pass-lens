@@ -1,13 +1,15 @@
 import * as vscode from 'vscode';
 import type { Role } from '../../core/nav/dataflow';
 import { badgeColumn } from '../../core/nav/badgeColumn';
-import type { Badge, LineStyles, Tint } from '../../core/nav/lineStyles';
+import type { Badge, ChainTint, LineStyles, Tint } from '../../core/nav/lineStyles';
 import { gapSummary } from '../../core/nav/render';
 import { levelColors, SHADES, shadeOf } from './levelColors';
 
 const BADGES: Record<Role, string> = { focus: '◆', producer: '▲', consumer: '▼', related: '◇' };
 /** A producer or consumer badge whose way is expanded is hollow. */
 const EXPANDED_BADGES: Partial<Record<Role, string>> = { producer: '△', consumer: '▽' };
+/** The top of a chain (no producers at all) and its bottom (no consumers). */
+const CHAIN_END_BADGES: Partial<Record<Role, string>> = { producer: '⊤', consumer: '⊥' };
 
 type Color = string | vscode.ThemeColor;
 
@@ -150,7 +152,7 @@ export class NavDecorations implements vscode.Disposable {
       [...markers].map(([line, role]) => [{ role, level: undefined }, textStart(line)]),
     );
     const badge = (
-      tint: Tint & Partial<Badge>,
+      tint: ChainTint & Partial<Badge>,
       range: vscode.Range,
       gap: string,
       clickable = false,
@@ -171,7 +173,7 @@ export class NavDecorations implements vscode.Disposable {
       const column = line < doc.lineCount ? badgeColumn(doc.lineAt(line).text) : undefined;
       return column === undefined
         ? badge(tint, textStart(line), ' ')
-        : badge(tint, new vscode.Range(line, column, line, column), '', expands(tint.role));
+        : badge(tint, new vscode.Range(line, column, line, column), '', clickable(tint));
     };
     editor.setDecorations(this.badge, [
       ...[...styles.badges].map(opBadge),
@@ -239,12 +241,15 @@ export class NavDecorations implements vscode.Disposable {
 }
 
 /** `▲2` for a producer two steps from the focus; the focus and related ops have no level. */
-/** Whether clicking a badge of this role expands the op (its producers or consumers). */
-export function expands(role: Role): boolean {
-  return role === 'producer' || role === 'consumer';
+/** Whether clicking a badge expands or collapses its op: a producer or consumer with somewhere to go. */
+export function clickable(badge: ChainTint): boolean {
+  return (badge.role === 'producer' || badge.role === 'consumer') && !badge.chainEnd;
 }
 
-function badgeText(tint: Tint & Partial<Badge>): string {
-  const glyph = (tint.expanded && EXPANDED_BADGES[tint.role]) || BADGES[tint.role];
+function badgeText(tint: ChainTint & Partial<Badge>): string {
+  const glyph =
+    (tint.chainEnd && CHAIN_END_BADGES[tint.role]) ||
+    (tint.expanded && EXPANDED_BADGES[tint.role]) ||
+    BADGES[tint.role];
   return glyph + (hasLevel(tint.role) && tint.level !== undefined ? tint.level : '');
 }

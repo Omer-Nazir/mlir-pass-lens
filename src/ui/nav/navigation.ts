@@ -37,7 +37,7 @@ import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
 import { GapFolds } from './gapFolds';
-import { expands, NavDecorations } from './navDecorations';
+import { clickable, NavDecorations } from './navDecorations';
 import { type HoverPosition, navHover } from './navHover';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
@@ -237,10 +237,10 @@ export class Navigation implements vscode.Disposable {
     const [click] = e.selections;
     if (!view?.shows(editor.document) || e.selections.length !== 1 || !click?.isEmpty) return;
     const { line, character } = click.active;
-    const role = view.styles.badges.get(line)?.role;
+    const badge = view.styles.badges.get(line);
     const text = editor.document.lineAt(line).text;
     const column = badgeColumn(text);
-    if (role === undefined || !expands(role) || column === undefined) return;
+    if (!badge || !clickable(badge) || column === undefined) return;
     // A click on the left part of decoration text lands one column before it.
     if (character !== column && character !== column - 1) return;
     // The op's first name is right after the badge's space. The cursor goes
@@ -248,7 +248,7 @@ export class Navigation implements vscode.Disposable {
     // and report no selection change.
     const from = { view: viewNumber(view.uri), line, character: column + 1 };
     editor.selection = new vscode.Selection(line, from.character, line, from.character);
-    const way = role === 'producer' ? 'producers' : 'consumers';
+    const way = badge.role === 'producer' ? 'producers' : 'consumers';
     void this.runAction(view, (v, t) => toggleWay(v.graph, v.state, t.node, way), from);
   }
 

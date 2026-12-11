@@ -1,6 +1,15 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import { isExpanded } from './actions';
-import { computeLevels, computeRoles, type Node, nodeKey, type Role, roleOf } from './dataflow';
+import {
+  computeLevels,
+  computeRoles,
+  consumerNeighbours,
+  type Node,
+  nodeKey,
+  producerNeighbours,
+  type Role,
+  roleOf,
+} from './dataflow';
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
 import type { RenderedView } from './render';
@@ -12,8 +21,14 @@ export interface Tint {
   level: number | undefined;
 }
 
-/** An op's badge: its tint, and whether the way it points (▲ producers, ▼ consumers) is expanded. */
-export interface Badge extends Tint {
+/** A badge's tint, and whether the way it points (▲ producers, ▼ consumers) leads nowhere. */
+export interface ChainTint extends Tint {
+  /** A producer with no producers at all, or a consumer with no consumers. */
+  chainEnd: boolean;
+}
+
+/** An op's badge, which also says whether its way is expanded. */
+export interface Badge extends ChainTint {
   expanded: boolean;
 }
 
@@ -30,7 +45,7 @@ export interface LineStyles {
   /** Lines that get the role badge before the text (an op's first line). */
   badges: Map<number, Badge>;
   /** Block arguments: badge and highlight on the argument name. */
-  argumentBadges: (Span & Tint)[];
+  argumentBadges: (Span & ChainTint)[];
   context: Set<number>;
   /** Body lines of visible region ops, in the owner's tint. */
   regionBars: Map<number, Tint>;
@@ -76,7 +91,14 @@ export function lineStyles(
         const span = node.value.span;
         const spanLine = doc(span.line);
         if (spanLine !== undefined) {
-          styles.argumentBadges.push({ line: spanLine, start: span.start, end: span.end, ...tint });
+          const chainEnd = isChainEnd(graph, node, tint.role);
+          styles.argumentBadges.push({
+            line: spanLine,
+            start: span.start,
+            end: span.end,
+            ...tint,
+            chainEnd,
+          });
           if (!inBlockLabel(node.value, span.line)) {
             const there = argumentLines.get(spanLine);
             if (!there || stronger(tint, there)) argumentLines.set(spanLine, tint);
@@ -90,7 +112,7 @@ export function lineStyles(
       const way =
         tint.role === 'producer' ? 'producers' : tint.role === 'consumer' ? 'consumers' : undefined;
       const expanded = way !== undefined && isExpanded(graph, state, node, way);
-      styles.badges.set(at, { ...tint, expanded });
+      styles.badges.set(at, { ...tint, expanded, chainEnd: isChainEnd(graph, node, tint.role) });
     }
     if (!seen.has(key)) {
       seen.add(key);
@@ -124,6 +146,13 @@ export function lineStyles(
       styles.argumentLabels.push({ line: at, column: label.column, text: label.text });
   }
   return styles;
+}
+
+/** Whether a producer has no producers at all, or a consumer no consumers, in the whole IR. */
+function isChainEnd(graph: SsaGraph, node: Node, role: Role): boolean {
+  if (role === 'producer') return producerNeighbours(graph, node).length === 0;
+  if (role === 'consumer') return consumerNeighbours(graph, node).length === 0;
+  return false;
 }
 
 /** Whether an argument is declared in a block label (`^bb0(...)`) rather than in its op's header. */

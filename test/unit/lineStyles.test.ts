@@ -88,18 +88,32 @@ describe('lineStyles', () => {
   it('gives producers and consumers their level, the fewest steps from the focus', () => {
     const { styles, rendered } = setup(3, 2);
     const at = (l: number) => rendered.docLineOf.get(l)!;
-    expect(styles.badges.get(at(3))).toEqual({ role: 'focus', level: undefined, expanded: false });
-    expect(styles.badges.get(at(1))).toEqual({ role: 'producer', level: 1, expanded: false });
-    expect(styles.badges.get(at(4))).toEqual({ role: 'consumer', level: 1, expanded: false });
+    const badge = (role: string, level: number | undefined) => ({
+      role,
+      level,
+      expanded: false,
+      chainEnd: false,
+    });
+    expect(styles.badges.get(at(3))).toEqual(badge('focus', undefined));
+    expect(styles.badges.get(at(1))).toEqual(badge('producer', 1));
+    expect(styles.badges.get(at(4))).toEqual(badge('consumer', 1));
     expect(styles.roleLines.get(at(1))).toEqual({ role: 'producer', level: 1 });
   });
 
   it('puts a block argument focus badge on the argument name', () => {
     const { styles, rendered } = setup(0, 14);
     expect(styles.argumentBadges).toEqual([
-      { line: rendered.docLineOf.get(0), start: 13, end: 15, role: 'focus' },
+      { line: rendered.docLineOf.get(0), start: 13, end: 15, role: 'focus', chainEnd: false },
     ]);
     expect(styles.roleLines.get(rendered.docLineOf.get(0)!)?.role).toBe('focus');
+  });
+
+  it('marks a producer with no producers and a consumer with no consumers as chain ends', () => {
+    const { styles, rendered } = setup(1, 2); // %0: from %a, used by %side and %1
+    const at = (l: number) => rendered.docLineOf.get(l)!;
+    expect(styles.argumentBadges.map((a) => [a.role, a.chainEnd])).toEqual([['producer', true]]);
+    expect(styles.badges.get(at(2))?.chainEnd).toBe(true); // %side has no uses
+    expect(styles.badges.get(at(3))?.chainEnd).toBe(false); // %1 feeds on
   });
 
   it('tints a signature line in its strongest argument tint, but not a block label', () => {
