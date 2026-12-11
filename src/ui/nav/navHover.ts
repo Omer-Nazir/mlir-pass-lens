@@ -8,10 +8,10 @@ import {
 } from '../../core/nav/actions';
 import { type Node, nodeKey, nodeLabel, nodeLine, nodeOfValue } from '../../core/nav/dataflow';
 import { nameAt } from '../../core/nav/focusAt';
-import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
+import { traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
-import { consumersOf, producersOf, type SsaGraph, type Value } from '../../core/ssa/graph';
+import type { SsaGraph, Value } from '../../core/ssa/graph';
 import type { NavView } from './navView';
 
 /** A document position, passed to commands from hover links. */
@@ -25,7 +25,10 @@ const COMMANDS = [
   'mlirPassLens.expandProducers',
   'mlirPassLens.expandOperand',
   'mlirPassLens.expandConsumers',
+  'mlirPassLens.collapseProducers',
+  'mlirPassLens.collapseConsumers',
   'mlirPassLens.focusHere',
+  'mlirPassLens.hide',
   'mlirPassLens.goToDefinitionAt',
   'mlirPassLens.traceToFocus',
   'mlirPassLens.nextConnection',
@@ -33,7 +36,11 @@ const COMMANDS = [
   'revealLine',
 ];
 
-/** Hover contents of a navigation view; it doesn't repeat the badge or the op name. */
+/**
+ * Hover contents of a navigation view: only on names, never on a whole op.
+ * The range is the name, so the hover closes once the mouse leaves both it
+ * and the hover.
+ */
 export function navHover(view: NavView, position: vscode.Position): vscode.Hover | undefined {
   const source = sourceAt(view.rendered, position.line);
   if (source === undefined) return undefined;
@@ -52,6 +59,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
   const useSite = view.lines.useSites.find(
     (u) => u.line === source && position.character >= u.start && position.character <= u.end,
   );
+  const range = name && new vscode.Range(position.line, name.start, position.line, name.end);
   if (useSite) {
     const owner = shownDocLine(view.rendered, useSite.owner.startLine);
     const jump =
@@ -67,7 +75,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     appendValue(md, graph, name.value, visible);
     if (applicableActions(graph, view.state, target).expandOperand)
       md.appendMarkdown(link('Expand This Operand', 'mlirPassLens.expandOperand', at));
-    return new vscode.Hover(md);
+    return new vscode.Hover(md, range);
   }
 
   const labelled = name && !name.use ? argumentOperand(graph, name.value) : undefined;
@@ -76,64 +84,57 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     md.appendMarkdown(`Stands for \`${labelled.value.name}\`${out ? ' (out)' : ''}\n\n`);
     appendValue(md, graph, labelled.value, visible);
     md.appendMarkdown(link('Go to Definition', 'mlirPassLens.goToDefinitionAt', at));
-    return new vscode.Hover(md);
+    return new vscode.Hover(md, range);
   }
 
-  if (target && view.lines.nodeLines.has(source)) {
-    appendNode(md, view, graph, target, visible, at);
+  // A result name of a shown op: the action menu.
+  if (
+    name &&
+    target &&
+    !name.use &&
+    name.value.def.kind === 'result' &&
+    view.lines.nodeLines.has(source)
+  ) {
+    appendMenu(md, view, target, at);
     appendTrace(md, view, graph, target.node, at);
   }
-  return md.value ? new vscode.Hover(md) : undefined;
+  if (!md.value) return undefined;
+  if (range) return new vscode.Hover(md, range);
+  return useSite
+    ? new vscode.Hover(
+        md,
+        new vscode.Range(position.line, useSite.start, position.line, useSite.end),
+      )
+    : undefined;
 }
 
-function appendNode(
+/**
+ * `▲ Expand · ▼ Collapse · Focus · Trace · Hide`: the producers of the op,
+ * the consumers of this result, each offered as whichever of expand and
+ * collapse applies. The focus itself has only the first two.
+ */
+function appendMenu(
   md: vscode.MarkdownString,
   view: NavView,
-  graph: SsaGraph,
   target: Target,
-  visible: Map<string, Node>,
   at: HoverPosition,
 ): void {
-  const node = target.node;
-  if (node.kind === 'op') {
-    const producers = producersOf(graph, node.op);
-    const shownProducers = producers.filter((p) =>
-      visible.has(nodeKey(nodeOfValue(p.value))),
-    ).length;
-    const consumers = consumersOf(graph, node.op);
-    const shownConsumers = consumers.filter((c) =>
-      visible.has(nodeKey({ kind: 'op', op: c })),
-    ).length;
-    md.appendMarkdown(
-      `Producers ${shownProducers} / ${producers.length} · consumers ${shownConsumers} / ${consumers.length}\n\n`,
-    );
-    if (producers.some((p) => p.captured)) {
-      md.appendMarkdown(
-        `${producers.map((p) => `\`${p.value.name}\`${p.captured ? ' captured' : ''}`).join(', ')}\n\n`,
-      );
-    }
-  }
-  const path = reachedPath(graph, view.state, node);
-  if (path.length > 0) {
-    const parts = [nodeLabel(graph, view.state.focus.node)];
-    path.forEach((step, i) => {
-      const arrow =
-        step.direction === 'producer' ? '←' : step.direction === 'consumer' ? '→' : '⋯ trace ⋯';
-      parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(graph, step.node)}`);
-    });
-    md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
-  }
+  const applicable = applicableActions(view.graph, view.state, target);
   const links: string[] = [];
-  const applicable = applicableActions(graph, view.state, { ...target, operand: undefined });
-  if (applicable.expandProducers)
-    links.push(link('Expand Producers', 'mlirPassLens.expandProducers', at));
-  if (applicable.expandConsumers)
-    links.push(link('Expand Consumers', 'mlirPassLens.expandConsumers', at));
+  if (applicable.collapseProducers)
+    links.push(link('▲ Collapse', 'mlirPassLens.collapseProducers', at));
+  else if (applicable.expandProducers)
+    links.push(link('▲ Expand', 'mlirPassLens.expandProducers', at));
+  if (applicable.collapseConsumers)
+    links.push(link('▼ Collapse', 'mlirPassLens.collapseConsumers', at));
+  else if (applicable.expandConsumers)
+    links.push(link('▼ Expand', 'mlirPassLens.expandConsumers', at));
   if (applicable.notFocus) {
-    links.push(link('Focus Here', 'mlirPassLens.focusHere', at));
-    links.push(link('Trace to Focus', 'mlirPassLens.traceToFocus', at));
+    links.push(link('Focus', 'mlirPassLens.focusHere', at));
+    links.push(link('Trace', 'mlirPassLens.traceToFocus', at));
+    links.push(link('Hide', 'mlirPassLens.hide', at));
   }
-  if (links.length > 0) md.appendMarkdown(links.join(' · '));
+  md.appendMarkdown(links.join(' · '));
 }
 
 /** On a traced op: the breadcrumb `fv ◀ p1 ◀ … ▶ tv`, each step a link. */

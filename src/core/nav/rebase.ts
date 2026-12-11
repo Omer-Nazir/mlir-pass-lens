@@ -1,7 +1,7 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
-import { type Node, type Point, pointKey } from './dataflow';
+import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { computeTrace, type TraceSpec } from './trace';
 
@@ -33,7 +33,12 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = rebasePoint(point, op, value, to);
     if (moved) points.set(pointKey(moved), moved);
   }
-  return { ...state, focus, points, trace: rebaseTrace(to, focus, state.trace, node) };
+  const hidden = new Map<string, Node>();
+  for (const n of state.hidden.values()) {
+    const moved = node(n);
+    if (moved) hidden.set(nodeKey(moved), moved);
+  }
+  return { ...state, focus, points, hidden, trace: rebaseTrace(to, focus, state.trace, node) };
 }
 
 /** The trace with its nodes found again; dropped when it no longer connects, so a set trace is always live. */
@@ -85,6 +90,12 @@ function rebasePoint(
 
 /** The same focus in another graph built from the same text (Open in New View). */
 export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
-  const bare: NavState = { focus, points: new Map(), trace: undefined, remaining: 'gaps' };
+  const bare: NavState = {
+    focus,
+    points: new Map(),
+    trace: undefined,
+    hidden: new Map(),
+    remaining: 'gaps',
+  };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }

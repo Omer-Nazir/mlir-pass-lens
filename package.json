@@ -232,6 +232,11 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.hide",
+        "title": "Hide",
+        "category": "MLIR Pass Lens"
+      },
+      {
         "command": "mlirPassLens.openInNewView",
         "title": "Open in New View",
         "category": "MLIR Pass Lens"
@@ -404,6 +409,10 @@
         },
         {
           "command": "mlirPassLens.focusHere",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.hide",
           "when": "resourceScheme == mlir-pass-lens-nav"
         },
         {
@@ -667,14 +676,19 @@
           "group": "3_focus@1"
         },
         {
+          "command": "mlirPassLens.hide",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus",
+          "group": "3_focus@2"
+        },
+        {
           "command": "mlirPassLens.openInNewView",
           "when": "resourceScheme == mlir-pass-lens-nav",
-          "group": "3_focus@2"
+          "group": "3_focus@3"
         },
         {
           "command": "mlirPassLens.resetView",
           "when": "resourceScheme == mlir-pass-lens-nav",
-          "group": "3_focus@3"
+          "group": "3_focus@4"
         },
         {
           "command": "mlirPassLens.toggleRemainingIr",

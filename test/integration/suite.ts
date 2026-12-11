@@ -77,6 +77,38 @@ export async function run(): Promise<void> {
   );
   assert.ok(!initial.some((l) => l.startsWith('%unused')), 'unrelated op folded away');
 
+  // The action menu shows on a result name only, not on the rest of the op.
+  const addLine = view.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('%0 = arith.addf'));
+  const hoverText = async (character: number) => {
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      view.document.uri,
+      new vscode.Position(addLine, character),
+    );
+    return hovers
+      .flatMap((h) => h.contents)
+      .map((c) => (c instanceof vscode.MarkdownString ? c.value : String(c)))
+      .join('\n');
+  };
+  const menu = await hoverText(3); // on %0
+  assert.ok(menu.includes('▲ Expand') && menu.includes('Hide'), menu);
+  assert.equal(await hoverText(view.document.lineAt(addLine).text.indexOf('arith')), '');
+
+  // Hide sends the op to a gap; undo brings it back.
+  await vscode.commands.executeCommand('mlirPassLens.hide', {
+    uri: view.document.uri.toString(),
+    line: addLine,
+    character: 3,
+  });
+  await settle();
+  assert.ok(!shownLines().some((l) => l.startsWith('%0 = arith.addf')), 'hidden op folded away');
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
+  assert.deepEqual(shownLines(), initial);
+
   // Focus Here on %3, then undo.
   const line = view.document
     .getText()

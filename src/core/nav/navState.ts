@@ -28,6 +28,8 @@ export interface NavState {
   points: ReadonlyMap<string, Point>;
   /** At most one trace; its ops are derived, not expansion points. */
   trace: TraceSpec | undefined;
+  /** Nodes the user hid, by node key: not shown, and not walked through. Never the focus. */
+  hidden: ReadonlyMap<string, Node>;
   remaining: RemainingIr;
 }
 
@@ -42,6 +44,8 @@ export function sameState(a: NavState, b: NavState): boolean {
   if (!sameTrace(a.trace, b.trace)) return false;
   if (nodeKey(a.focus.node) !== nodeKey(b.focus.node) || a.points.size !== b.points.size)
     return false;
+  if (a.hidden.size !== b.hidden.size || [...a.hidden.keys()].some((k) => !b.hidden.has(k)))
+    return false;
   return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
@@ -55,12 +59,23 @@ export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> 
 }
 
 export function initialState(graph: SsaGraph, focus: Focus, remaining: RemainingIr): NavState {
-  return { focus, points: initialPoints(graph, focus.node), trace: undefined, remaining };
+  return {
+    focus,
+    points: initialPoints(graph, focus.node),
+    trace: undefined,
+    hidden: new Map(),
+    remaining,
+  };
 }
 
-/** The focus, the traced ops, and what expanded points reach from them. */
+// States are immutable, so one search per state serves the render and every hover.
+const visibleByState = new WeakMap<NavState, Map<string, Node>>();
+
+/** The focus, the traced ops, and what expanded points reach from them; hidden nodes stop the walk. */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
-  return reach(graph, state).nodes;
+  let visible = visibleByState.get(state);
+  if (!visible) visibleByState.set(state, (visible = search(graph, state)));
+  return visible;
 }
 
 const traces = new WeakMap<NavState, Trace | undefined>();
@@ -79,41 +94,7 @@ function sameTrace(a: TraceSpec | undefined, b: TraceSpec | undefined): boolean 
   return nodeKey(a.pick) === nodeKey(b.pick) && a.skipTrivialSources === b.skipTrivialSources;
 }
 
-/** A step on the way from the focus to a node: which way the edge went. */
-interface Step {
-  node: Node;
-  /** `trace`: the node is on the trace, not reached by an expansion. */
-  direction: 'producer' | 'consumer' | 'trace';
-}
-
-/** How a visible node was reached from the focus (for the hover); empty for the focus. */
-export function reachedPath(graph: SsaGraph, state: NavState, node: Node): Step[] {
-  const { via } = reach(graph, state);
-  const path: Step[] = [];
-  for (let key = nodeKey(node), step = via.get(key); step; step = via.get(key)) {
-    path.unshift({ node: step.node, direction: step.direction });
-    key = nodeKey(step.from);
-  }
-  return path;
-}
-
-interface Reach {
-  nodes: Map<string, Node>;
-  via: Map<string, Step & { from: Node }>;
-}
-
-// States are immutable, so one search per state serves the render and every hover.
-const reachByState = new WeakMap<NavState, Reach>();
-
-function reach(graph: SsaGraph, state: NavState): Reach {
-  const cached = reachByState.get(state);
-  if (cached) return cached;
-  const result = search(graph, state);
-  reachByState.set(state, result);
-  return result;
-}
-
-function search(graph: SsaGraph, state: NavState): Reach {
+function search(graph: SsaGraph, state: NavState): Map<string, Node> {
   const byOwner = new Map<string, Point[]>();
   for (const point of state.points.values()) {
     const owner = nodeKey(pointOwner(point));
@@ -122,34 +103,28 @@ function search(graph: SsaGraph, state: NavState): Reach {
     else byOwner.set(owner, [point]);
   }
   const visible = new Map<string, Node>([[nodeKey(state.focus.node), state.focus.node]]);
-  const via = new Map<string, Step & { from: Node }>();
-  // Breadth-first from the focus, so each node is reached by a shortest path.
-  // Traced nodes are starting points too, so expansion points on them work;
-  // they join after the focus's own search, so the focus keeps credit.
+  // Traced nodes are starting points too, so expansion points on them work.
   const queue = [state.focus.node];
   const traced = [...(traceOf(graph, state)?.nodes.values() ?? [])];
   for (let i = 0; ; i++) {
     if (i === queue.length) {
       for (const node of traced.splice(0)) {
         const key = nodeKey(node);
-        if (visible.has(key)) continue;
+        if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, node);
-        via.set(key, { node, direction: 'trace', from: state.focus.node });
         queue.push(node);
       }
       if (i === queue.length) break;
     }
     const node = queue[i]!;
     for (const point of byOwner.get(nodeKey(node)) ?? []) {
-      const direction = point.kind === 'consumers' ? 'consumer' : 'producer';
       for (const target of pointTargets(graph, point)) {
         const key = nodeKey(target);
-        if (visible.has(key)) continue;
+        if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, target);
-        via.set(key, { node: target, direction, from: node });
         queue.push(target);
       }
     }
   }
-  return { nodes: visible, via };
+  return visible;
 }

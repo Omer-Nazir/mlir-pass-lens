@@ -8,11 +8,13 @@ import {
   expandProducers,
   focusHere,
   focusOfTarget,
+  hideNode,
   resetView,
   targetAt,
 } from '../../src/core/nav/actions';
 import { focusAt } from '../../src/core/nav/focusAt';
-import { initialState, type NavState, visibleNodes } from '../../src/core/nav/navState';
+import { initialState, type NavState, sameState, visibleNodes } from '../../src/core/nav/navState';
+import { rebaseState } from '../../src/core/nav/rebase';
 import { buildGraph } from '../../src/core/ssa/graph';
 
 const TEXT = [
@@ -157,5 +159,37 @@ describe('consumers of values without uses', () => {
     const dead = targetAt(g, 1, 2)!;
     expect(applicableActions(g, state, dead).expandConsumers).toBe(false);
     expect(expandConsumers(g, state, dead)).toEqual(state);
+  });
+});
+
+describe('hide', () => {
+  // %3 shows %2, %0 and %4; expanding %2 adds %1, reached only through %2.
+  const expanded = () => expandProducers(graph, start(4), at(3, 2));
+
+  it('sends a node to a gap, with what is reached only through it', () => {
+    const hidden = hideNode(expanded(), at(3, 2));
+    expect(visibleLines(expanded())).toEqual([1, 2, 3, 4, 5]);
+    expect(visibleLines(hidden)).toEqual([1, 4, 5]); // %0 is still a direct producer
+    expect(sameState(hidden, expanded())).toBe(false);
+  });
+
+  it('shows the node again when an expansion reaches it', () => {
+    const hidden = hideNode(expanded(), at(3, 2));
+    const again = expandProducers(graph, hidden, at(4, 2)); // the focus's producers include %2
+    expect(visibleLines(again)).toEqual([1, 2, 3, 4, 5]);
+    expect(again.hidden.size).toBe(0);
+  });
+
+  it('never hides the focus', () => {
+    const state = expanded();
+    expect(hideNode(state, at(4, 2))).toBe(state);
+  });
+
+  it('is cleared by Reset View and kept through a source edit', () => {
+    const hidden = hideNode(expanded(), at(3, 2));
+    expect(resetView(graph, hidden).hidden.size).toBe(0);
+    const edited = buildGraph(['// note', ...TEXT].join('\n'));
+    const moved = rebaseState(graph, edited, hidden)!;
+    expect([...moved.hidden.values()].map((n) => n.kind === 'op' && n.op.startLine)).toEqual([4]);
   });
 });

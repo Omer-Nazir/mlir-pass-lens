@@ -41,7 +41,9 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   the rest of the IR folded into gaps. Each badge shows the level, the fewest
   steps from the focus (`▲2`), and the colour fades with it. Expand one step at
   a time (Alt+Up / Alt+Down), collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z
-  / Ctrl+Y), and F12 inside the view.
+  / Ctrl+Y), and F12 inside the view. Hover a result name for ▲ / ▼ Expand or
+  Collapse, Focus, Trace and Hide, which sends the op to a gap until an
+  expansion reaches it again.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.

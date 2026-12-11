@@ -9,6 +9,7 @@ import {
   type Point,
   pointKey,
   pointOwner,
+  pointTargets,
   producerPoints,
 } from './dataflow';
 import { nameAt, opAtLine } from './focusAt';
@@ -57,21 +58,37 @@ function withPoints(
   return { ...state, points };
 }
 
+/** Adds expansion points; what they reach is shown again, also nodes the user hid. */
+function expand(graph: SsaGraph, state: NavState, add: Point[]): NavState {
+  const next = withPoints(state, add);
+  const reached = new Set(add.flatMap((p) => pointTargets(graph, p)).map(nodeKey));
+  if (![...state.hidden.keys()].some((k) => reached.has(k))) return next;
+  return { ...next, hidden: new Map([...state.hidden].filter(([k]) => !reached.has(k))) };
+}
+
 /** Expand Producers; on an operand, Expand This Operand. */
 export function expandProducers(graph: SsaGraph, state: NavState, target: Target): NavState {
   if (target.operand)
-    return withPoints(state, [
+    return expand(graph, state, [
       { kind: 'operand', op: target.operand.op.op, slot: target.operand.slot },
     ]);
-  return withPoints(state, producerPoints(graph, target.node));
+  return expand(graph, state, producerPoints(graph, target.node));
 }
 
 /** Expand Consumers: users of the result under the cursor, or of all the op's results. */
 export function expandConsumers(graph: SsaGraph, state: NavState, target: Target): NavState {
-  return withPoints(
+  return expand(
+    graph,
     state,
     consumerValues(graph, target).map((value) => ({ kind: 'consumers', value })),
   );
+}
+
+/** Hide: the node goes to a gap, with what is reached only through it. The focus can't be hidden. */
+export function hideNode(state: NavState, target: Target): NavState {
+  const key = nodeKey(target.node);
+  if (key === nodeKey(state.focus.node) || state.hidden.has(key)) return state;
+  return { ...state, hidden: new Map([...state.hidden, [key, target.node]]) };
 }
 
 export function collapseProducers(state: NavState, target: Target): NavState {
@@ -112,14 +129,21 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
   // Reachability counts the new focus's own expansion in both directions.
   const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
-  const reachable = visibleNodes(graph, { ...state, focus, points, trace: undefined });
+  // The new focus is always shown.
+  const hidden = new Map([...state.hidden].filter(([k]) => k !== nodeKey(focus.node)));
+  const reachable = visibleNodes(graph, { ...state, focus, points, hidden, trace: undefined });
   for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
-  return { ...state, focus, points, trace: undefined };
+  return { ...state, focus, points, hidden, trace: undefined };
 }
 
 /** Reset View: the current focus back in its initial state; the remaining-IR mode stays. */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
-  return { ...state, points: initialPoints(graph, state.focus.node), trace: undefined };
+  return {
+    ...state,
+    points: initialPoints(graph, state.focus.node),
+    trace: undefined,
+    hidden: new Map(),
+  };
 }
 
 /**

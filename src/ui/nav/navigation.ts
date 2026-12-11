@@ -3,21 +3,22 @@ import * as vscode from 'vscode';
 import { dumpRangeAt } from '../../core/dump/dumpRange';
 import { DUMP_HEADER_PREFIX, parseHeader } from '../../core/dump/header';
 import {
+  type ApplicableActions,
+  applicableActions,
+  canNextConnection,
+  clearTrace,
   collapseConsumers,
-  definitionAt,
   collapseOperand,
   collapseProducers,
+  definitionAt,
   expandConsumers,
   expandProducers,
   focusHere,
-  type ApplicableActions,
-  applicableActions,
   focusOfTarget,
+  hideNode,
+  nextConnection,
   resetView,
   type Target,
-  canNextConnection,
-  clearTrace,
-  nextConnection,
   targetAt,
   traceOptions,
 } from '../../core/nav/actions';
@@ -139,6 +140,7 @@ export class Navigation implements vscode.Disposable {
       collapseOperand: (v, t) => collapseOperand(v.state, t),
       collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
       focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
+      hide: (v, t) => hideNode(v.state, t),
     };
     return [
       ...Object.entries(actions).map(([name, action]) =>
