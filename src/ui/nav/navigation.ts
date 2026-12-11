@@ -23,8 +23,9 @@ import {
   toggleWay,
   traceOptions,
 } from '../../core/nav/actions';
-import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import { nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { badgeColumn } from '../../core/nav/badgeColumn';
+import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
 import { type Focus, initialState, type NavState, sameState } from '../../core/nav/navState';
@@ -36,6 +37,7 @@ import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
+import { Flash } from './flash';
 import { GapFolds } from './gapFolds';
 import { clickable, NavDecorations } from './navDecorations';
 import { type HoverPosition, navHover } from './navHover';
@@ -72,6 +74,7 @@ export class Navigation implements vscode.Disposable {
   private readonly pending = new WeakMap<NavView, Promise<void>>();
 
   private readonly decorations = new NavDecorations();
+  private readonly flash = new Flash();
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
   constructor(private readonly session: Session) {
@@ -81,6 +84,7 @@ export class Navigation implements vscode.Disposable {
     this.disposables.push(
       this.documents,
       this.decorations,
+      this.flash,
       this.status,
       vscode.window.onDidChangeActiveTextEditor((editor) => {
         this.updateStatus();
@@ -555,7 +559,10 @@ export class Navigation implements vscode.Disposable {
     const cursorLine = editor && sourceAt(view.rendered, editor.selection.active.line);
     const cursorColumn = editor?.selection.active.character ?? 0;
     if (options.record ?? true) view.history.record(view.state, cursorLine);
+    const before = view.state;
     const textChanged = view.setState(state);
+    // A new text is a new graph (a source edit): the old state doesn't compare.
+    const flashed = textChanged ? new Set<string>() : flashNodes(view.graph, before, state);
     this.updateHistoryContext();
     this.updateStatus();
     this.updateCursorContext();
@@ -586,6 +593,10 @@ export class Navigation implements vscode.Disposable {
       placeCursor(editor, view, cursorLine, cursorColumn);
     }
     this.decorate(editor);
+    const lines = [...view.lines.nodeLines]
+      .filter(([, node]) => flashed.has(nodeKey(node)))
+      .flatMap(([line]) => view.rendered.docLineOf.get(line) ?? []);
+    this.flash.show(editor, lines);
   }
 
   /**
