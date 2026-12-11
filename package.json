@@ -58,6 +58,11 @@
         "view": "mlirPassLens.passList",
         "contents": "No pass dumps loaded.\n[Open Dump File…](command:mlirPassLens.openDumpFile)\n[Open Dump Folder…](command:mlirPassLens.openDumpFolder)",
         "when": "!mlirPassLens.loaded"
+      },
+      {
+        "view": "mlirPassLens.passList",
+        "contents": "Tip: dump with --mlir-print-ir-after-all --mlir-disable-threading and send stderr to the file (2> dump.mlir). Disabling threading keeps passes in the order they ran.\nAdd --mlir-print-ir-before-all for Before/After pairs, or --mlir-print-ir-after-change to skip passes that changed nothing.\nFor exact scopes, dump a folder with --mlir-print-ir-tree-dir=<dir>. For big models, --mlir-elide-elementsattrs-if-larger=16 keeps weights out of the dump.",
+        "when": "!mlirPassLens.loaded"
       }
     ],
     "commands": [

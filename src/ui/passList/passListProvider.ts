@@ -85,18 +85,18 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   }
 
   /**
-   * VS Code remembers expansion per id. Filtering uses separate ids (all
-   * expanded), so clearing the filter brings back the earlier expansion
-   * state; Collapse All moves to fresh ids that start collapsed.
+   * Groups start collapsed: big dumps have thousands of passes. VS Code
+   * remembers expansion per id. Filtering uses separate ids, all expanded
+   * so matches show, and clearing the filter brings back the earlier
+   * expansion state; Collapse All moves to fresh ids.
    */
   private groupItem(group: GroupNode): vscode.TreeItem {
     const filtering = this.filter.length > 0;
-    const collapsed = !filtering && this.collapseEpoch > 0;
     const item = new vscode.TreeItem(
       group.label,
-      collapsed
-        ? vscode.TreeItemCollapsibleState.Collapsed
-        : vscode.TreeItemCollapsibleState.Expanded,
+      filtering
+        ? vscode.TreeItemCollapsibleState.Expanded
+        : vscode.TreeItemCollapsibleState.Collapsed,
     );
     item.id = filtering ? `filter:${group.id}` : `${this.collapseEpoch}:${group.id}`;
     item.contextValue = 'passGroup';
