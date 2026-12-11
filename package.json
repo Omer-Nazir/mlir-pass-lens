@@ -19,6 +19,18 @@
     "onView:mlirPassLens.passList"
   ],
   "contributes": {
+    "languages": [
+      {
+        "id": "mlir",
+        "aliases": [
+          "MLIR"
+        ],
+        "extensions": [
+          ".mlir"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -830,6 +842,11 @@
           "default": true,
           "description": "Exclude constants and function arguments as common sources."
         }
+      }
+    },
+    "configurationDefaults": {
+      "[mlir]": {
+        "editor.foldingHighlight": false
       }
     },
     "submenus": [

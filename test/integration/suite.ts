@@ -64,6 +64,12 @@ export async function run(): Promise<void> {
   const view = vscode.window.activeTextEditor!;
   assert.equal(view.document.uri.scheme, 'mlir-pass-lens-nav');
   assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.label, '%1 · chain.mlir');
+  // Gap lines aren't tinted as folded regions.
+  assert.equal(view.document.languageId, 'mlir');
+  assert.equal(
+    vscode.workspace.getConfiguration('editor', view.document).get('foldingHighlight'),
+    false,
+  );
   const initial = shownLines();
   assert.ok(
     initial.some((l) => l.startsWith('%0 = arith.addf')),
