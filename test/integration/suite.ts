@@ -1,6 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import { gapFolded } from '../../src/core/nav/foldState';
 import type { ExtensionApi } from '../../src/extension';
 
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -83,4 +84,28 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.undo');
   await settle();
   assert.deepEqual(shownLines(), initial);
+
+  // Unfold the gap around %unused by hand, then fold it again: the lines on screen tell which.
+  const lines = view.document.getText().split('\n');
+  const onScreen = (l: number) =>
+    view.visibleRanges.some((r) => r.start.line <= l && l <= r.end.line);
+  let start = lines.findIndex((l) => l.includes('%unused'));
+  let end = start;
+  while (start > 0 && !onScreen(start - 1)) start--;
+  while (end < lines.length - 1 && !onScreen(end + 1)) end++;
+  const gap = { line: start - 1, end };
+  const folded = () =>
+    gapFolded(
+      gap,
+      view.visibleRanges.map((r) => ({ start: r.start.line, end: r.end.line })),
+      view.document.lineCount - 1,
+    );
+  assert.equal(folded(), true, 'gap starts folded');
+  view.selection = new vscode.Selection(gap.line, 0, gap.line, 0);
+  await vscode.commands.executeCommand('editor.unfold');
+  await settle();
+  assert.equal(folded(), false, 'unfolded gap seen open');
+  await vscode.commands.executeCommand('editor.fold');
+  await settle();
+  assert.equal(folded(), true, 'refolded gap seen folded');
 }

@@ -109,17 +109,7 @@ export class NavDecorations implements vscode.Disposable {
     );
     editor.setDecorations(this.context, [...styles.context].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
-    editor.setDecorations(
-      this.gapSummary,
-      gaps.map((g) => {
-        const end =
-          g.line < doc.lineCount ? doc.lineAt(g.line).range.end : new vscode.Position(g.line, 0);
-        return {
-          range: new vscode.Range(end, end),
-          renderOptions: { after: { contentText: gapSummary(g.end - g.line) } },
-        };
-      }),
-    );
+    this.applyGapSummaries(editor, gaps);
 
     const byIcon = new Map<string, vscode.Range[]>();
     for (const [line, state] of styles.gutter) {
@@ -132,6 +122,25 @@ export class NavDecorations implements vscode.Disposable {
     for (const icon of gutterIcons()) {
       editor.setDecorations(this.gutterType(icon), byIcon.get(icon) ?? []);
     }
+  }
+
+  /** Puts the `⋯ 42 lines` summary on the given (folded) gaps only. */
+  applyGapSummaries(
+    editor: vscode.TextEditor,
+    gaps: readonly { line: number; end: number }[],
+  ): void {
+    const doc = editor.document;
+    editor.setDecorations(
+      this.gapSummary,
+      gaps.map((g) => {
+        const end =
+          g.line < doc.lineCount ? doc.lineAt(g.line).range.end : new vscode.Position(g.line, 0);
+        return {
+          range: new vscode.Range(end, end),
+          renderOptions: { after: { contentText: gapSummary(g.end - g.line) } },
+        };
+      }),
+    );
   }
 
   private gutterType(icon: string): vscode.TextEditorDecorationType {

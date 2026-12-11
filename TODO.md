@@ -2,9 +2,6 @@
 
 ## Known issues
 
-- **Gap label stays after a manual unfold.** The `⋯ N lines` label is a
-  decoration. VS Code doesn't tell extensions whether a region is folded, so the
-  label stays when the user unfolds a gap by hand.
 - **Off-screen gaps refold on re-render.** After an action, a gap the user
   unfolded by hand is folded again if it is off screen. Gaps on screen keep
   their state (same reason: no fold-state API).

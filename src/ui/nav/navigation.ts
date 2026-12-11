@@ -103,6 +103,7 @@ export class Navigation implements vscode.Disposable {
       vscode.window.onDidChangeTextEditorSelection((e) => {
         if (e.textEditor === vscode.window.activeTextEditor) this.updateCursorContext();
       }),
+      vscode.window.onDidChangeTextEditorVisibleRanges((e) => this.foldsSeen(e.textEditor)),
       vscode.commands.registerCommand('mlirPassLens.viewActions', () => this.pickViewAction()),
       vscode.window.onDidChangeVisibleTextEditors((editors) => {
         for (const editor of editors) this.decorate(editor);
@@ -582,13 +583,24 @@ export class Navigation implements vscode.Disposable {
   }
 
   private decorate(editor: vscode.TextEditor): void {
-    const view =
-      editor.document.uri.scheme === NAV_SCHEME
-        ? this.documents.get(editor.document.uri)
-        : undefined;
+    const view = this.viewOf(editor);
     if (view?.shows(editor.document)) {
-      this.decorations.apply(editor, view.styles, view.rendered.gaps);
+      this.decorations.apply(editor, view.styles, view.folds.closed(view.rendered.gaps));
     }
+  }
+
+  /** The lines on screen changed: a gap folded or unfolded by hand gains or loses its summary. */
+  private foldsSeen(editor: vscode.TextEditor): void {
+    const view = this.viewOf(editor);
+    if (view?.shows(editor.document) && view.folds.observe(editor)) {
+      this.decorations.applyGapSummaries(editor, view.folds.closed(view.rendered.gaps));
+    }
+  }
+
+  private viewOf(editor: vscode.TextEditor): NavView | undefined {
+    return editor.document.uri.scheme === NAV_SCHEME
+      ? this.documents.get(editor.document.uri)
+      : undefined;
   }
 
   /**

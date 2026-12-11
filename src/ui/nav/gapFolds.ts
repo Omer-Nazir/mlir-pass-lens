@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { gapFolded } from '../../core/nav/foldState';
 
 interface FoldGap {
   /** The fold's first line (stays on screen) and its last line. */
@@ -17,11 +18,14 @@ const CLEANUP_DELAY_MS = 1500;
  * next create wait for a fold recompute (~300 ms) too, so a gap that goes
  * away is only unfolded and kept in a pool, removed when the view is idle. Unchanged gaps are left alone,
  * so a gap the user opened stays open. VS Code exposes no fold state, so
- * this mirrors what the extension did.
+ * this mirrors what the extension did, and learns which gaps the user opened
+ * or closed from the lines on screen.
  */
 export class GapFolds implements vscode.Disposable {
   private folded = new Map<string, FoldGap>();
   private stale = new Map<string, FoldGap>();
+  /** Gaps last seen open on screen; a gap is folded when created. */
+  private open = new Set<string>();
   /** The editor's folds may not match `folded` (text changed, or edited while inactive). */
   private dirty = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -48,6 +52,7 @@ export class GapFolds implements vscode.Disposable {
     }
     this.folded.clear();
     this.stale.clear();
+    this.open.clear();
     this.dirty = false;
   }
 
@@ -58,6 +63,7 @@ export class GapFolds implements vscode.Disposable {
       this.editor = editor;
       this.folded.clear();
       this.stale.clear();
+      this.open.clear();
     }
     if (this.dirty) await this.clear(editor);
     // VS Code opens a fold to reveal a cursor inside it; after a text swap the
@@ -82,7 +88,11 @@ export class GapFolds implements vscode.Disposable {
     // and same-start manual ranges correctly on create, while `editor.fold` on
     // a shared start line may pick the wrong range.
     const created = [...wanted].filter(([k]) => !this.folded.has(k));
-    for (const [k] of created) this.stale.delete(k);
+    for (const [k] of created) {
+      this.stale.delete(k);
+      this.open.delete(k);
+    }
+    for (const k of this.open) if (!wanted.has(k)) this.open.delete(k);
     if (created.length > 0) {
       const doc = editor.document;
       const lineEnd = (line: number) => doc.lineAt(Math.min(line, doc.lineCount - 1)).text.length;
@@ -94,6 +104,30 @@ export class GapFolds implements vscode.Disposable {
     }
     this.folded = wanted;
     if (this.stale.size > 0) this.scheduleCleanup(editor);
+  }
+
+  /**
+   * Updates which gaps are open from the lines on screen (the user can fold
+   * and unfold by hand); returns whether that changed.
+   */
+  observe(editor: vscode.TextEditor): boolean {
+    if (editor !== this.editor || this.dirty) return false;
+    const onScreen = editor.visibleRanges.map((r) => ({ start: r.start.line, end: r.end.line }));
+    const lastLine = editor.document.lineCount - 1;
+    let changed = false;
+    for (const [k, g] of this.folded) {
+      const folded = gapFolded(g, onScreen, lastLine);
+      if (folded === undefined || folded !== this.open.has(k)) continue;
+      if (folded) this.open.delete(k);
+      else this.open.add(k);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** The gaps that are folded, as far as is known: the ones a summary belongs on. */
+  closed<G extends FoldGap>(gaps: readonly G[]): G[] {
+    return gaps.filter((g) => !this.open.has(key(g)));
   }
 
   /** The editor became active again: finish a cleanup that had to wait. */
