@@ -591,7 +591,7 @@
         {
           "command": "mlirPassLens.groupBy",
           "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
-          "group": "navigation@5"
+          "group": "overflow@0"
         },
         {
           "command": "mlirPassLens.showUnchanged",
