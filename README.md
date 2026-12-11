@@ -24,7 +24,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
 ## Features
 
 - **Open a dump**: _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass
-  Lens view, the Command Palette or the Explorer's right-click menu.
+  Lens view, the Command Palette or the Explorer's right-click menu. _Close
+  Dump_ unloads it and closes the tabs showing its dumps.
 - **Pass list**: one entry per pass run, Before and After paired. Group flat, by
   scope, by phase, or by phase then scope. Unchanged passes are hidden unless
   you show them; the filter narrows by pass, class name or scope.

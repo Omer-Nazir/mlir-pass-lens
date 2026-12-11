@@ -4,6 +4,7 @@ import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
 import { setContext } from '../contextKeys';
 import { readSetting, updateSetting } from '../settings';
+import { DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
 import { registerPassListCommands } from './passListCommands';
 import { DimmedEntryDecorations, PassListProvider, type PassListElement } from './passListProvider';
@@ -80,6 +81,7 @@ export class PassListView implements vscode.Disposable {
         this.openFile(uriOf(arg) ?? vscode.window.activeTextEditor?.document.uri),
       ),
       command('mlirPassLens.reload', () => this.reload()),
+      command('mlirPassLens.closeDump', () => this.closeDump()),
       command('mlirPassLens.filter', () => this.editFilter()),
       command('mlirPassLens.clearFilter', () => this.setFilter('')),
       command('mlirPassLens.groupBy', () => this.pickGrouping()),
@@ -110,6 +112,22 @@ export class PassListView implements vscode.Disposable {
       return;
     }
     if (await this.session.loadFolder(target.fsPath)) this.setFilter('');
+  }
+
+  /** Unloads the dump and closes the tabs showing its dumps, which would only say it is gone. */
+  private async closeDump(): Promise<void> {
+    const isDump = (uri: vscode.Uri) => uri.scheme === DUMP_SCHEME;
+    const tabs = vscode.window.tabGroups.all
+      .flatMap((g) => g.tabs)
+      .filter(
+        ({ input }) =>
+          (input instanceof vscode.TabInputText && isDump(input.uri)) ||
+          (input instanceof vscode.TabInputTextDiff &&
+            (isDump(input.original) || isDump(input.modified))),
+      );
+    if (tabs.length > 0) await vscode.window.tabGroups.close(tabs);
+    this.session.close();
+    this.setFilter('');
   }
 
   /** Re-reads the source, keeping the filter and, where it still exists, the selection. */

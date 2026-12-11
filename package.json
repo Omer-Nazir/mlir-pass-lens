@@ -81,6 +81,12 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "mlirPassLens.closeDump",
+        "title": "Close Dump",
+        "category": "MLIR Pass Lens",
+        "icon": "$(close)"
+      },
+      {
         "command": "mlirPassLens.filter",
         "title": "Filter",
         "category": "MLIR Pass Lens",
@@ -286,6 +292,10 @@
         },
         {
           "command": "mlirPassLens.reload",
+          "when": "mlirPassLens.loaded"
+        },
+        {
+          "command": "mlirPassLens.closeDump",
           "when": "mlirPassLens.loaded"
         },
         {
@@ -514,6 +524,11 @@
           "command": "mlirPassLens.collapseAll",
           "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
           "group": "overflow@2"
+        },
+        {
+          "command": "mlirPassLens.closeDump",
+          "when": "view == mlirPassLens.passList && mlirPassLens.loaded",
+          "group": "navigation@7"
         }
       ],
       "explorer/context": [

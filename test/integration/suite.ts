@@ -108,4 +108,24 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('editor.fold');
   await settle();
   assert.equal(folded(), true, 'refolded gap seen folded');
+
+  // Close the dump: the pass list empties and a diff of its dumps closes.
+  const dumpTabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((g) => g.tabs)
+      .filter(
+        (t) =>
+          t.input instanceof vscode.TabInputTextDiff &&
+          t.input.modified.scheme === 'mlir-pass-lens-dump',
+      );
+  await vscode.commands.executeCommand('mlirPassLens.diffBeforeAfter', {
+    kind: 'entry',
+    entry: paired,
+    dimmed: false,
+  });
+  assert.equal(dumpTabs().length, 1, 'a diff of the dump is open');
+  await vscode.commands.executeCommand('mlirPassLens.closeDump');
+  assert.equal(api.session.source, undefined);
+  assert.deepEqual(api.session.entries, []);
+  assert.equal(dumpTabs().length, 0, 'the diff closed with the dump');
 }

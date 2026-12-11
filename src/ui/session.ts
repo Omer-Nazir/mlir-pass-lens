@@ -38,6 +38,17 @@ export class Session implements vscode.Disposable {
       : this.loadFolder(this.source.path);
   }
 
+  /** Unloads the source; documents of its dumps no longer resolve. */
+  close(): void {
+    if (!this.source) return;
+    this.source = undefined;
+    this.entries = [];
+    this.phases = undefined;
+    this.entryByDump = new Map();
+    this.generation++;
+    this.changed.fire();
+  }
+
   entryOf(dump: Dump): PassEntry | undefined {
     return this.entryByDump.get(dump);
   }
