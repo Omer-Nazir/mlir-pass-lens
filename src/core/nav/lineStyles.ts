@@ -1,4 +1,4 @@
-import type { SsaGraph } from '../ssa/graph';
+import type { SsaGraph, Value } from '../ssa/graph';
 import { isExpanded } from './actions';
 import { computeLevels, computeRoles, type Node, nodeKey, type Role, roleOf } from './dataflow';
 import { argumentLabels } from './argumentLabels';
@@ -63,6 +63,8 @@ export function lineStyles(
 
   const seen = new Set<string>();
   const barOwners = new Map<number, number>();
+  /** Lines of arguments declared in their op's header (a signature), in the strongest tint there. */
+  const argumentLines = new Map<number, Tint>();
   for (const [line, node] of lines.nodeLines) {
     const key = nodeKey(node);
     const tint: Tint = { role: roleOf(roles, node), level: levels.get(key) };
@@ -73,8 +75,13 @@ export function lineStyles(
         seen.add(key);
         const span = node.value.span;
         const spanLine = doc(span.line);
-        if (spanLine !== undefined)
+        if (spanLine !== undefined) {
           styles.argumentBadges.push({ line: spanLine, start: span.start, end: span.end, ...tint });
+          if (!inBlockLabel(node.value, span.line)) {
+            const there = argumentLines.get(spanLine);
+            if (!there || stronger(tint, there)) argumentLines.set(spanLine, tint);
+          }
+        }
       }
       continue;
     }
@@ -89,6 +96,10 @@ export function lineStyles(
       seen.add(key);
       addRegionBars(styles, barOwners, node, tint, doc);
     }
+  }
+  // An op's own tint on the line wins over its arguments'.
+  for (const [line, tint] of argumentLines) {
+    if (!styles.roleLines.has(line)) styles.roleLines.set(line, tint);
   }
   for (const line of lines.context) {
     const at = doc(line);
@@ -113,6 +124,19 @@ export function lineStyles(
       styles.argumentLabels.push({ line: at, column: label.column, text: label.text });
   }
   return styles;
+}
+
+/** Whether an argument is declared in a block label (`^bb0(...)`) rather than in its op's header. */
+function inBlockLabel(value: Value, line: number): boolean {
+  if (value.def.kind !== 'argument') return false;
+  const { labelLine, labelEndLine } = value.def.block;
+  return labelLine !== undefined && line >= labelLine && line <= (labelEndLine ?? labelLine);
+}
+
+/** The focus first, then the fewest steps from it. */
+function stronger(a: Tint, b: Tint): boolean {
+  const rank = (t: Tint) => (t.role === 'focus' ? -1 : (t.level ?? Number.POSITIVE_INFINITY));
+  return rank(a) < rank(b);
 }
 
 /** Lines strictly inside a region op's body that are in the document; the innermost owner wins. */

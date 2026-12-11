@@ -99,6 +99,29 @@ describe('lineStyles', () => {
     expect(styles.argumentBadges).toEqual([
       { line: rendered.docLineOf.get(0), start: 13, end: 15, role: 'focus' },
     ]);
+    expect(styles.roleLines.get(rendered.docLineOf.get(0)!)?.role).toBe('focus');
+  });
+
+  it('tints a signature line in its strongest argument tint, but not a block label', () => {
+    const SIGNATURE = [
+      'func.func @g(%a: f32, %b: f32) -> f32 {', // 0
+      '  %x = arith.negf %a : f32', // 1
+      '  %y = linalg.generic ins(%x : f32) outs(%b : f32) {', // 2
+      '  ^bb0(%in: f32, %out: f32):', // 3
+      '    linalg.yield %in : f32', // 4
+      '  } -> f32', // 5
+      '  return %y : f32', // 6
+      '}', // 7
+    ];
+    const graph = buildGraph(SIGNATURE.join('\n'));
+    const state = initialState(graph, focusAt(graph, 2, 3)!, 'gaps'); // %y
+    const { lines, rendered } = layoutView(graph, state);
+    const styles = lineStyles(graph, state, lines, rendered);
+    const at = (l: number) => rendered.docLineOf.get(l)!;
+    // %b feeds %y directly, %a through %x.
+    expect(styles.roleLines.get(at(0))).toEqual({ role: 'producer', level: 1 });
+    expect(styles.context.has(at(0))).toBe(false);
+    expect(styles.roleLines.has(at(3))).toBe(false);
   });
 });
 

@@ -138,7 +138,10 @@ export class NavDecorations implements vscode.Disposable {
     );
     this.argument.set(
       editor,
-      styles.argumentBadges.map((a) => [a, new vscode.Range(a.line, a.start, a.line, a.end)]),
+      // On a line tinted whole (a signature), the badge alone marks the argument.
+      styles.argumentBadges
+        .filter((a) => !styles.roleLines.has(a.line))
+        .map((a) => [a, new vscode.Range(a.line, a.start, a.line, a.end)]),
     );
     // One marker per line, however many captured names it has.
     const markers = new Map(styles.useSites.map((u) => [u.line, u.role]));
