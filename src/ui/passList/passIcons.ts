@@ -18,17 +18,13 @@ export function groupIcon(group: GroupNode): vscode.ThemeIcon {
   }
 }
 
-/** The outline's symbol icon for the kind of op, by its usual role in a pipeline. */
+/** Two kinds: code that passes rewrite (functions, initializers) and ops that hold other ops. */
 function opIcon(opName: string): vscode.ThemeIcon {
-  const symbol = (name: string, color: string): vscode.ThemeIcon =>
-    new vscode.ThemeIcon(`symbol-${name}`, new vscode.ThemeColor(`symbolIcon.${color}Foreground`));
   const kind = opName.slice(opName.lastIndexOf('.') + 1);
-  if (kind.endsWith('func') || kind === 'function') return symbol('method', 'method');
-  if (kind === 'initializer') return symbol('constructor', 'constructor');
-  if (kind.endsWith('executable')) return symbol('class', 'class');
-  if (kind === 'variant') return symbol('interface', 'interface');
-  if (kind.endsWith('module')) return symbol('namespace', 'namespace');
-  return symbol('misc', 'object');
+  const isCode = kind.endsWith('func') || kind === 'function' || kind === 'initializer';
+  return isCode
+    ? new vscode.ThemeIcon('symbol-method', new vscode.ThemeColor('symbolIcon.methodForeground'))
+    : new vscode.ThemeIcon('symbol-class', new vscode.ThemeColor('symbolIcon.classForeground'));
 }
 
 /**
