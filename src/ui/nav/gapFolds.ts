@@ -172,6 +172,24 @@ export class GapFolds implements vscode.Disposable {
     return changed;
   }
 
+  /** Folds every gap again, the ones the user opened too (after a sync made them). */
+  async foldAll(editor: vscode.TextEditor): Promise<void> {
+    if (editor !== this.editor || this.dirty || this.folded.size === 0) return;
+    const gaps = [...this.folded.values()];
+    // A cursor a fold would hide is moved to the end of the gap's first line,
+    // scrolling sideways when that line is long: put it at the line's start.
+    const parked = editor.selections.map((s) => {
+      const g = gaps.find((g) => s.active.line > g.line && s.active.line <= g.end);
+      return g ? atLine(g.line) : s;
+    });
+    if (parked.some((s, i) => s !== editor.selections[i])) editor.selections = parked;
+    await vscode.commands.executeCommand('editor.fold', {
+      levels: 1,
+      selectionLines: gaps.map((g) => g.line),
+    });
+    this.open.clear();
+  }
+
   /** The gaps that are folded, as far as is known: the ones a summary belongs on. */
   closed<G extends FoldGap>(gaps: readonly G[]): G[] {
     return gaps.filter((g) => !this.open.has(key(g)));

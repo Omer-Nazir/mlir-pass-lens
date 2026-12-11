@@ -197,10 +197,10 @@
         "category": "MLIR Pass Lens"
       },
       {
-        "command": "mlirPassLens.toggleRemainingIr",
-        "title": "Show / Hide Remaining IR",
+        "command": "mlirPassLens.collapseRemainingIr",
+        "title": "Collapse All Remaining IR",
         "category": "MLIR Pass Lens",
-        "icon": "$(fold)"
+        "icon": "$(collapse-all)"
       },
       {
         "command": "mlirPassLens.expandProducers",
@@ -390,7 +390,7 @@
           "when": "editorLangId == mlir || resourceExtname == .mlir"
         },
         {
-          "command": "mlirPassLens.toggleRemainingIr",
+          "command": "mlirPassLens.collapseRemainingIr",
           "when": "resourceScheme == mlir-pass-lens-nav"
         },
         {
@@ -612,7 +612,7 @@
           "group": "navigation@1"
         },
         {
-          "command": "mlirPassLens.toggleRemainingIr",
+          "command": "mlirPassLens.collapseRemainingIr",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@1"
         },
@@ -711,7 +711,7 @@
           "group": "3_focus@4"
         },
         {
-          "command": "mlirPassLens.toggleRemainingIr",
+          "command": "mlirPassLens.collapseRemainingIr",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "5_view@1"
         },

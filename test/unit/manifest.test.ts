@@ -33,7 +33,7 @@ const EXPECTED_COMMANDS = [
   'Hide Unchanged Passes',
   'Reload',
   'Collapse All',
-  'Show / Hide Remaining IR',
+  'Collapse All Remaining IR',
   'Reset View',
   'Clear Trace',
   'Undo',

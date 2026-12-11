@@ -165,6 +165,17 @@ export async function run(): Promise<void> {
   await settle();
   assert.deepEqual(shownLines(), initial);
 
+  // Collapse All Remaining IR folds a gap opened by hand again.
+  await vscode.commands.executeCommand('editor.unfold', { selectionLines: [unusedLine] });
+  await settle();
+  assert.ok(
+    shownLines().some((l) => l.startsWith('%unused')),
+    'gap opened by hand',
+  );
+  await vscode.commands.executeCommand('mlirPassLens.collapseRemainingIr');
+  await settle();
+  assert.deepEqual(shownLines(), initial);
+
   // Focus Here on %3, then undo.
   const line = view.document
     .getText()

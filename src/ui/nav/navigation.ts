@@ -122,16 +122,16 @@ export class Navigation implements vscode.Disposable {
         this.navigateFromEditor(),
       ),
       ...this.registerActions(),
-      vscode.commands.registerCommand('mlirPassLens.toggleRemainingIr', () =>
-        this.withActiveView((view) =>
-          this.run(view, () => ({
-            state: {
-              ...view.state,
-              remaining: view.state.remaining === 'gaps' ? 'hidden' : 'gaps',
-            },
-          })),
-        ),
-      ),
+      vscode.commands.registerCommand('mlirPassLens.collapseRemainingIr', () => {
+        const editor = vscode.window.activeTextEditor;
+        const view = this.activeView();
+        if (!editor || !view) return;
+        return this.enqueue(view, async () => {
+          await this.syncFolds(editor, view);
+          await view.folds.foldAll(editor);
+          this.decorations.applyGapSummaries(editor, view.folds.closed(view.rendered.gaps));
+        });
+      }),
     );
   }
 
@@ -419,8 +419,8 @@ export class Navigation implements vscode.Disposable {
       { label: 'Redo', command: 'mlirPassLens.redo', enabled: view.history.canRedo },
       { label: 'Reset View', command: 'mlirPassLens.resetView', enabled: true },
       {
-        label: 'Show / Hide Remaining IR',
-        command: 'mlirPassLens.toggleRemainingIr',
+        label: 'Collapse All Remaining IR',
+        command: 'mlirPassLens.collapseRemainingIr',
         enabled: true,
       },
       {
