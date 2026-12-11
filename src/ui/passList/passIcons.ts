@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { isTopLevelModuleScope } from '../../core/dump/header';
 import type { PassEntry } from '../../core/passes/passEntries';
 import type { GroupNode } from '../../core/passes/passTree';
 
@@ -30,12 +31,17 @@ function opIcon(opName: string): vscode.ThemeIcon {
   return symbol('misc', 'object');
 }
 
-/** A dot per pass, hollow when shown only because unchanged passes are shown. */
+/**
+ * A pass on the top-level op saw the whole program: a tree. Other passes get
+ * a dot, hollow when shown only because unchanged passes are shown.
+ */
 export function entryIcon(entry: PassEntry, dimmed: boolean): vscode.ThemeIcon {
   if (entry.primary.header.failed || entry.before?.header.failed) {
     return new vscode.ThemeIcon('error', new vscode.ThemeColor('list.errorForeground'));
   }
   if (entry.isContainer) return new vscode.ThemeIcon('package');
   if (entry.primary.isInput) return new vscode.ThemeIcon('file-code');
+  const scope = entry.primary.header.scope;
+  if (!scope || isTopLevelModuleScope(scope)) return new vscode.ThemeIcon('list-tree');
   return new vscode.ThemeIcon(dimmed ? 'circle-small' : 'circle-small-filled');
 }
