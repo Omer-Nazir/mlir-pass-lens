@@ -251,11 +251,21 @@ export async function run(): Promise<void> {
   await api.navigation.revealNode(navView, producer.id);
   const cursorLine = vscode.window.activeTextEditor!.selection.active.line;
   assert.ok(view.document.lineAt(cursorLine).text.includes('%0 = arith.addf'));
+  // Clicked in the graph, its code opens beside it, read-only and highlighted as MLIR.
+  await api.graphs.panelOf(navView)!.select(producer.id);
+  const code = vscode.window.visibleTextEditors.find((e) =>
+    e.document.uri.path.endsWith('Code · %1 · chain.mlir'),
+  );
+  assert.ok(code, 'code beside the graph');
+  assert.ok(code.document.getText().startsWith('%0 = arith.addf'), code.document.getText());
+  assert.equal(code.document.languageId, 'mlir');
+  // The panel learns it is active a moment after it is.
+  await settle();
+  assert.ok(api.graphs.panelOf(navView)!.active, 'the graph has the keyboard');
   // Hide from the graph's node menu, then Ctrl+Z in the graph: the node comes back.
   const nodeIds = () => graphModel(navView.graph, navView.state).nodes.map((n) => n.id);
   await api.navigation.nodeCommand(navView, producer.id, { kind: 'hide' });
   assert.ok(!nodeIds().includes(producer.id), 'hidden from the graph');
-  await vscode.commands.executeCommand('workbench.action.focusRightGroup');
   await vscode.commands.executeCommand('mlirPassLens.graphUndo');
   assert.ok(nodeIds().includes(producer.id), 'back after undo in the graph');
   // Export SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
@@ -266,7 +276,6 @@ export async function run(): Promise<void> {
     return vscode.Uri.file(svgFile);
   };
   try {
-    await vscode.commands.executeCommand('workbench.action.focusRightGroup');
     await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
     const exported = await readFile(svgFile, 'utf8');
     assert.ok(exported.startsWith('<?xml') && exported.includes('<svg'), exported.slice(0, 80));

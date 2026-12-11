@@ -4,11 +4,13 @@ import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
 import { errorText } from '../session';
 import type { NavView } from '../nav/navView';
+import { CodeViewer } from './codeViewer';
 import { GraphPanel } from './graphPanel';
 
 /** View as Graph: at most one graph panel per navigation view, closing with it. */
 export class GraphPanels implements vscode.Disposable {
   private readonly panels = new Map<NavView, GraphPanel>();
+  private readonly code = new CodeViewer();
   private readonly disposables: vscode.Disposable[];
 
   constructor(
@@ -16,6 +18,7 @@ export class GraphPanels implements vscode.Disposable {
     private readonly extensionUri: vscode.Uri,
   ) {
     this.disposables = [
+      this.code,
       // From the editor title the view's URI comes along; from the palette, the active view.
       vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
         this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
@@ -43,8 +46,15 @@ export class GraphPanels implements vscode.Disposable {
     }
     this.panels.set(
       view,
-      new GraphPanel(view, this.navigation, this.extensionUri, () => this.panels.delete(view)),
+      new GraphPanel(view, this.navigation, this.code, this.extensionUri, () =>
+        this.panels.delete(view),
+      ),
     );
+  }
+
+  /** The view's graph, if it has one open. */
+  panelOf(view: NavView): GraphPanel | undefined {
+    return this.panels.get(view);
   }
 
   private activePanel(): GraphPanel | undefined {

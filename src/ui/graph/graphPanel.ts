@@ -4,8 +4,10 @@ import * as vscode from 'vscode';
 import { type ToWebview, parseFromWebview } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
 import { visibleNodes } from '../../core/nav/navState';
+import { nodeCode } from '../../core/nav/nodeCode';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
+import type { CodeViewer } from './codeViewer';
 import { graphHtml } from './graphHtml';
 
 /** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
@@ -33,6 +35,7 @@ export class GraphPanel implements vscode.Disposable {
   constructor(
     readonly view: NavView,
     private readonly navigation: Navigation,
+    private readonly code: CodeViewer,
     extensionUri: vscode.Uri,
     onClosed: () => void,
   ) {
@@ -63,7 +66,7 @@ export class GraphPanel implements vscode.Disposable {
           this.drawLarge = true;
           this.post();
         } else if (message?.type === 'select') {
-          void navigation.revealNode(view, message.id);
+          void this.select(message.id);
         } else if (message?.type === 'toggle') {
           void this.command(message.id, { kind: 'toggle', way: message.way });
         } else if (message?.type === 'act') {
@@ -78,9 +81,24 @@ export class GraphPanel implements vscode.Disposable {
       this.panel.onDidDispose(() => {
         this.exporting?.(undefined);
         for (const d of this.disposables) d.dispose();
+        void code.close(view);
         onClosed();
       }),
     );
+  }
+
+  /**
+   * A node was clicked: its code shows beside the graph and the view's
+   * cursor moves to it, while the graph keeps the keyboard for the next click.
+   */
+  async select(id: string): Promise<void> {
+    const node = visibleNodes(this.view.graph, this.view.state).get(id);
+    if (!node) return;
+    // The column right of the graph's: which group is active is not settled yet at a click.
+    const beside = (this.panel.viewColumn ?? vscode.ViewColumn.One) + 1;
+    await this.code.show(this.view, nodeCode(this.view.graph, node), beside);
+    await this.navigation.revealNode(this.view, id);
+    if (!this.panel.active) this.panel.reveal(this.panel.viewColumn, false);
   }
 
   /** A node's badge or menu was used: change the view, which then redraws the graph. */
