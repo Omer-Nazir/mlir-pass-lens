@@ -1,8 +1,7 @@
 # MLIR Pass Lens
 
-VS Code extension for reading MLIR pass dumps. Behavior is specified in
-`../SPEC.md`; the build plan and progress live in `../PLAN.md` and
-`../progress.txt` (outside this repo).
+VS Code extension for reading MLIR pass dumps. Known issues and next work
+are in `TODO.md`.
 
 ## Commands
 
@@ -25,11 +24,18 @@ VS Code extension for reading MLIR pass dumps. Behavior is specified in
 
 ## Rules
 
-- Node 18: pick dependency versions that run on it. Zero runtime dependencies.
-- One subphase = one commit, subject `<id>: <imperative summary>` (< 72 chars).
-  Never amend or squash. Typecheck, lint and tests must pass first.
-- Build only what the spec asks for. Small single-purpose modules; no
+- Node 18: pick dependency versions that run on it.
+- Prefer zero runtime dependencies. Add one only when it is clearly worth it,
+  and say why in the README.
+- Where a task has separable parts, break it into phases and subphases and
+  commit once per subphase; otherwise one commit per change. Subject: an
+  imperative summary under 72 chars. Never amend or squash. Typecheck, lint
+  and tests must pass first.
+- Build only what the task asks for. Small single-purpose modules; no
   `utils`/`helpers`. Comments say why. No `any`, no unchecked casts.
+- Code, comments and test names never cite docs (README, TODO or any
+  other); they describe the behavior itself.
 - Bad input never throws; real failures show one clear message.
-- Measure before optimising (targets in SPEC §9).
-- Never read `../iree-explorer` or `../patches_extracted`.
+- Measure before optimising. Targets: index a 200 MB dump in under 3 s, open a
+  navigation view on a 20k-line dump in under 300 ms, any expand, collapse or
+  undo in under 50 ms.

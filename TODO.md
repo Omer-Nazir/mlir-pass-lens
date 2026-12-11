@@ -25,20 +25,20 @@
   a memref doesn't depend on the op that wrote it, which matters after
   bufferization.
 
-## Next features (v2, from SPEC §11)
+## Next features (v2)
 
 - **Follow the focus across passes.** _Next Pass_ / _Previous Pass_ open the
   same navigation view on the neighbouring dump, focused on the matching op.
   Match on `loc(...)` (needs `--mlir-print-debuginfo`), falling back to op
   name and position. Split and fused ops need a defined behaviour.
 - **Loop-carried values.** Follow iter_args and loop results back through
-  `scf.yield` to the matching yield operand (SPEC §6.4). Today a producer walk
-  stops at these block arguments.
+  `scf.yield` to the matching yield operand. Today a producer walk stops at
+  these block arguments.
 - **Scrollbar overview.** In navigation views, mark where visible ops sit in
   the dump with coloured marks in the overview ruler, one colour per role plus
   the trace, to show how spread out producers and consumers are.
 
-## Ideas (not in the spec yet)
+## Ideas
 
 - Make region argument labels (`%in: f32 ← %3`) clickable. They are
   decorations now, so only F12 / Ctrl+click on the argument itself jumps to the
