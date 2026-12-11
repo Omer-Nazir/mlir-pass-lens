@@ -245,8 +245,10 @@ export class Navigation implements vscode.Disposable {
     const text = editor.document.lineAt(line).text;
     const column = badgeColumn(text);
     if (!badge || !clickable(badge) || column === undefined) return;
-    // A click on the left part of decoration text lands one column before it.
-    if (character !== column && character !== column - 1) return;
+    // A click on the left part of decoration text lands one column before
+    // it, unless an argument's badge sits there.
+    const leftPart = !view.styles.argumentBadges.some((a) => a.line === line);
+    if (character !== column && !(leftPart && character === column - 1)) return;
     // The op's first name is right after the badge's space. The cursor goes
     // there too: left on the badge, the next click on it would move nothing
     // and report no selection change.

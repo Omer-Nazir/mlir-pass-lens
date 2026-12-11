@@ -151,37 +151,72 @@ export class NavDecorations implements vscode.Disposable {
       editor,
       [...markers].map(([line, role]) => [{ role, level: undefined }, textStart(line)]),
     );
-    const badge = (
-      tint: ChainTint & Partial<Badge>,
-      range: vscode.Range,
-      gap: string,
-      clickable = false,
-    ): vscode.DecorationOptions => ({
-      range,
-      renderOptions: tinted(tint, (_, color) => ({
-        before: {
-          contentText: badgeText(tint) + gap,
-          color,
-          fontWeight: 'bold',
-          // The only way to give decoration text a pointer: CSS after `none;`.
-          ...(clickable && { textDecoration: 'none; cursor: pointer' }),
-        },
-      })),
-    });
-    // On an op's line, in the indentation (the space after it is the gap).
-    const opBadge = ([line, tint]: [number, Badge]) => {
-      const column = line < doc.lineCount ? badgeColumn(doc.lineAt(line).text) : undefined;
-      return column === undefined
-        ? badge(tint, textStart(line), ' ')
-        : badge(tint, new vscode.Range(line, column, line, column), '', clickable(tint));
-    };
-    editor.setDecorations(this.badge, [
-      ...[...styles.badges].map(opBadge),
-      ...styles.argumentBadges.map((a) =>
-        badge(a, new vscode.Range(a.line, a.start, a.line, a.start), ''),
-      ),
-    ]);
     const neutral = new vscode.ThemeColor('editorInlayHint.foreground');
+    // A badge, in its tint, before its anchor; argument names, grey, after it.
+    // VS Code orders decorations at one position as it likes, but a
+    // decoration's own `before` always precedes its `after`.
+    const piece = (
+      group: readonly BadgePiece[],
+      range: vscode.Range,
+      trailing: string,
+      clickable: boolean,
+    ): vscode.DecorationOptions => {
+      const names = group.flatMap((p) => (p.name ? [` ${p.name}`] : [])).join('');
+      return {
+        range,
+        renderOptions: tinted(group[0]!.tint, (_, color) => ({
+          before: {
+            contentText: group.map((p) => badgeText(p.tint)).join(' '),
+            color,
+            fontWeight: 'bold',
+            // The only way to give decoration text a pointer: CSS after `none;`.
+            ...(clickable && { textDecoration: 'none; cursor: pointer' }),
+          },
+          ...((names || trailing) && { after: { contentText: names + trailing, color: neutral } }),
+        })),
+      };
+    };
+    const argumentsOn = new Map<number, (typeof styles.argumentBadges)[number][]>();
+    for (const a of styles.argumentBadges) {
+      argumentsOn.set(a.line, [...(argumentsOn.get(a.line) ?? []), a]);
+    }
+    const badges: vscode.DecorationOptions[] = [];
+    for (const line of new Set([...styles.badges.keys(), ...argumentsOn.keys()])) {
+      if (line >= doc.lineCount) continue;
+      const text = doc.lineAt(line).text;
+      const op = styles.badges.get(line);
+      // The arguments' badges, each with its name, then the op's, next to its text.
+      const pieces: BadgePiece[] = [
+        ...(argumentsOn.get(line) ?? []).map((a) => ({
+          tint: a,
+          name: text.slice(a.start, a.end),
+        })),
+        ...(op ? [{ tint: op, name: undefined }] : []),
+      ];
+      // Each piece on its own column of the indentation, so the real spaces
+      // keep them apart and in order; what doesn't fit shares the first one.
+      const column = badgeColumn(text);
+      const indent = column === undefined ? 0 : column + 1;
+      const slots = Math.max(indent, 1);
+      const groups =
+        pieces.length > slots
+          ? [
+              pieces.slice(0, pieces.length - slots + 1),
+              ...pieces.slice(pieces.length - slots + 1).map((p) => [p]),
+            ]
+          : pieces.map((p) => [p]);
+      const first = indent === 0 ? textStart(line).start.character : indent - groups.length;
+      groups.forEach((group, i) => {
+        const at = new vscode.Range(line, first + i, line, first + i);
+        const last = i === groups.length - 1;
+        const onlyOp = group.length === 1 && group[0]!.tint === op;
+        // Without indentation no real space follows the last piece.
+        badges.push(
+          piece(group, at, indent === 0 && last ? ' ' : '', indent > 0 && onlyOp && clickable(op)),
+        );
+      });
+    }
+    editor.setDecorations(this.badge, badges);
     editor.setDecorations(
       this.label,
       // Labels are text beside the IR, not part of it: copying gives the original text.
@@ -244,6 +279,12 @@ export class NavDecorations implements vscode.Disposable {
 /** Whether clicking a badge expands or collapses its op: a producer or consumer with somewhere to go. */
 export function clickable(badge: ChainTint): boolean {
   return (badge.role === 'producer' || badge.role === 'consumer') && !badge.chainEnd;
+}
+
+/** One badge drawn at the start of a line: an argument's (with its name) or the op's. */
+interface BadgePiece {
+  tint: ChainTint & Partial<Badge>;
+  name: string | undefined;
 }
 
 function badgeText(tint: ChainTint & Partial<Badge>): string {
