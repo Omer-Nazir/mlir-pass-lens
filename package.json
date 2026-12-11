@@ -946,16 +946,6 @@
     ],
     "colors": [
       {
-        "id": "mlirPassLens.dumpNameForeground",
-        "description": "Colour of the loaded dump's name at the top of the pass list.",
-        "defaults": {
-          "dark": "#4fc1ff",
-          "light": "#0070c1",
-          "highContrast": "#4fc1ff",
-          "highContrastLight": "#0070c1"
-        }
-      },
-      {
         "id": "mlirPassLens.phaseIconForeground",
         "description": "Colour of the phase icon in the pass list.",
         "defaults": {

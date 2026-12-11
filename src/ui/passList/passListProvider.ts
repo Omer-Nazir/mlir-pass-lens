@@ -145,9 +145,8 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   }
 
   /**
-   * The dump's name in its own colour, with the icon theme's icon for it (the
-   * URI's name picks the icon; its scheme picks the colour), size and pass
-   * count. Clicking it reveals the dump in the Explorer.
+   * The dump's name with the icon theme's icon for it (picked by the URI's
+   * name), size and pass count. Clicking it reveals the dump in the Explorer.
    */
   private headerItem(): vscode.TreeItem {
     const source = this.session.source;
@@ -282,12 +281,9 @@ function formatBytes(bytes: number): string {
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
 
-/** Colours the dump's name in the header and dims unchanged passes and containers when shown. */
+/** Dims unchanged passes and containers when they are shown. */
 export class PassListDecorations implements vscode.FileDecorationProvider {
   provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
-    if (uri.scheme === HEADER_SCHEME) {
-      return { color: new vscode.ThemeColor('mlirPassLens.dumpNameForeground') };
-    }
     if (uri.scheme !== DIM_SCHEME) return undefined;
     return { color: new vscode.ThemeColor('list.deemphasizedForeground') };
   }
