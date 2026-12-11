@@ -48,9 +48,9 @@ describe('parseOpHeader', () => {
 
   it('reads induction variables and bindings', () => {
     const h = header('%r = scf.for %iv = %lb to %ub step %s iter_args(%acc = %init) -> (f32) {');
-    expect(h.declarations.map((d) => [d.name, d.kind])).toEqual([
-      ['%iv', 'induction'],
-      ['%acc', 'binding'],
+    expect(h.declarations.map((d) => [d.name, d.kind, d.group])).toEqual([
+      ['%iv', 'induction', undefined],
+      ['%acc', 'binding', 'iter_args'],
     ]);
     expect(names(h.operands)).toEqual(['%lb', '%ub', '%s', '%init']);
     expect(h.operands[h.declarations[1]!.boundOperand!]!.name).toBe('%init');
@@ -58,10 +58,10 @@ describe('parseOpHeader', () => {
     const forall = header(
       '%r = scf.forall (%i, %j) in (%c4, %c8) shared_outs(%o = %x) -> (tensor<4xf32>) {',
     );
-    expect(forall.declarations.map((d) => [d.name, d.kind])).toEqual([
-      ['%i', 'induction'],
-      ['%j', 'induction'],
-      ['%o', 'binding'],
+    expect(forall.declarations.map((d) => [d.name, d.kind, d.group])).toEqual([
+      ['%i', 'induction', undefined],
+      ['%j', 'induction', undefined],
+      ['%o', 'binding', 'shared_outs'],
     ]);
     expect(names(forall.operands)).toEqual(['%c4', '%c8', '%x']);
   });

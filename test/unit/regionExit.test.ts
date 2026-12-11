@@ -86,6 +86,72 @@ describe('regionExit', () => {
   });
 });
 
+const DISPATCH = [
+  'util.func public @f(%arg0: tensor<4xf32>) -> tensor<4xf32> {', // 0
+  '  %1 = flow.dispatch.workgroups(%arg0) : (tensor<4xf32>) -> tensor<4xf32> =', // 1
+  '      (%arg1: !t<readonly>, %arg2: !t<writeonly>) {', // 2
+  '    %3 = dispatch.tensor.load %arg1 : !t<readonly> -> tensor<4xf32>', // 3
+  '    %4 = arith.negf %3 : tensor<4xf32>', // 4
+  '    dispatch.tensor.store %4, %arg2 : tensor<4xf32> -> !t<writeonly>', // 5
+  '    flow.return', // 6
+  '  }', // 7
+  '  %2 = hal.tensor.export %1 : tensor<4xf32>', // 8
+  '  util.return %2 : tensor<4xf32>', // 9
+  '}', // 10
+];
+
+describe('regionExit through output arguments', () => {
+  it('hands a store into a dispatch result argument to that result', () => {
+    const graph = buildGraph(DISPATCH.join('\n'));
+    expect(exitAt(graph, 5)).toEqual({ owner: 1, results: ['%1'] });
+    expect(exitAt(graph, 3)).toBeUndefined(); // a load reads
+    expect(exitAt(graph, 6)).toBeUndefined(); // flow.return hands nothing on
+  });
+
+  it('never treats an argument standing for an operand as an output', () => {
+    const graph = buildGraph(
+      [
+        '%1 = flow.dispatch.workgroups(%a) : (tensor<4xf32>) -> tensor<4xf32> =', // 0
+        '    (%arg1: !t<readwrite>) {', // 1
+        '  dispatch.tensor.store %v, %arg1 : tensor<4xf32> -> !t<readwrite>', // 2
+        '  flow.return', // 3
+        '}', // 4
+      ].join('\n'),
+    );
+    expect(exitAt(graph, 2)).toBeUndefined();
+  });
+
+  it('leaves out result arguments that do not match the results one to one', () => {
+    const graph = buildGraph(
+      [
+        '%1:2 = flow.dispatch.workgroups(%a) : (tensor<4xf32>) -> (tensor<4xf32>, %a) =', // 0
+        '    (%arg1: !t<readwrite>, %arg2: !t<writeonly>) {', // 1
+        '  dispatch.tensor.store %v, %arg2 : tensor<4xf32> -> !t<writeonly>', // 2
+        '  flow.return', // 3
+        '}', // 4
+      ].join('\n'),
+    );
+    expect(exitAt(graph, 2)).toBeUndefined();
+  });
+
+  it('hands a parallel insert into shared_outs to the forall result', () => {
+    const graph = buildGraph(
+      [
+        '%r = scf.forall (%i) in (4) shared_outs(%o = %x) -> (tensor<4xf32>) {', // 0
+        '  %s = tensor.extract_slice %o[%i] [1] [1] : tensor<4xf32> to tensor<1xf32>', // 1
+        '  scf.forall.in_parallel {', // 2
+        '    tensor.parallel_insert_slice %s into %o[%i] [1] [1] : tensor<1xf32> into tensor<4xf32>', // 3
+        '  }', // 4
+        '}', // 5
+      ].join('\n'),
+    );
+    expect(exitAt(graph, 3)).toEqual({ owner: 0, results: ['%r'] });
+    // `%s` reaches the insert as a capture of in_parallel, which writes through `%o` too.
+    expect(exitAt(graph, 2)).toEqual({ owner: 0, results: ['%r'] });
+    expect(exitAt(graph, 1)).toBeUndefined();
+  });
+});
+
 describe('leaving a region', () => {
   const graph = buildGraph(GENERIC.join('\n'));
   const inside = () => initialState(graph, focusAt(graph, 4, 5)!); // %s
@@ -157,5 +223,22 @@ describe('leaving a region', () => {
         .filter((e) => e.kind === 'exit')
         .map((e) => `${label.get(e.source)} -> ${label.get(e.target)} ${e.value}`),
     ).toEqual(['linalg.yield -> %y = linalg.generic %y']);
+  });
+
+  it('walks from inside a dispatch out through its store to the users of its result', () => {
+    const dispatch = buildGraph(DISPATCH.join('\n'));
+    const state = initialState(dispatch, focusAt(dispatch, 4, 5)!); // %4
+    const all = expandLevels(dispatch, state, state.focus.node, 'consumers', 'all');
+    const lines = [...visibleNodes(dispatch, all).values()]
+      .map((n) => (n.kind === 'op' ? n.op.startLine : n.value.span.line))
+      .sort((a, b) => a - b);
+    expect(lines).toEqual([1, 3, 4, 5, 8, 9]);
+    const model = graphModel(dispatch, all);
+    const label = new Map(model.nodes.map((n) => [n.id, n.label]));
+    expect(
+      model.edges
+        .filter((e) => e.kind === 'exit')
+        .map((e) => `${label.get(e.source)} -> ${label.get(e.target)} ${e.value}`),
+    ).toEqual(['dispatch.tensor.store -> %1 = flow.dispatch.workgroups %1']);
   });
 });

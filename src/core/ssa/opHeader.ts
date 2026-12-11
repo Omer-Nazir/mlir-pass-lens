@@ -30,6 +30,8 @@ export interface Declaration extends Span {
   kind: DeclarationKind;
   /** For bindings: the index of the bound operand in `operands`. */
   boundOperand: number | undefined;
+  /** For bindings: the keyword of their group, `iter_args` or `shared_outs`. */
+  group: string | undefined;
 }
 
 export interface Result extends Span {
@@ -183,13 +185,20 @@ function readNames(
     INTERESTING.lastIndex = end;
     const span = text.span(i, end);
     if (stickyTest(TYPED_AFTER, value, end)) {
-      declarations.push({ name, kind: 'typed', boundOperand: undefined, ...span });
+      declarations.push({
+        name,
+        kind: 'typed',
+        boundOperand: undefined,
+        group: undefined,
+        ...span,
+      });
     } else if (stickyTest(ASSIGNED_AFTER, value, end)) {
       // `%acc = %init` inside a group binds; `scf.for %iv = %lb` and
       // `affine.for %i = 0` declare an induction variable.
       const kind: DeclarationKind =
         inGroup && stickyTest(BINDS_AFTER, value, end) ? 'binding' : 'induction';
-      const decl: Declaration = { name, kind, boundOperand: undefined, ...span };
+      const group = kind === 'binding' ? inGroup?.keyword : undefined;
+      const decl: Declaration = { name, kind, boundOperand: undefined, group, ...span };
       declarations.push(decl);
       if (kind === 'binding') bindingFor = decl;
     } else {
@@ -227,7 +236,15 @@ function closeGroup(
   for (const slot of group.slots) {
     if (declares) {
       const { name, line, start, end } = slot;
-      declarations.push({ name, kind: 'induction', boundOperand: undefined, line, start, end });
+      declarations.push({
+        name,
+        kind: 'induction',
+        boundOperand: undefined,
+        group: undefined,
+        line,
+        start,
+        end,
+      });
     } else {
       operands.push(slot);
     }
