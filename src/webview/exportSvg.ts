@@ -1,7 +1,13 @@
 import { SVG_NS } from './scene';
 
 /** Styles that come from CSS (theme variables, classes) and so must be written into the file. */
-const SHAPE_STYLES = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray'] as const;
+const SHAPE_STYLES = [
+  'fill',
+  'fill-opacity',
+  'stroke',
+  'stroke-width',
+  'stroke-dasharray',
+] as const;
 const TEXT_STYLES = ['fill', 'font-family', 'font-size'] as const;
 const MARGIN = 16;
 

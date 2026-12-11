@@ -7,7 +7,7 @@ import { themeKind } from './nodeColors';
 import { badgeWay, menuEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { PanZoom } from './panZoom';
-import { arrowMarker, drawScene, type Metrics, nodeSize, SVG_NS } from './scene';
+import { arrowMarker, drawScene, type Metrics, nodeSize, regionFrame, SVG_NS } from './scene';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { tooltipText } from './tooltipText';
@@ -37,8 +37,15 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);
   if (!node) return;
+  const on = (selector: string) => target instanceof Element && target.closest(selector) !== null;
+  // On ⊞ or ⊟: open or close the region.
+  if (on('.region-toggle') && node.region) {
+    const action = node.region === 'closed' ? 'openRegion' : 'closeRegion';
+    api.postMessage({ type: 'act', id: node.id, action });
+    return;
+  }
   // On the badge: expand or collapse that way, as the text view's badge does.
-  const way = target instanceof Element && target.closest('.badge') ? badgeWay(node) : undefined;
+  const way = on('.badge') ? badgeWay(node) : undefined;
   api.postMessage(way ? { type: 'toggle', id: node.id, way } : { type: 'select', id: node.id });
 });
 
@@ -86,7 +93,12 @@ async function show(model: GraphModel): Promise<void> {
       await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
       if (request !== latest) return;
     }
-    const layout = await layoutGraph(model, (node) => nodeSize(node, metrics), elk);
+    const layout = await layoutGraph(
+      model,
+      (node) => nodeSize(node, metrics),
+      elk,
+      (node) => regionFrame(node, metrics),
+    );
     if (request !== latest) return;
     const previous = shown;
     shown = { model, layout };

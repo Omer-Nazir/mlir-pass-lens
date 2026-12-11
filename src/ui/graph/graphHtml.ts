@@ -55,7 +55,10 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
-#graph .badge.clickable { cursor: pointer; }
+#graph .badge.clickable, #graph .region-toggle { cursor: pointer; }
+#graph .frame { pointer-events: none; }
+#graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
+#graph .header { fill: transparent; }
 #node-menu { display: none; position: fixed; z-index: 2; min-width: 12em; padding: 4px 0; border-radius: 4px;
   background: var(--vscode-menu-background); color: var(--vscode-menu-foreground);
   border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
