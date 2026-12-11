@@ -3,7 +3,7 @@ import { nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, visibleNodes } from '../../src/core/nav/navState';
 import { nodeLines } from '../../src/core/nav/nodeLines';
-import { renderView } from '../../src/core/nav/render';
+import { NAV_HEADER, renderView, shownDocLine, sourceAt } from '../../src/core/nav/render';
 import { buildGraph } from '../../src/core/ssa/graph';
 
 export const CHAIN = [
@@ -64,10 +64,11 @@ describe('renderView', () => {
   const source = ['a', '  b', '  c', '  d', 'e'];
   it('keeps the whole text in gaps mode and folds hidden runs under the line above', () => {
     const view = renderView(source, new Set([0, 4]), 'gaps');
-    expect(view.text).toBe(source.join('\n'));
-    expect(view.gaps).toEqual([{ line: 0, end: 3 }]);
-    expect(view.docLineOf.get(2)).toBe(2);
+    expect(view.text).toBe([NAV_HEADER, ...source].join('\n'));
+    expect(view.gaps).toEqual([{ line: 1, end: 4 }]);
+    expect(view.docLineOf.get(2)).toBe(3);
     expect(view.lines.map((l) => l.kind)).toEqual([
+      'header',
       'source',
       'hidden',
       'hidden',
@@ -76,9 +77,13 @@ describe('renderView', () => {
     ]);
   });
 
-  it('folds a hidden run at the top under its own first line', () => {
-    expect(renderView(source, new Set([3, 4]), 'gaps').gaps).toEqual([{ line: 0, end: 2 }]);
-    expect(renderView(source, new Set([1, 2, 3, 4]), 'gaps').gaps).toEqual([]);
+  it('folds a hidden run at the top under the header, so none of it stays on screen', () => {
+    const view = renderView(source, new Set([3, 4]), 'gaps');
+    expect(view.gaps).toEqual([{ line: 0, end: 3 }]);
+    expect(sourceAt(view, 0)).toBeUndefined();
+    expect(shownDocLine(view, 0)).toBeUndefined();
+    expect(renderView(source, new Set([1, 2, 3, 4]), 'gaps').gaps).toEqual([{ line: 0, end: 1 }]);
+    expect(renderView(source, new Set([0, 1, 2, 3, 4]), 'gaps').gaps).toEqual([]);
   });
 
   it('leaves hidden lines out entirely in hidden mode, leading lines first', () => {

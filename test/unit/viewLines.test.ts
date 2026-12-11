@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type RemainingIr } from '../../src/core/nav/navState';
+import { NAV_HEADER } from '../../src/core/nav/render';
 import { layoutView, viewLines } from '../../src/core/nav/viewLines';
 import { buildGraph } from '../../src/core/ssa/graph';
 
@@ -62,7 +63,7 @@ describe('viewLines', () => {
     expect(hidden.slice(0, 2)).toEqual([TEXT[0], TEXT[1]]);
     expect(hidden).not.toContain(TEXT[2]);
     const gaps = layout(5, 3, 'gaps').view.rendered;
-    expect(gaps.text).toBe(TEXT.join('\n'));
-    expect(gaps.lines[2]).toEqual({ kind: 'hidden', source: 2 }); // the unused alias stays folded
+    expect(gaps.text).toBe([NAV_HEADER, ...TEXT].join('\n'));
+    expect(gaps.lines[gaps.docLineOf.get(2)!]).toEqual({ kind: 'hidden', source: 2 }); // the unused alias stays folded
   });
 });

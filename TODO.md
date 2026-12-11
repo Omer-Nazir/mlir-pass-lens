@@ -2,9 +2,6 @@
 
 ## Known issues
 
-- **Top-of-dump gap shows one line.** A gap fold starts on the line above the
-  hidden run, so when the hidden run starts at the first line of the dump, that
-  first line stays visible.
 - **Gap label stays after a manual unfold.** The `⋯ N lines` label is a
   decoration. VS Code doesn't tell extensions whether a region is folded, so the
   label stays when the user unfolds a gap by hand.
