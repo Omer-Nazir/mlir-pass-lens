@@ -1,4 +1,5 @@
 import { producersOf, type SsaGraph, type Value } from '../ssa/graph';
+import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 
 /**
@@ -22,13 +23,19 @@ export function nodeOfValue(value: Value): Node {
  * An expansion point. Producer points are an op (all its
  * operands and captures), one operand slot, or a bound block argument (walk
  * through to its operand). Consumer points are values (results, or a block
- * argument).
+ * argument), or an op whose values leave its region (on to the region's owner).
  */
 export type Point =
   | { kind: 'producers'; op: Op }
   | { kind: 'operand'; op: Op; slot: number }
   | { kind: 'argumentProducer'; value: Value }
-  | { kind: 'consumers'; value: Value };
+  | { kind: 'consumers'; value: Value }
+  | { kind: 'exit'; op: Op };
+
+/** Whether a point leads to consumers rather than producers. */
+export function isConsumerPoint(point: Point): boolean {
+  return point.kind === 'consumers' || point.kind === 'exit';
+}
 
 export function pointKey(point: Point): string {
   switch (point.kind) {
@@ -40,6 +47,8 @@ export function pointKey(point: Point): string {
       return `A:${point.value.id}`;
     case 'consumers':
       return `C:${point.value.id}`;
+    case 'exit':
+      return `X:${point.op.id}`;
   }
 }
 
@@ -48,6 +57,7 @@ export function pointOwner(point: Point): Node {
   switch (point.kind) {
     case 'producers':
     case 'operand':
+    case 'exit':
       return { kind: 'op', op: point.op };
     case 'argumentProducer':
       return { kind: 'argument', value: point.value };
@@ -78,6 +88,10 @@ export function pointTargets(graph: SsaGraph, point: Point): Node[] {
     }
     case 'consumers':
       return uniqueNodes(point.value.uses.map((u) => ({ kind: 'op', op: u.op })));
+    case 'exit': {
+      const exit = regionExit(graph, point.op);
+      return exit ? [{ kind: 'op', op: exit.owner }] : [];
+    }
   }
 }
 
@@ -95,9 +109,11 @@ export function definedValues(graph: SsaGraph, node: Node): Value[] {
 
 /** Every consumer point a node has. */
 export function consumerPoints(graph: SsaGraph, node: Node): Point[] {
-  return definedValues(graph, node)
+  const points: Point[] = definedValues(graph, node)
     .filter((v) => v.uses.length > 0)
     .map((value) => ({ kind: 'consumers', value }));
+  if (node.kind === 'op' && regionExit(graph, node.op)) points.push({ kind: 'exit', op: node.op });
+  return points;
 }
 
 /** Producer edges: the nodes this node depends on directly. */
@@ -107,16 +123,19 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
 
 /**
  * Consumer edges: users of the node's values, plus block arguments bound to
- * them (`%init` flows on into `%acc`).
+ * them (`%init` flows on into `%acc`), plus the region owner a terminator
+ * hands its values to.
  */
 export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
   const boundTo = bindingIndex(graph);
   const values = definedValues(graph, node);
+  const exit = node.kind === 'op' ? regionExit(graph, node.op) : undefined;
   return uniqueNodes([
     ...values.flatMap((v) => v.uses.map((u): Node => ({ kind: 'op', op: u.op }))),
     ...values.flatMap((v) =>
       (boundTo.get(v) ?? []).map((arg): Node => ({ kind: 'argument', value: arg })),
     ),
+    ...(exit ? [{ kind: 'op', op: exit.owner } satisfies Node] : []),
   ]);
 }
 

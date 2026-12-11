@@ -4,6 +4,7 @@ import {
   computeRoles,
   consumerPoints,
   definedValues,
+  isConsumerPoint,
   type Node,
   nodeKey,
   nodeOfValue,
@@ -76,13 +77,20 @@ export function expandProducers(graph: SsaGraph, state: NavState, target: Target
   return expand(graph, state, producerPoints(graph, target.node));
 }
 
-/** Expand Consumers: users of the result under the cursor, or of all the op's results. */
+/**
+ * Expand Consumers: users of the result under the cursor, or of all the
+ * op's results; for an op whose values leave its region, the region's owner.
+ */
 export function expandConsumers(graph: SsaGraph, state: NavState, target: Target): NavState {
-  return expand(
-    graph,
-    state,
-    consumerValues(graph, target).map((value) => ({ kind: 'consumers', value })),
-  );
+  return expand(graph, state, [
+    ...consumerValues(graph, target).map((value): Point => ({ kind: 'consumers', value })),
+    ...exitPoints(graph, target.node),
+  ]);
+}
+
+/** The node's way out of its region, if it has one. */
+function exitPoints(graph: SsaGraph, node: Node): Point[] {
+  return consumerPoints(graph, node).filter((p) => p.kind === 'exit');
 }
 
 /** Hide: the node goes to a gap, with what is reached only through it. The focus can't be hidden. */
@@ -94,7 +102,7 @@ export function hideNode(state: NavState, target: Target): NavState {
 
 export function collapseProducers(state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
-  return withPoints(state, [], (p) => p.kind !== 'consumers' && nodeKey(pointOwner(p)) === key);
+  return withPoints(state, [], (p) => !isConsumerPoint(p) && nodeKey(pointOwner(p)) === key);
 }
 
 export function collapseOperand(state: NavState, target: Target): NavState {
@@ -105,7 +113,14 @@ export function collapseOperand(state: NavState, target: Target): NavState {
 
 export function collapseConsumers(graph: SsaGraph, state: NavState, target: Target): NavState {
   const values = new Set(consumerValues(graph, target));
-  return withPoints(state, [], (p) => p.kind === 'consumers' && values.has(p.value));
+  const key = nodeKey(target.node);
+  return withPoints(
+    state,
+    [],
+    (p) =>
+      (p.kind === 'consumers' && values.has(p.value)) ||
+      (p.kind === 'exit' && nodeKey(pointOwner(p)) === key),
+  );
 }
 
 /** The ways an op badge points: up to its producers, down to its consumers. */

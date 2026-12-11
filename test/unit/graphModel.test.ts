@@ -146,6 +146,7 @@ describe('graphModel', () => {
       '%0 = arith.negf -> %1 = scf.execute_region (capture)',
       '%0 = arith.negf -> %in = arith.addf (use)',
       '%in = arith.addf -> scf.yield (use)',
+      'scf.yield -> %1 = scf.execute_region (exit)',
     ]);
     const region = node(model, '%1 = scf.execute_region');
     expect(node(model, '%in = arith.addf').parent).toBe(region.id);

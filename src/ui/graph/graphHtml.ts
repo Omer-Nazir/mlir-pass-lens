@@ -47,7 +47,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .focus .node-tint { stroke-width: 2; }
 #graph .trace { fill: none; stroke: var(--vscode-mlirPassLens-traceOutline); stroke-width: 1.5; }
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
-#graph .edge-binding { stroke-dasharray: 6 4; }
+#graph .edge-binding, #graph .edge-exit { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }
 #graph .arrow-head { fill: var(--vscode-descriptionForeground); }
 #tooltip { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;

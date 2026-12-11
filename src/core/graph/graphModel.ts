@@ -16,6 +16,7 @@ import { isChainEnd } from '../nav/lineStyles';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
+import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 
 /** A value a node defines, with its type as printed (for the tooltip). */
@@ -51,9 +52,10 @@ export interface GraphNode {
 /**
  * `use`: an operand. `binding`: a region argument standing for an operand
  * (`ins`/`outs`, a dispatch's operands, `iter_args`). `capture`: a value
- * used inside an op's region but defined outside it.
+ * used inside an op's region but defined outside it. `exit`: a terminator
+ * handing a value out of its region to the owner's result.
  */
-export type EdgeKind = 'use' | 'binding' | 'capture';
+export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit';
 
 /** Data flows from `source` to `target`. */
 export interface GraphEdge {
@@ -101,14 +103,15 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
 
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
-  const add = (from: Value, target: string, kind: EdgeKind): void => {
-    const source = nodeKey(nodeOfValue(from));
+  const link = (source: string, target: string, kind: EdgeKind, value: Value): void => {
     // One edge per value and user: `%a` used twice by one op is one arrow.
-    const key = `${source}>${target}:${from.id}`;
-    if (!visible.has(source) || seen.has(key)) return;
+    const key = `${source}>${target}:${value.id}`;
+    if (!visible.has(source) || !visible.has(target) || seen.has(key)) return;
     seen.add(key);
-    edges.push({ source, target, kind, value: from.name });
+    edges.push({ source, target, kind, value: value.name });
   };
+  const add = (from: Value, target: string, kind: EdgeKind): void =>
+    link(nodeKey(nodeOfValue(from)), target, kind, from);
   for (const node of ordered) {
     const id = nodeKey(node);
     if (node.kind === 'argument') {
@@ -120,6 +123,10 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     for (const value of info.operands) if (value) add(value, id, 'use');
     // A value that is also a plain operand already has its arrow.
     for (const value of info.captures) add(value, id, 'capture');
+    const exit = regionExit(graph, node.op);
+    // Named after the result it becomes, one arrow per result.
+    for (const result of exit?.results ?? [])
+      link(id, nodeKey(nodeOfValue(result)), 'exit', result);
   }
   return { nodes, edges };
 }

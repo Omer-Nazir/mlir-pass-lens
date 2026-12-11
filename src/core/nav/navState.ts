@@ -2,6 +2,7 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { computeTrace, type Trace, type TraceSpec } from './trace';
 import {
   consumerPoints,
+  isConsumerPoint,
   type Node,
   nodeKey,
   nodeOfValue,
@@ -142,7 +143,7 @@ function search(graph: SsaGraph, state: NavState): Reach {
     }
     const node = queue[i]!;
     for (const point of byOwner.get(nodeKey(node)) ?? []) {
-      const direction = point.kind === 'consumers' ? 'consumer' : 'producer';
+      const direction = isConsumerPoint(point) ? 'consumer' : 'producer';
       for (const target of pointTargets(graph, point)) {
         const key = nodeKey(target);
         if (visible.has(key) || state.hidden.has(key)) continue;

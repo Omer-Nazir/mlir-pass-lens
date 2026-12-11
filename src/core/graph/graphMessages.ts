@@ -49,7 +49,7 @@ function isCount(value: unknown): value is number {
 }
 
 const ROLES: readonly unknown[] = ['focus', 'producer', 'consumer', 'related'];
-const EDGE_KINDS: readonly unknown[] = ['use', 'binding', 'capture'] satisfies EdgeKind[];
+const EDGE_KINDS: readonly unknown[] = ['use', 'binding', 'capture', 'exit'] satisfies EdgeKind[];
 
 function isModel(value: unknown): value is GraphModel {
   return (

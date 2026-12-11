@@ -85,6 +85,10 @@ function rebasePoint(
       const found = value(point.value);
       return found && { kind: 'consumers', value: found };
     }
+    case 'exit': {
+      const found = op(point.op);
+      return found && { kind: 'exit', op: found };
+    }
   }
 }
 
