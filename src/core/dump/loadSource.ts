@@ -19,6 +19,8 @@ export interface LoadedSource {
   log: TextRange[];
   /** Different scopes interleave (single files only). */
   interleaved: boolean;
+  /** Size of the dump file in bytes (single files only). */
+  byteSize: number | undefined;
 }
 
 export async function loadDumpFile(path: string): Promise<LoadedSource> {
@@ -46,7 +48,14 @@ export async function loadDumpFile(path: string): Promise<LoadedSource> {
       dumps,
       index.dumps.map((raw) => raw.body),
     );
-  return { kind: 'file', path, dumps, log: index.log, interleaved: index.interleaved };
+  return {
+    kind: 'file',
+    path,
+    dumps,
+    log: index.log,
+    interleaved: index.interleaved,
+    byteSize: bytes.length,
+  };
 }
 
 /**
@@ -104,7 +113,7 @@ export async function loadDumpFolder(picked: string): Promise<LoadedSource | und
     fingerprint: t.fingerprint,
     source: { kind: 'file', relPath: t.relPath, bodyStart: t.bodyStart },
   }));
-  return { kind: 'folder', path: root, dumps, log: [], interleaved: false };
+  return { kind: 'folder', path: root, dumps, log: [], interleaved: false, byteSize: undefined };
 }
 
 /** Reads one dump's IR text, without its header line. */

@@ -542,6 +542,16 @@
           "group": "2_compare@2"
         },
         {
+          "command": "mlirPassLens.reload",
+          "when": "view == mlirPassLens.passList && viewItem == dumpHeader",
+          "group": "inline@1"
+        },
+        {
+          "command": "mlirPassLens.closeDump",
+          "when": "view == mlirPassLens.passList && viewItem == dumpHeader",
+          "group": "inline@2"
+        },
+        {
           "command": "mlirPassLens.diffWithPrevious",
           "when": "view == mlirPassLens.passList && viewItem =~ /\\bpassEntry\\b/",
           "group": "inline@1"
@@ -935,6 +945,16 @@
       }
     ],
     "colors": [
+      {
+        "id": "mlirPassLens.dumpNameForeground",
+        "description": "Colour of the loaded dump's name at the top of the pass list.",
+        "defaults": {
+          "dark": "#4fc1ff",
+          "light": "#0070c1",
+          "highContrast": "#4fc1ff",
+          "highContrastLight": "#0070c1"
+        }
+      },
       {
         "id": "mlirPassLens.phaseIconForeground",
         "description": "Colour of the phase icon in the pass list.",

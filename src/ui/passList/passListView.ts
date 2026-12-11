@@ -1,5 +1,4 @@
 import { stat } from 'node:fs/promises';
-import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
@@ -8,7 +7,7 @@ import { readSetting, updateSetting } from '../settings';
 import { DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
 import { registerPassListCommands } from './passListCommands';
-import { DimmedEntryDecorations, PassListProvider, type PassListElement } from './passListProvider';
+import { PassListDecorations, PassListProvider, type PassListElement } from './passListProvider';
 
 const MODE_LABELS: Record<GroupingMode, string> = {
   flat: 'Flat',
@@ -40,7 +39,7 @@ export class PassListView implements vscode.Disposable {
       vscode.window.tabGroups.onDidChangeTabs(() => updateEditorContext()),
       vscode.window.onDidChangeActiveTextEditor(() => updateEditorContext()),
       vscode.window.tabGroups.onDidChangeTabGroups(() => updateEditorContext()),
-      vscode.window.registerFileDecorationProvider(new DimmedEntryDecorations()),
+      vscode.window.registerFileDecorationProvider(new PassListDecorations()),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (
           e.affectsConfiguration('mlirPassLens.passListGrouping') ||
@@ -74,7 +73,6 @@ export class PassListView implements vscode.Disposable {
     if (this.filterText) parts.push(`filter: ${this.filterText}`);
     if (this.provider.hiddenCount > 0) parts.push(`${this.provider.hiddenCount} unchanged hidden`);
     this.view.description = parts.join(' · ');
-    this.view.message = this.session.source ? basename(this.session.source.path) : undefined;
     void setContext('mlirPassLens.loaded', this.session.source !== undefined);
     void setContext('mlirPassLens.filterActive', this.filterText !== '');
     void setContext('mlirPassLens.showUnchanged', this.provider.showUnchanged);

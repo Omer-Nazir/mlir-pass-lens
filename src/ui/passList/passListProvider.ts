@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { isTopLevelModuleScope, scopeLabel } from '../../core/dump/header';
 import type { PassEntry } from '../../core/passes/passEntries';
@@ -20,9 +21,20 @@ export interface LogNode {
   kind: 'log';
 }
 
-export type PassListElement = PassNode | LogNode;
+/** The loaded dump's name, above everything else. */
+export interface HeaderNode {
+  kind: 'header';
+}
+
+/** An empty row between the header and the passes. */
+export interface SpacerNode {
+  kind: 'spacer';
+}
+
+export type PassListElement = PassNode | LogNode | HeaderNode | SpacerNode;
 
 const DIM_SCHEME = 'mlir-pass-lens-dim';
+const HEADER_SCHEME = 'mlir-pass-lens-header';
 
 export class PassListProvider implements vscode.TreeDataProvider<PassListElement> {
   private readonly changed = new vscode.EventEmitter<PassListElement | undefined>();
@@ -49,7 +61,15 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
       filter: this.filter,
     });
     this.hiddenCount = tree.hiddenCount;
-    this.roots = this.session.source?.log.length ? [...tree.nodes, { kind: 'log' }] : tree.nodes;
+    const source = this.session.source;
+    this.roots = source
+      ? [
+          { kind: 'header' },
+          { kind: 'spacer' },
+          ...tree.nodes,
+          ...(source.log.length > 0 ? [{ kind: 'log' as const }] : []),
+        ]
+      : [];
     this.parents.clear();
     const index = (nodes: readonly PassNode[], parent: PassNode | undefined): void => {
       for (const node of nodes) {
@@ -117,9 +137,38 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   }
 
   getTreeItem(element: PassListElement): vscode.TreeItem {
+    if (element.kind === 'header') return this.headerItem();
+    if (element.kind === 'spacer') return spacerItem();
     if (element.kind === 'log') return this.logItem();
     if (element.kind === 'group') return this.groupItem(element);
     return this.entryItem(element);
+  }
+
+  /**
+   * The dump's name in its own colour, with the icon theme's icon for it (the
+   * URI's name picks the icon; its scheme picks the colour), size and pass
+   * count. Clicking it reveals the dump in the Explorer.
+   */
+  private headerItem(): vscode.TreeItem {
+    const source = this.session.source;
+    if (!source) return new vscode.TreeItem('');
+    const name = basename(source.path);
+    const item = new vscode.TreeItem(name, vscode.TreeItemCollapsibleState.None);
+    item.id = 'dump-header';
+    item.iconPath = source.kind === 'file' ? vscode.ThemeIcon.File : vscode.ThemeIcon.Folder;
+    item.resourceUri = vscode.Uri.from({ scheme: HEADER_SCHEME, path: `/${name}` });
+    const passes = this.session.entries.filter((e) => e.order > 0 && !e.isContainer).length;
+    const parts = [`${passes.toLocaleString('en-US')} ${passes === 1 ? 'pass' : 'passes'}`];
+    if (source.byteSize !== undefined) parts.push(formatBytes(source.byteSize));
+    item.description = parts.join(' · ');
+    item.tooltip = source.path;
+    item.contextValue = 'dumpHeader';
+    item.command = {
+      command: 'revealInExplorer',
+      title: 'Reveal in Explorer',
+      arguments: [vscode.Uri.file(source.path)],
+    };
+    return item;
   }
 
   private logItem(): vscode.TreeItem {
@@ -215,9 +264,30 @@ function groupTooltip(group: GroupNode): string {
   return `${what}\n${group.passCount} ${group.passCount === 1 ? 'pass' : 'passes'}${hidden}`;
 }
 
-/** Dims unchanged passes and containers when they are shown. */
-export class DimmedEntryDecorations implements vscode.FileDecorationProvider {
+function spacerItem(): vscode.TreeItem {
+  const item = new vscode.TreeItem('', vscode.TreeItemCollapsibleState.None);
+  item.id = 'dump-spacer';
+  return item;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
+}
+
+/** Colours the dump's name in the header and dims unchanged passes and containers when shown. */
+export class PassListDecorations implements vscode.FileDecorationProvider {
   provideFileDecoration(uri: vscode.Uri): vscode.FileDecoration | undefined {
+    if (uri.scheme === HEADER_SCHEME) {
+      return { color: new vscode.ThemeColor('mlirPassLens.dumpNameForeground') };
+    }
     if (uri.scheme !== DIM_SCHEME) return undefined;
     return { color: new vscode.ThemeColor('list.deemphasizedForeground') };
   }
