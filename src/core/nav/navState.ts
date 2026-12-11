@@ -68,14 +68,9 @@ export function initialState(graph: SsaGraph, focus: Focus, remaining: Remaining
   };
 }
 
-// States are immutable, so one search per state serves the render and every hover.
-const visibleByState = new WeakMap<NavState, Map<string, Node>>();
-
 /** The focus, the traced ops, and what expanded points reach from them; hidden nodes stop the walk. */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
-  let visible = visibleByState.get(state);
-  if (!visible) visibleByState.set(state, (visible = search(graph, state)));
-  return visible;
+  return reach(graph, state).nodes;
 }
 
 const traces = new WeakMap<NavState, Trace | undefined>();
@@ -94,7 +89,41 @@ function sameTrace(a: TraceSpec | undefined, b: TraceSpec | undefined): boolean 
   return nodeKey(a.pick) === nodeKey(b.pick) && a.skipTrivialSources === b.skipTrivialSources;
 }
 
-function search(graph: SsaGraph, state: NavState): Map<string, Node> {
+/** A step on the way from the focus to a node: which way the edge went. */
+interface Step {
+  node: Node;
+  /** `trace`: the node is on the trace, not reached by an expansion. */
+  direction: 'producer' | 'consumer' | 'trace';
+}
+
+/** How a visible node was reached from the focus (for the hover); empty for the focus. */
+export function reachedPath(graph: SsaGraph, state: NavState, node: Node): Step[] {
+  const { via } = reach(graph, state);
+  const path: Step[] = [];
+  for (let key = nodeKey(node), step = via.get(key); step; step = via.get(key)) {
+    path.unshift({ node: step.node, direction: step.direction });
+    key = nodeKey(step.from);
+  }
+  return path;
+}
+
+interface Reach {
+  nodes: Map<string, Node>;
+  via: Map<string, Step & { from: Node }>;
+}
+
+// States are immutable, so one search per state serves the render and every hover.
+const reachByState = new WeakMap<NavState, Reach>();
+
+function reach(graph: SsaGraph, state: NavState): Reach {
+  const cached = reachByState.get(state);
+  if (cached) return cached;
+  const result = search(graph, state);
+  reachByState.set(state, result);
+  return result;
+}
+
+function search(graph: SsaGraph, state: NavState): Reach {
   const byOwner = new Map<string, Point[]>();
   for (const point of state.points.values()) {
     const owner = nodeKey(pointOwner(point));
@@ -103,7 +132,10 @@ function search(graph: SsaGraph, state: NavState): Map<string, Node> {
     else byOwner.set(owner, [point]);
   }
   const visible = new Map<string, Node>([[nodeKey(state.focus.node), state.focus.node]]);
-  // Traced nodes are starting points too, so expansion points on them work.
+  const via = new Map<string, Step & { from: Node }>();
+  // Breadth-first from the focus, so each node is reached by a shortest path.
+  // Traced nodes are starting points too, so expansion points on them work;
+  // they join after the focus's own search, so the focus keeps credit.
   const queue = [state.focus.node];
   const traced = [...(traceOf(graph, state)?.nodes.values() ?? [])];
   for (let i = 0; ; i++) {
@@ -112,19 +144,22 @@ function search(graph: SsaGraph, state: NavState): Map<string, Node> {
         const key = nodeKey(node);
         if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, node);
+        via.set(key, { node, direction: 'trace', from: state.focus.node });
         queue.push(node);
       }
       if (i === queue.length) break;
     }
     const node = queue[i]!;
     for (const point of byOwner.get(nodeKey(node)) ?? []) {
+      const direction = point.kind === 'consumers' ? 'consumer' : 'producer';
       for (const target of pointTargets(graph, point)) {
         const key = nodeKey(target);
         if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, target);
+        via.set(key, { node: target, direction, from: node });
         queue.push(target);
       }
     }
   }
-  return visible;
+  return { nodes: visible, via };
 }

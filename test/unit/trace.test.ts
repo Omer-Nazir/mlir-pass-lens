@@ -151,3 +151,16 @@ describe('trace with expansion and rebuilds', () => {
     expect(rebaseState(graph, cut, meeting)?.trace).toBeUndefined();
   });
 });
+
+describe('reached path through a trace', () => {
+  it('credits the traced op, not the focus, for what it reaches', async () => {
+    const { expandConsumers } = await import('../../src/core/nav/actions');
+    const { reachedPath } = await import('../../src/core/nav/navState');
+    // Focus %6, trace %0: %1 is visible only as part of the trace.
+    const traced = directedTrace(start(8), node(2));
+    const expanded = expandConsumers(graph, traced, targetAt(graph, 3, 2)!); // %1's consumers add %3
+    const path = reachedPath(graph, expanded, node(5)); // %3
+    expect(path.map((s) => s.direction)).toEqual(['trace', 'consumer']);
+    expect(nodeLabel(graph, path[0]!.node)).toBe('%1');
+  });
+});

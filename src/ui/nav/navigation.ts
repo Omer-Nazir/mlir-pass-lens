@@ -148,27 +148,35 @@ export class Navigation implements vscode.Disposable {
           const view = this.viewAt(from);
           if (!view) return;
           // The target is read when the update's turn comes, from the state it applies to.
-          return this.run(view, () => {
-            const target = this.targetIn(view, from);
-            const state = target && action(view, target);
-            return state && { state };
-          });
+          return this.fromHover(view, from, () =>
+            this.run(view, () => {
+              const target = this.targetIn(view, from);
+              const state = target && action(view, target);
+              return state && { state };
+            }),
+          );
         }),
       ),
-      vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) =>
-        this.traceToFocus(from),
-      ),
+      vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) => {
+        const view = this.viewAt(from);
+        if (view) return this.fromHover(view, from, () => this.traceToFocus(from));
+      }),
       vscode.commands.registerCommand('mlirPassLens.nextConnection', (from?: HoverPosition) => {
         const view = this.viewAt(from);
         if (!view) return;
-        return this.run(view, () => {
-          const state = nextConnection(view.graph, view.state);
-          return state && { state };
-        });
+        return this.fromHover(view, from, () =>
+          this.run(view, () => {
+            const state = nextConnection(view.graph, view.state);
+            return state && { state };
+          }),
+        );
       }),
       vscode.commands.registerCommand('mlirPassLens.clearTrace', (from?: HoverPosition) => {
         const view = this.viewAt(from);
-        if (view) return this.run(view, () => ({ state: clearTrace(view.state) }));
+        if (!view) return;
+        return this.fromHover(view, from, () =>
+          this.run(view, () => ({ state: clearTrace(view.state) })),
+        );
       }),
       vscode.commands.registerCommand(
         'mlirPassLens.openInNewView',
@@ -206,6 +214,28 @@ export class Navigation implements vscode.Disposable {
         ),
       ),
     ];
+  }
+
+  /**
+   * Runs an action; when a hover link started it, shows the hover again
+   * where it was. VS Code never redraws an open hover, so it would keep
+   * offering what the action just did. Not when the line went to a gap.
+   */
+  private async fromHover(
+    view: NavView,
+    from: HoverPosition | undefined,
+    action: () => Promise<void>,
+  ): Promise<void> {
+    // Read before the update: in hidden mode document lines move.
+    const source = from && sourceAt(view.rendered, from.line);
+    await action();
+    const editor = vscode.window.activeTextEditor;
+    if (source === undefined || !from || editor?.document.uri.toString() !== from.uri) return;
+    const line = shownDocLine(view.rendered, source);
+    if (line === undefined) return;
+    const position = new vscode.Position(line, from.character);
+    editor.selection = new vscode.Selection(position, position);
+    await vscode.commands.executeCommand('editor.action.showHover', { focus: 'noAutoFocus' });
   }
 
   /** Trace to Focus on the value under the cursor, also inside an unfolded gap. */

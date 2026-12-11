@@ -97,6 +97,24 @@ export async function run(): Promise<void> {
   assert.ok(menu.includes('▲ Expand') && menu.includes('Hide'), menu);
   assert.equal(await hoverText(view.document.lineAt(addLine).text.indexOf('arith')), '');
 
+  assert.ok(menu.includes('Reached:'), menu);
+
+  // Expanding from the hover reopens it on the name, now offering Collapse.
+  await vscode.commands.executeCommand('mlirPassLens.expandProducers', {
+    uri: view.document.uri.toString(),
+    line: addLine,
+    character: 3,
+  });
+  await settle();
+  assert.deepEqual(
+    [view.selection.active.line, view.selection.active.character],
+    [addLine, 3],
+    'cursor on the hovered name',
+  );
+  assert.ok((await hoverText(3)).includes('▲ Collapse'));
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
+
   // Hide sends the op to a gap; undo brings it back.
   await vscode.commands.executeCommand('mlirPassLens.hide', {
     uri: view.document.uri.toString(),

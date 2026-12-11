@@ -8,7 +8,7 @@ import {
 } from '../../core/nav/actions';
 import { type Node, nodeKey, nodeLabel, nodeLine, nodeOfValue } from '../../core/nav/dataflow';
 import { nameAt } from '../../core/nav/focusAt';
-import { traceOf, visibleNodes } from '../../core/nav/navState';
+import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
 import type { SsaGraph, Value } from '../../core/ssa/graph';
@@ -109,9 +109,10 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
 }
 
 /**
- * `▲ Expand · ▼ Collapse · Focus · Trace · Hide`: the producers of the op,
- * the consumers of this result, each offered as whichever of expand and
- * collapse applies. The focus itself has only the first two.
+ * How the op was reached from the focus, then `▲ Expand · ▼ Collapse ·
+ * Focus · Trace · Hide`: the producers of the op, the consumers of this
+ * result, each offered as whichever of expand and collapse applies. The
+ * focus itself has only the first two.
  */
 function appendMenu(
   md: vscode.MarkdownString,
@@ -119,6 +120,16 @@ function appendMenu(
   target: Target,
   at: HoverPosition,
 ): void {
+  const path = reachedPath(view.graph, view.state, target.node);
+  if (path.length > 0) {
+    const parts = [nodeLabel(view.graph, view.state.focus.node)];
+    path.forEach((step, i) => {
+      const arrow =
+        step.direction === 'producer' ? '←' : step.direction === 'consumer' ? '→' : '⋯ trace ⋯';
+      parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
+    });
+    md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
+  }
   const applicable = applicableActions(view.graph, view.state, target);
   const links: string[] = [];
   if (applicable.collapseProducers)
