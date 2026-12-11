@@ -46,6 +46,8 @@ export interface LineStyles {
   badges: Map<number, Badge>;
   /** Block arguments: badge and highlight on the argument name. */
   argumentBadges: (Span & ChainTint)[];
+  /** Lines declaring arguments: the closest of them to the focus, for the line's own badge. */
+  argumentSummaries: Map<number, ChainTint>;
   context: Set<number>;
   /** Body lines of visible region ops, in the owner's tint. */
   regionBars: Map<number, Tint>;
@@ -69,6 +71,7 @@ export function lineStyles(
     roleLines: new Map(),
     badges: new Map(),
     argumentBadges: [],
+    argumentSummaries: new Map(),
     context: new Set(),
     regionBars: new Map(),
     useSites: [],
@@ -121,6 +124,10 @@ export function lineStyles(
   }
   // In source order, so a line's badges read like its arguments.
   styles.argumentBadges.sort((a, b) => a.line - b.line || a.start - b.start);
+  for (const badge of styles.argumentBadges) {
+    const there = styles.argumentSummaries.get(badge.line);
+    if (!there || stronger(badge, there)) styles.argumentSummaries.set(badge.line, badge);
+  }
   // An op's own tint on the line wins over its arguments'.
   for (const [line, tint] of argumentLines) {
     if (!styles.roleLines.has(line)) styles.roleLines.set(line, tint);

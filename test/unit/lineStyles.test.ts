@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expandProducers, targetAt } from '../../src/core/nav/actions';
 import { computeLevels, computeRoles, nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { lineStyles } from '../../src/core/nav/lineStyles';
@@ -156,6 +157,23 @@ describe('lineStyles', () => {
       .filter((b) => b.line === header)
       .map((b) => SHARED[2]!.slice(b.start, b.end));
     expect(names).toEqual(['%a', '%b']);
+  });
+
+  it('sums up a line of arguments by the one closest to the focus', () => {
+    const CLOSE = [
+      'func.func @g(%a: f32, %b: f32) -> f32 {', // 0
+      '  %x = arith.negf %b : f32', // 1
+      '  %y = arith.addf %x, %a : f32', // 2
+      '  return %y : f32', // 3
+      '}',
+    ];
+    const graph = buildGraph(CLOSE.join('\n'));
+    let state = initialState(graph, focusAt(graph, 2, 3)!);
+    state = expandProducers(graph, state, targetAt(graph, 1, 3)!); // %x's producer %b, level 2
+    const { lines, rendered } = layoutView(graph, state);
+    const styles = lineStyles(graph, state, lines, rendered);
+    const summary = styles.argumentSummaries.get(rendered.docLineOf.get(0)!);
+    expect(summary).toMatchObject({ role: 'producer', level: 1 });
   });
 
   it('tints a signature line in its strongest argument tint, but not a block label', () => {

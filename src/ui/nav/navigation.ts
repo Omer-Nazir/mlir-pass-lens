@@ -25,7 +25,6 @@ import {
   expandLevels,
 } from '../../core/nav/actions';
 import { nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
-import { badgeColumn } from '../../core/nav/badgeColumn';
 import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
@@ -257,18 +256,14 @@ export class Navigation implements vscode.Disposable {
     if (!view?.shows(editor.document) || e.selections.length !== 1 || !click?.isEmpty) return;
     const { line, character } = click.active;
     const badge = view.styles.badges.get(line);
-    const text = editor.document.lineAt(line).text;
-    const column = badgeColumn(text);
-    if (!badge || !clickable(badge) || column === undefined) return;
-    // A click on the left part of decoration text lands one column before
-    // it, unless an argument's badge sits there.
-    const leftPart = !view.styles.argumentBadges.some((a) => a.line === line);
-    if (character !== column && !(leftPart && character === column - 1)) return;
-    // The op's first name is right after the badge's space. The cursor goes
-    // there too: left on the badge, the next click on it would move nothing
-    // and report no selection change.
-    const from = { view: viewNumber(view.uri), line, character: column + 1 };
-    editor.selection = new vscode.Selection(line, from.character, line, from.character);
+    // The badge is drawn before column 0: a click on it lands there.
+    if (!badge || !clickable(badge) || character !== 0) return;
+    // The cursor leaves column 0, else the next click on the badge would move
+    // nothing and report no selection change; the op's first name is the target.
+    const start = editor.document.lineAt(line).firstNonWhitespaceCharacterIndex;
+    const from = { view: viewNumber(view.uri), line, character: start };
+    const cursor = Math.max(start, 1);
+    editor.selection = new vscode.Selection(line, cursor, line, cursor);
     const way = badge.role === 'producer' ? 'producers' : 'consumers';
     void this.runAction(view, (v, t) => toggleWay(v.graph, v.state, t.node, way), from);
   }
