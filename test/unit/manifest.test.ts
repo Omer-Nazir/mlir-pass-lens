@@ -27,6 +27,7 @@ const EXPECTED_COMMANDS = [
   'Open Dump File…',
   'Open Dump Folder…',
   'Show Dump Flags',
+  'Open Recent Dump…',
   'Filter',
   'Clear Filter',
   'Group By…',

@@ -1,8 +1,10 @@
 import { stat } from 'node:fs/promises';
+import { basename, dirname } from 'node:path';
 import * as vscode from 'vscode';
 import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
 import { setContext } from '../contextKeys';
+import { type RecentDump, RecentDumps } from '../recentDumps';
 import { readSetting, updateSetting } from '../settings';
 import { DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
@@ -26,6 +28,7 @@ export class PassListView implements vscode.Disposable {
   constructor(
     private readonly session: Session,
     private readonly extensionUri: vscode.Uri,
+    private readonly recent: RecentDumps,
   ) {
     this.provider = new PassListProvider(session);
     this.view = vscode.window.createTreeView('mlirPassLens.passList', {
@@ -54,6 +57,7 @@ export class PassListView implements vscode.Disposable {
     );
     this.update();
     updateEditorContext();
+    void this.restoreLastOpen();
   }
 
   get treeView(): vscode.TreeView<PassListElement> {
@@ -95,6 +99,7 @@ export class PassListView implements vscode.Disposable {
       command('mlirPassLens.showUnchanged', () => this.setShowUnchanged(true)),
       command('mlirPassLens.hideUnchanged', () => this.setShowUnchanged(false)),
       command('mlirPassLens.collapseAll', () => this.provider.collapseAll()),
+      command('mlirPassLens.openRecent', () => this.openRecent()),
       command('mlirPassLens.showDumpFlags', () =>
         vscode.commands.executeCommand(
           'markdown.showPreview',
@@ -125,6 +130,61 @@ export class PassListView implements vscode.Disposable {
       return;
     }
     if (await this.session.loadFolder(target.fsPath)) this.setFilter('');
+  }
+
+  /** Reopens the dump that was open when this workspace's window last closed, if it still exists. */
+  private async restoreLastOpen(): Promise<void> {
+    const last = this.recent.lastOpen();
+    if (!last || this.session.source || !(await exists(last.path))) return;
+    await this.openRecentDump(last);
+  }
+
+  private async openRecentDump(dump: RecentDump): Promise<void> {
+    const uri = vscode.Uri.file(dump.path);
+    await (dump.kind === 'file' ? this.openFile(uri) : this.openFolder(uri));
+  }
+
+  /** Recent dumps, newest first; each can be removed from the list in place. */
+  private async openRecent(): Promise<void> {
+    const removeButton: vscode.QuickInputButton = {
+      iconPath: new vscode.ThemeIcon('close'),
+      tooltip: 'Remove from Recent',
+    };
+    const toItem = (dump: RecentDump) => ({
+      label: basename(dump.path),
+      description: dirname(dump.path),
+      iconPath: new vscode.ThemeIcon(dump.kind === 'file' ? 'file' : 'folder'),
+      buttons: [removeButton],
+      dump,
+    });
+    if (this.recent.list().length === 0) {
+      void vscode.window.showInformationMessage('No recent dumps yet.');
+      return;
+    }
+    const pick = vscode.window.createQuickPick<ReturnType<typeof toItem>>();
+    pick.title = 'Open Recent Dump';
+    pick.placeholder = 'Dump file or folder';
+    pick.matchOnDescription = true;
+    pick.items = this.recent.list().map(toItem);
+    pick.onDidTriggerItemButton(async ({ item }) => {
+      await this.recent.remove(item.dump.path);
+      pick.items = this.recent.list().map(toItem);
+    });
+    pick.onDidAccept(async () => {
+      const chosen = pick.selectedItems[0];
+      pick.hide();
+      if (!chosen) return;
+      if (!(await exists(chosen.dump.path))) {
+        await this.recent.remove(chosen.dump.path);
+        void vscode.window.showWarningMessage(
+          `${chosen.dump.path} no longer exists; removed it from the recent list.`,
+        );
+        return;
+      }
+      await this.openRecentDump(chosen.dump);
+    });
+    pick.onDidHide(() => pick.dispose());
+    pick.show();
   }
 
   /** Unloads the dump and closes the tabs showing its dumps, which would only say it is gone. */
@@ -224,6 +284,16 @@ function isGroupingMode(value: string): value is GroupingMode {
  */
 function uriOf(arg: unknown): vscode.Uri | undefined {
   return arg instanceof vscode.Uri ? arg : undefined;
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    // Gone or unreadable: either way it can't be opened.
+    return false;
+  }
 }
 
 async function pick(options: vscode.OpenDialogOptions): Promise<vscode.Uri | undefined> {

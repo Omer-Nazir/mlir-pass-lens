@@ -18,6 +18,7 @@ export class Session implements vscode.Disposable {
   /** Bumped on every load, so URIs of replaced dumps never resolve to new content. */
   generation = 0;
   private entryByDump = new Map<Dump, PassEntry>();
+  private loadRequest = 0;
   private readonly interleavingNoticeShown = new Set<string>();
   private readonly configListener = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration('mlirPassLens.phaseProfiles')) this.reanalyze();
@@ -61,6 +62,9 @@ export class Session implements vscode.Disposable {
     read: () => Promise<LoadedSource | undefined>,
     path: string,
   ): Promise<boolean> {
+    // Loads can overlap (a restored dump still loading when another is opened):
+    // the last one asked for wins.
+    const request = ++this.loadRequest;
     let source: LoadedSource | undefined;
     try {
       source = await vscode.window.withProgress(
@@ -71,6 +75,7 @@ export class Session implements vscode.Disposable {
       void vscode.window.showErrorMessage(`Could not read ${path}: ${errorText(error)}`);
       return false;
     }
+    if (request !== this.loadRequest) return false;
     if (!source || source.dumps.length === 0) {
       void vscode.window.showErrorMessage(`No pass dumps found in ${path}.`);
       return false;

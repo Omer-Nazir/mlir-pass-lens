@@ -61,6 +61,11 @@
       },
       {
         "view": "mlirPassLens.passList",
+        "contents": "[Open Recent…](command:mlirPassLens.openRecent)",
+        "when": "!mlirPassLens.loaded && mlirPassLens.hasRecentDumps"
+      },
+      {
+        "view": "mlirPassLens.passList",
         "contents": "Making a dump? See which [flags to use](command:mlirPassLens.showDumpFlags).",
         "when": "!mlirPassLens.loaded"
       }
@@ -103,6 +108,12 @@
         "title": "Open Dump Folder…",
         "category": "MLIR Pass Lens",
         "icon": "$(folder-opened)"
+      },
+      {
+        "command": "mlirPassLens.openRecent",
+        "title": "Open Recent Dump…",
+        "category": "MLIR Pass Lens",
+        "icon": "$(history)"
       },
       {
         "command": "mlirPassLens.showDumpFlags",
@@ -368,6 +379,11 @@
         {
           "command": "mlirPassLens.clearFilter",
           "when": "mlirPassLens.filterActive"
+        },
+        {
+          "command": "mlirPassLens.openRecent",
+          "when": "view == mlirPassLens.passList",
+          "group": "0_open@1"
         },
         {
           "command": "mlirPassLens.groupBy",

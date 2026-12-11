@@ -25,7 +25,9 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
 
 - **Open a dump**: _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass
   Lens view, the Command Palette or the Explorer's right-click menu. _Close
-  Dump_ unloads it and closes the tabs showing its dumps. With nothing loaded,
+  Dump_ unloads it and closes the tabs showing its dumps. _Open Recent Dump…_
+  lists the last ten dumps, and a dump still open when the window closes
+  reopens with it. With nothing loaded,
   the view offers to open the MLIR file in the editor and links to _Show Dump
   Flags_, a short guide to the flags that make the best dumps.
 - **Pass list**: one entry per pass run, Before and After paired, under a
