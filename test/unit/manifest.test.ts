@@ -60,6 +60,7 @@ const EXPECTED_COMMANDS = [
   'Select for Compare',
   'Compare with Selected',
   'Strip Locations',
+  'View as Graph',
 ];
 
 function sourceFiles(dir: string): string[] {

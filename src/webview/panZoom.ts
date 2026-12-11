@@ -1,4 +1,9 @@
-import { fitView, panBy, type Size, type View, zoomAt } from './viewport';
+import { centreOn, fitView, keepInPlace, panBy, type Size, type View, zoomAt } from './viewport';
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 /** Drag to pan and wheel to zoom an SVG layer. */
 export class PanZoom {
@@ -43,8 +48,21 @@ export class PanZoom {
 
   /** Shows all of the content, centred. */
   fit(content: Size): void {
+    this.set(fitView(content, this.windowSize()));
+  }
+
+  /** Content moved from `before` to `after` (a new layout): keep it where it was on screen. */
+  keep(before: Point, after: Point): void {
+    this.set(keepInPlace(this.view, before, after));
+  }
+
+  centre(point: Point): void {
+    this.set(centreOn(this.view, point, this.windowSize()));
+  }
+
+  private windowSize(): Size {
     const { width, height } = this.svg.getBoundingClientRect();
-    this.set(fitView(content, { width, height }));
+    return { width, height };
   }
 
   private set(view: View): void {

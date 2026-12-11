@@ -306,6 +306,12 @@
         "title": "Clear Trace",
         "category": "MLIR Pass Lens",
         "icon": "$(clear-all)"
+      },
+      {
+        "command": "mlirPassLens.viewAsGraph",
+        "title": "View as Graph",
+        "category": "MLIR Pass Lens",
+        "icon": "$(type-hierarchy)"
       }
     ],
     "menus": {
@@ -477,6 +483,10 @@
         {
           "command": "mlirPassLens.clearTrace",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceActive"
+        },
+        {
+          "command": "mlirPassLens.viewAsGraph",
+          "when": "resourceScheme == mlir-pass-lens-nav"
         }
       ],
       "view/item/context": [
@@ -649,6 +659,11 @@
           "command": "mlirPassLens.clearTrace",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceActive",
           "group": "navigation@3"
+        },
+        {
+          "command": "mlirPassLens.viewAsGraph",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "navigation@4"
         }
       ],
       "editor/context": [

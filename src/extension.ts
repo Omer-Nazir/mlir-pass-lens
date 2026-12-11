@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { StripLocations } from './ui/compare/stripLocations';
 import { DUMP_SCHEME, DumpDocumentProvider } from './ui/dumpDocuments';
+import { GraphPanels } from './ui/graph/graphPanels';
 import { Navigation } from './ui/nav/navigation';
 import { PassListView } from './ui/passList/passListView';
 import { Session } from './ui/session';
@@ -18,6 +19,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const navigation = new Navigation(session);
   const strip = new StripLocations();
   const documents = new DumpDocumentProvider(session, strip);
+  const graphs = new GraphPanels(navigation, context.extensionUri);
   context.subscriptions.push(
     session,
     strip,
@@ -25,6 +27,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     vscode.workspace.registerTextDocumentContentProvider(DUMP_SCHEME, documents),
     passList,
     navigation,
+    graphs,
   );
   return { session, passList, navigation };
 }

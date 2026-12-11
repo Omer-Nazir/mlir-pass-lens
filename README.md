@@ -50,6 +50,12 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.
+- **View as Graph** (title bar of a navigation view, or the Command Palette):
+  draws what the view shows as a data-flow graph beside it, producers above,
+  consumers below, in the same colours and badges. It follows every change in
+  the view, including undo and source edits, and closes with the view. Dashed
+  edges bind a region argument to its operand; dotted edges lead a value into
+  the region that captures it. Drag to pan, scroll to zoom.
 
 ## Limitation
 

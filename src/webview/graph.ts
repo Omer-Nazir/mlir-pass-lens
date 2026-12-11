@@ -1,7 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { GraphModel } from '../core/graph/graphModel';
 import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
-import { type Layout, layoutGraph } from './layout';
+import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
 import { PanZoom } from './panZoom';
 import { arrowMarker, drawScene, type Metrics, nodeSize, SVG_NS } from './scene';
@@ -41,17 +41,30 @@ function editorMetrics(): Metrics {
   };
 }
 
+function centre(box: Box): { x: number; y: number } {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 async function show(model: GraphModel): Promise<void> {
   const request = ++latest;
   const metrics = editorMetrics();
   try {
     const layout = await layoutGraph(model, (node) => nodeSize(node, metrics), elk);
     if (request !== latest) return;
-    const first = shown === undefined;
+    const previous = shown;
     shown = { model, layout };
     drawScene(layer, model, layout, theme(), metrics);
     status.textContent = '';
-    if (first) panZoom.fit(layout);
+    if (!previous) {
+      panZoom.fit(layout);
+      return;
+    }
+    // A new layout moves everything: the focus stays put on screen, or a new focus is centred.
+    const focus = model.nodes.find((n) => n.focus)?.id;
+    const before = focus === undefined ? undefined : previous.layout.boxes.get(focus);
+    const after = focus === undefined ? undefined : layout.boxes.get(focus);
+    if (before && after) panZoom.keep(centre(before), centre(after));
+    else if (after) panZoom.centre(centre(after));
   } catch (error) {
     if (request !== latest) return;
     status.textContent = `Graph layout failed: ${error instanceof Error ? error.message : String(error)}`;

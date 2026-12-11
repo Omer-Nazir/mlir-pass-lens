@@ -224,6 +224,34 @@ export async function run(): Promise<void> {
   assert.notEqual(vscode.window.activeTextEditor, view, 'a new editor for the view');
   assert.deepEqual(shownLines(), initial);
 
+  // View as Graph opens one graph beside the view, which keeps the keyboard; it closes with the view.
+  const graphTabs = () =>
+    vscode.window.tabGroups.all
+      .flatMap((g) => g.tabs)
+      .filter(
+        (t) =>
+          t.input instanceof vscode.TabInputWebview &&
+          t.input.viewType.endsWith('mlirPassLens.graph'),
+      );
+  await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
+  await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
+  await settle();
+  assert.deepEqual(
+    graphTabs().map((t) => t.label),
+    ['Graph · %1 · chain.mlir'],
+  );
+  assert.equal(vscode.window.activeTextEditor?.document, view.document);
+  const viewTab = vscode.window.tabGroups.all
+    .flatMap((g) => g.tabs)
+    .find(
+      (t) =>
+        t.input instanceof vscode.TabInputText &&
+        t.input.uri.toString() === view.document.uri.toString(),
+    );
+  await vscode.window.tabGroups.close(viewTab!);
+  await settle();
+  assert.equal(graphTabs().length, 0, 'the graph closed with its view');
+
   // Close the dump: the pass list empties and a diff of its dumps closes.
   const dumpTabs = () =>
     vscode.window.tabGroups.all

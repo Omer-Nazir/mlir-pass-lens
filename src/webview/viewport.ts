@@ -45,3 +45,21 @@ export function panBy(view: View, dx: number, dy: number): View {
 function clamp(scale: number): number {
   return Math.min(Math.max(scale, MIN_SCALE), MAX_SCALE);
 }
+
+/** Moves the view so content that moved from `before` to `after` stays at the same screen point. */
+export function keepInPlace(
+  view: View,
+  before: { x: number; y: number },
+  after: { x: number; y: number },
+): View {
+  return panBy(view, (before.x - after.x) * view.scale, (before.y - after.y) * view.scale);
+}
+
+/** Centres a content point in the window, keeping the scale. */
+export function centreOn(view: View, point: { x: number; y: number }, window: Size): View {
+  return {
+    ...view,
+    x: window.width / 2 - point.x * view.scale,
+    y: window.height / 2 - point.y * view.scale,
+  };
+}

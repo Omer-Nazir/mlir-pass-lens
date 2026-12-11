@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fitView, MAX_SCALE, MIN_SCALE, panBy, zoomAt } from '../../src/webview/viewport';
+import {
+  centreOn,
+  fitView,
+  keepInPlace,
+  MAX_SCALE,
+  MIN_SCALE,
+  panBy,
+  zoomAt,
+} from '../../src/webview/viewport';
 
 describe('viewport', () => {
   it('fits a large graph inside the window, centred', () => {
@@ -26,5 +34,17 @@ describe('viewport', () => {
 
   it('pans by a screen offset', () => {
     expect(panBy({ x: 1, y: 2, scale: 3 }, 10, -5)).toEqual({ x: 11, y: -3, scale: 3 });
+  });
+
+  it('keeps moved content at the same screen point, at any scale', () => {
+    const view = { x: 5, y: 7, scale: 0.5 };
+    const kept = keepInPlace(view, { x: 100, y: 40 }, { x: 300, y: 10 });
+    expect(300 * kept.scale + kept.x).toBe(100 * view.scale + view.x);
+    expect(10 * kept.scale + kept.y).toBe(40 * view.scale + view.y);
+  });
+
+  it('centres a content point in the window', () => {
+    const view = centreOn({ x: 0, y: 0, scale: 2 }, { x: 50, y: 25 }, { width: 400, height: 300 });
+    expect(view).toEqual({ x: 100, y: 100, scale: 2 });
   });
 });

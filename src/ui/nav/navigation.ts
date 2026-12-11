@@ -77,6 +77,9 @@ export class Navigation implements vscode.Disposable {
   private readonly decorations = new NavDecorations();
   private readonly flash = new Flash();
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  private readonly updated = new vscode.EventEmitter<NavView>();
+  /** A view got a new state (or, after a source edit, a new graph). */
+  readonly onDidUpdateView = this.updated.event;
 
   constructor(private readonly session: Session) {
     this.updateDumpContext(vscode.window.activeTextEditor);
@@ -84,6 +87,7 @@ export class Navigation implements vscode.Disposable {
     this.status.tooltip = 'Navigation view actions';
     this.disposables.push(
       this.documents,
+      this.updated,
       this.decorations,
       this.flash,
       this.status,
@@ -577,6 +581,8 @@ export class Navigation implements vscode.Disposable {
     if (options.record ?? true) view.history.record(view.state, cursorLine);
     const before = view.state;
     const textChanged = view.setState(state);
+    // Before the editor catches up: that may wait for the view's tab, the graph needn't.
+    this.updated.fire(view);
     // A new text is a new graph (a source edit): the old state doesn't compare.
     const flashed = textChanged ? new Set<string>() : flashNodes(view.graph, before, state);
     this.updateHistoryContext();
