@@ -536,6 +536,10 @@ export class Navigation implements vscode.Disposable {
     this.decorate(editor);
     this.updateStatus();
     await this.syncFolds(editor, view);
+    // On the focus, not where making the folds left it (the end of a long
+    // line), where the next reveal would scroll the view sideways.
+    const focus = view.state.focus;
+    placeCursor(editor, view, nodeLine(focus.node), focus.value?.span.start ?? 0);
   }
 
   /**
