@@ -154,7 +154,7 @@ export async function layoutGraph(
       entryPorts.set(box, (entryPorts.get(box) ?? new Set()).add(port));
       piece(parentOf(box), port);
     }
-    piece(down.at(-1) ?? common, target);
+    piece(down[down.length - 1] ?? common, target);
     return ids;
   });
 
