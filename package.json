@@ -84,7 +84,7 @@
         "command": "mlirPassLens.filter",
         "title": "Filter",
         "category": "MLIR Pass Lens",
-        "icon": "$(filter)"
+        "icon": "$(search)"
       },
       {
         "command": "mlirPassLens.clearFilter",
