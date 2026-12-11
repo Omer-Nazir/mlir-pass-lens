@@ -11,7 +11,7 @@ import { DimmedEntryDecorations, PassListProvider, type PassListElement } from '
 
 const MODE_LABELS: Record<GroupingMode, string> = {
   flat: 'Flat',
-  scope: 'By scope',
+  scope: 'By scope, in run order',
   phase: 'By phase',
   'phase-scope': 'By phase, then scope',
 };

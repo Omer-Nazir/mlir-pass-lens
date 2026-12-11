@@ -800,9 +800,9 @@
           ],
           "default": "auto",
           "enumDescriptions": [
-            "By phase, then scope when a phase profile applies, otherwise flat",
+            "By phase, then scope when a phase profile applies, otherwise by scope",
             "One list in execution order",
-            "A group per scope",
+            "Passes in execution order; passes on nested ops between them grouped by op",
             "A group per phase",
             "Phase groups split into scope groups"
           ],

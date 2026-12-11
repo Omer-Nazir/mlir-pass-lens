@@ -1,4 +1,4 @@
-import { type Scope, scopeLabel } from '../dump/header';
+import { isTopLevelModuleScope, type Scope, scopeLabel } from '../dump/header';
 import { type PhaseAssignment, START_PHASE } from '../phases/assignPhases';
 import type { PassEntry } from './passEntries';
 import { matchesFilter } from './passFilter';
@@ -50,9 +50,15 @@ function isHidden(entry: PassEntry, options: PassTreeOptions): boolean {
 }
 
 /** Containers don't count as changes; hidden passes are counted, not listed. */
-function countEntry(group: GroupNode, entry: PassEntry, options: PassTreeOptions): void {
-  if (!entry.isContainer) group.passCount++;
-  if (isHidden(entry, options)) group.hiddenCount++;
+function countEntries(
+  group: GroupNode,
+  entries: readonly PassEntry[],
+  options: PassTreeOptions,
+): void {
+  for (const entry of entries) {
+    if (!entry.isContainer) group.passCount++;
+    if (isHidden(entry, options)) group.hiddenCount++;
+  }
 }
 
 const PHASE_MODES: readonly GroupingMode[] = ['phase', 'phase-scope'];
@@ -62,9 +68,9 @@ export function availableModes(hasPhases: boolean): GroupingMode[] {
   return hasPhases ? ['flat', 'scope', ...PHASE_MODES] : ['flat', 'scope'];
 }
 
-/** `auto` is phase-then-scope when a profile applies, else flat; unavailable modes fall back to flat. */
+/** `auto` is phase-then-scope when a profile applies, else scope; unavailable modes fall back to flat. */
 export function resolveMode(requested: GroupingMode | 'auto', hasPhases: boolean): GroupingMode {
-  if (requested === 'auto') return hasPhases ? 'phase-scope' : 'flat';
+  if (requested === 'auto') return hasPhases ? 'phase-scope' : 'scope';
   return availableModes(hasPhases).includes(requested) ? requested : 'flat';
 }
 
@@ -107,7 +113,7 @@ function byPhase(
     last.entries.push(entry);
   }
   for (const { group, entries: inGroup } of groups) {
-    for (const entry of inGroup) countEntry(group, entry, options);
+    countEntries(group, inGroup, options);
     group.children =
       options.mode === 'phase-scope'
         ? byScope(inGroup, options, `${group.id}/scope:`)
@@ -128,49 +134,102 @@ function entryNode(entry: PassEntry, options: PassTreeOptions): EntryNode[] {
 /** Label for the top-level operation when a dump has no scope. */
 export const TOP_LEVEL = 'top level';
 
+interface Placed {
+  entry: PassEntry;
+  /** Scopes below the top-level op, outermost first; empty for the top-level op. */
+  path: readonly Scope[];
+}
+
 /**
- * One group per scope, nested the way the scopes nest. Inside a group,
- * entries and sub-groups are interleaved in execution order, a sub-group
- * placed where its first pass ran.
+ * Execution order first, then target. Passes on the op of a level stay in
+ * order. Passes on ops nested in it that run between two of its own passes
+ * form a run: one group per nested op, in the order the ops first ran,
+ * wrapped in a group for the run when there are several. A nested pipeline
+ * (pass on the outer op, then the inner passes, then the outer op again) reads
+ * as it ran. Hidden passes don't split a run.
  */
 function byScope(
   entries: readonly PassEntry[],
   options: PassTreeOptions,
   idPrefix: string,
 ): PassNode[] {
-  const root: GroupNode = makeGroup(idPrefix, TOP_LEVEL);
-  const groups = new Map<string, GroupNode>();
-
-  for (const entry of entries) {
-    const path: readonly Scope[] = entry.primary.scopePath;
-    // Single files give top-level dumps no scope; they still get a group.
-    const segments = path.length > 0 ? path.map(scopeLabel) : [TOP_LEVEL];
-    let parent = root;
-    let id = idPrefix;
-    for (const segment of segments) {
-      id += `/${segment}`;
-      let group = groups.get(id);
-      if (!group) {
-        group = makeGroup(id, segment);
-        groups.set(id, group);
-        parent.children.push(group);
-      }
-      parent = group;
-    }
-    countEntry(parent, entry, options);
-    parent.children.push(...entryNode(entry, options));
-  }
-  for (const group of root.children) if (group.kind === 'group') addNestedCounts(group);
-  return pruneEmpty(root.children);
+  const placed = entries.map((entry) => ({ entry, path: belowTop(entry.primary.scopePath) }));
+  return pruneEmpty(levelNodes(placed, 0, idPrefix, options));
 }
 
-function addNestedCounts(group: GroupNode): void {
-  for (const child of group.children) {
-    if (child.kind !== 'group') continue;
-    addNestedCounts(child);
-    group.passCount += child.passCount;
-    group.hiddenCount += child.hiddenCount;
+/** Single files give the top-level op no scope or a symbol-less module; tree folders start at it. */
+function belowTop(path: readonly Scope[]): readonly Scope[] {
+  return isTopLevelModuleScope(path[0]) ? path.slice(1) : path;
+}
+
+function levelNodes(
+  items: readonly Placed[],
+  depth: number,
+  idPrefix: string,
+  options: PassTreeOptions,
+): PassNode[] {
+  const nodes: PassNode[] = [];
+  let run: Placed[] = [];
+  let runCount = 0;
+  const flush = (): void => {
+    if (run.length === 0) return;
+    nodes.push(...runNodes(run, depth, `${idPrefix}/run${runCount++}`, options));
+    run = [];
+  };
+  for (const item of items) {
+    if (item.path.length > depth) {
+      run.push(item);
+    } else if (!isHidden(item.entry, options)) {
+      flush();
+      nodes.push(...entryNode(item.entry, options));
+    }
   }
+  flush();
+  return nodes;
+}
+
+/** The run's op groups, wrapped when more than one has something visible. */
+function runNodes(
+  run: readonly Placed[],
+  depth: number,
+  id: string,
+  options: PassTreeOptions,
+): PassNode[] {
+  const byOp = new Map<string, { scope: Scope; items: Placed[] }>();
+  for (const item of run) {
+    const scope = item.path[depth]!;
+    const key = scopeLabel(scope);
+    const op = byOp.get(key);
+    if (op) op.items.push(item);
+    else byOp.set(key, { scope, items: [item] });
+  }
+  const visible: { scope: Scope; group: GroupNode }[] = [];
+  for (const [label, { scope, items }] of byOp) {
+    const group = makeGroup(`${id}/${label}`, label);
+    countEntries(
+      group,
+      items.map((i) => i.entry),
+      options,
+    );
+    group.children = pruneEmpty(levelNodes(items, depth + 1, group.id, options));
+    if (group.children.length > 0) visible.push({ scope, group });
+  }
+  if (visible.length <= 1) return visible.map((v) => v.group);
+  const wrapper = makeGroup(id, runLabel(visible.map((v) => v.scope)));
+  countEntries(
+    wrapper,
+    run.map((i) => i.entry),
+    options,
+  );
+  wrapper.children = visible.map((v) => v.group);
+  return [wrapper];
+}
+
+/** `func.func ×12`, or one such part per op kind in the order they first ran. */
+function runLabel(scopes: readonly Scope[]): string {
+  const counts = new Map<string, number>();
+  for (const scope of scopes) counts.set(scope.opName, (counts.get(scope.opName) ?? 0) + 1);
+  return [...counts].map(([opName, n]) => `${opName} ×${n}`).join(', ');
 }
 
 function makeGroup(id: string, label: string): GroupNode {

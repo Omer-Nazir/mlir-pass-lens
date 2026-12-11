@@ -67,44 +67,79 @@ describe('buildPassTree', () => {
     expect(tree.hiddenCount).toBe(0);
   });
 
-  it('nests scope groups, interleaved in execution order, with counts', () => {
+  it('keeps execution order and groups a run of nested passes by op', () => {
     const tree = buildPassTree(entries, { mode: 'scope', showUnchanged: false });
     expect(render(tree.nodes)).toEqual([
-      '[builtin.module] 5/2',
-      '  #1 a',
+      '#1 a',
+      '[func.func ×2] 2/0',
       '  [func.func @f] 1/0',
       '    #3 c',
       '  [func.func @g] 1/0',
       '    #4 d',
-      '  #6 e',
+      '#6 e',
     ]);
   });
 
-  it('groups top-level dumps of single files', () => {
-    const single = makeDumps([{ arg: 'a' }, { arg: 'b', scope: 'f' }, { arg: 'c' }]);
+  it('splits runs at passes on the outer op, so nested pipelines read as they ran', () => {
+    const single = makeDumps([
+      { arg: 'p1', scope: 'f' },
+      { arg: 'p1', scope: 'g' },
+      { arg: 'outer' },
+      { arg: 'p2', scope: 'f' },
+    ]);
     const tree = buildPassTree(buildPassEntries(single), { mode: 'scope', showUnchanged: false });
     expect(render(tree.nodes)).toEqual([
-      '[top level] 2/0',
-      '  #1 a',
-      '  #3 c',
+      '[func.func ×2] 2/0',
+      '  [func.func @f] 1/0',
+      '    #1 p1',
+      '  [func.func @g] 1/0',
+      '    #2 p1',
+      '#3 outer',
       '[func.func @f] 1/0',
-      '  #2 b',
+      '  #4 p2',
+    ]);
+  });
+
+  it('lets hidden outer passes sit inside a run without splitting it', () => {
+    const single = makeDumps([
+      { arg: 'a', content: 'x' },
+      { arg: 'p1', scope: 'f' },
+      { arg: 'b', content: 'x' },
+      { arg: 'p2', scope: 'f' },
+    ]);
+    const tree = buildPassTree(buildPassEntries(single), { mode: 'scope', showUnchanged: false });
+    expect(render(tree.nodes)).toEqual(['#1 a', '[func.func @f] 2/0', '  #2 p1', '  #4 p2']);
+  });
+
+  it('nests runs inside the ops that hold them', () => {
+    const exe: Scope = { opName: 'hal.executable', symbol: 'e' };
+    const variant: Scope = { opName: 'hal.executable.variant', symbol: 'v' };
+    const nested = withPaths(
+      makeDumps([{ arg: 'v1' }, { arg: 'e1' }, { arg: 'v2' }, { arg: 'e2' }, { arg: 'm' }]),
+      [[mod, exe, variant], [mod, exe], [mod, exe, variant], [mod, exe], [mod]],
+    );
+    const tree = buildPassTree(buildPassEntries(nested), { mode: 'scope', showUnchanged: false });
+    expect(render(tree.nodes)).toEqual([
+      '[hal.executable @e] 4/0',
+      '  [hal.executable.variant @v] 1/0',
+      '    #1 v1',
+      '  #2 e1',
+      '  [hal.executable.variant @v] 1/0',
+      '    #3 v2',
+      '  #4 e2',
+      '#5 m',
     ]);
   });
 
   it('drops groups with nothing visible', () => {
     const single = makeDumps([
       { arg: 'a', content: 'x' },
-      { arg: 'b', scope: 'f', content: 'x' },
-      { arg: 'c', scope: 'f', content: 'x' },
+      { arg: 'b', scope: 'f', content: 'y' },
+      { arg: 'c', content: 'z' },
+      { arg: 'd', scope: 'f', content: 'y' },
     ]);
     const tree = buildPassTree(buildPassEntries(single), { mode: 'scope', showUnchanged: false });
-    expect(render(tree.nodes)).toEqual([
-      '[top level] 1/0',
-      '  #1 a',
-      '[func.func @f] 2/1',
-      '  #2 b',
-    ]);
+    expect(render(tree.nodes)).toEqual(['#1 a', '[func.func @f] 1/0', '  #2 b', '#3 c']);
   });
 });
 
@@ -141,11 +176,9 @@ describe('buildPassTree by phase', () => {
       render(buildPassTree(entries, { mode: 'phase-scope', showUnchanged: false, phases }).nodes),
     ).toEqual([
       '[start] 1/0',
-      '  [top level] 1/0',
-      '    #1 cse',
+      '  #1 cse',
       '[a] 2/1',
-      '  [top level] 2/1',
-      '    #2 t-a',
+      '  #2 t-a',
       '[b] 1/0',
       '  [func.func @f] 1/0',
       '    #4 t-b',
@@ -182,7 +215,7 @@ describe('buildPassTree by phase', () => {
 describe('grouping modes', () => {
   it('resolves auto and drops phase modes without a profile', () => {
     expect(resolveMode('auto', true)).toBe('phase-scope');
-    expect(resolveMode('auto', false)).toBe('flat');
+    expect(resolveMode('auto', false)).toBe('scope');
     expect(resolveMode('phase', false)).toBe('flat');
     expect(resolveMode('scope', false)).toBe('scope');
     expect(availableModes(false)).toEqual(['flat', 'scope']);

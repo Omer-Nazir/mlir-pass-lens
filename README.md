@@ -28,8 +28,12 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   Dump_ unloads it and closes the tabs showing its dumps. With nothing loaded,
   the view offers to open the MLIR file in the editor.
 - **Pass list**: one entry per pass run, Before and After paired. Group flat, by
-  scope, by phase, or by phase then scope. Unchanged passes are hidden unless
-  you show them; the filter narrows by pass, class name or scope.
+  scope, by phase, or by phase then scope. By scope keeps passes in the order
+  they ran: passes on nested ops that ran between two passes on the outer op
+  are grouped by op, so a nested pipeline reads as inner passes, outer pass,
+  inner passes. Single files printed without module scope get their scopes
+  rebuilt from the op each dump prints. Unchanged passes are hidden unless you
+  show them; the filter narrows by pass, class name or scope.
   _Save Pass As…_ (right-click, or the title bar of an open pass) writes a
   pass's IR to a file.
 - **Phases**: for IREE dumps passes are grouped into compiler phases (input,
