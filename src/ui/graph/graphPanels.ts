@@ -30,7 +30,10 @@ export class GraphPanels implements vscode.Disposable {
       existing.reveal();
       return;
     }
-    this.panels.set(view, new GraphPanel(view, this.extensionUri, () => this.panels.delete(view)));
+    this.panels.set(
+      view,
+      new GraphPanel(view, this.navigation, this.extensionUri, () => this.panels.delete(view)),
+    );
   }
 
   /** Closes the graph of a view no tab shows any more. Closing a graph leaves its view open. */

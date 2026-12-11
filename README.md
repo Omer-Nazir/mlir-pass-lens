@@ -55,7 +55,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   consumers below, in the same colours and badges. It follows every change in
   the view, including undo and source edits, and closes with the view. Dashed
   edges bind a region argument to its operand; dotted edges lead a value into
-  the region that captures it. Drag to pan, scroll to zoom.
+  the region that captures it. Drag to pan, scroll to zoom. Click a node to
+  put the view's cursor on it; hover it for its full text and types.
 
 ## Limitation
 

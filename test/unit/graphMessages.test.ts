@@ -14,6 +14,7 @@ const MODEL: GraphModel = {
       expanded: false,
       focus: true,
       traced: false,
+      summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
       parent: undefined,
@@ -47,8 +48,13 @@ describe('graph messages', () => {
     }
   });
 
-  it('accepts ready from the webview and nothing else', () => {
+  it('accepts ready and node clicks from the webview and nothing else', () => {
     expect(parseFromWebview({ type: 'ready' })).toEqual({ type: 'ready' });
+    expect(parseFromWebview({ type: 'select', id: 'op:3' })).toEqual({
+      type: 'select',
+      id: 'op:3',
+    });
+    expect(parseFromWebview({ type: 'select', id: 3 })).toBeUndefined();
     expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();
   });

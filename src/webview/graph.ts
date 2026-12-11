@@ -5,6 +5,8 @@ import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
 import { PanZoom } from './panZoom';
 import { arrowMarker, drawScene, type Metrics, nodeSize, SVG_NS } from './scene';
+import { Tooltip } from './tooltip';
+import { tooltipText } from './tooltipText';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
 
@@ -20,7 +22,11 @@ svg.append(defs, layer);
 const status = document.createElement('div');
 status.id = 'status';
 document.body.append(svg, status);
-const panZoom = new PanZoom(svg, layer);
+const tooltip = new Tooltip(document.body);
+const panZoom = new PanZoom(svg, layer, (x, y) => {
+  const id = nodeIdAt(document.elementFromPoint(x, y));
+  if (id !== undefined) api.postMessage({ type: 'select', id });
+});
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
@@ -70,6 +76,20 @@ async function show(model: GraphModel): Promise<void> {
     status.textContent = `Graph layout failed: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
+
+/** The id of the node an element belongs to, if any. */
+function nodeIdAt(target: EventTarget | null): string | undefined {
+  const node = target instanceof Element ? target.closest('.node') : null;
+  return node instanceof SVGElement ? node.dataset['id'] : undefined;
+}
+
+svg.addEventListener('pointermove', (e) => {
+  const id = panZoom.dragging ? undefined : nodeIdAt(e.target);
+  const node = id === undefined ? undefined : shown?.model.nodes.find((n) => n.id === id);
+  if (node) tooltip.show(tooltipText(node), e.clientX, e.clientY);
+  else tooltip.hide();
+});
+svg.addEventListener('pointerleave', () => tooltip.hide());
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);

@@ -39,6 +39,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph { display: block; width: 100vw; height: 100vh; cursor: grab; user-select: none; }
 #graph.dragging { cursor: grabbing; }
 #graph text { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); white-space: pre; }
+#graph .node { cursor: pointer; }
+#graph.dragging .node { cursor: grabbing; }
 #graph .label { fill: var(--vscode-editor-foreground); }
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
@@ -48,6 +50,11 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .edge-binding { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }
 #graph .arrow-head { fill: var(--vscode-descriptionForeground); }
+#tooltip { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
+  background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
+  border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
+  font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-errorForeground); font-family: var(--vscode-font-family); }
 `;
 

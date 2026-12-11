@@ -3,6 +3,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import { graphModel } from '../../src/core/graph/graphModel';
 import { gapFolded } from '../../src/core/nav/foldState';
 import type { ExtensionApi } from '../../src/extension';
 
@@ -241,6 +242,14 @@ export async function run(): Promise<void> {
     ['Graph · %1 · chain.mlir'],
   );
   assert.equal(vscode.window.activeTextEditor?.document, view.document);
+  // A click on a node puts the view's cursor on its line.
+  const navView = api.navigation.activeView()!;
+  const producer = graphModel(navView.graph, navView.state).nodes.find((n) =>
+    n.label.startsWith('%0 = arith.addf'),
+  )!;
+  await api.navigation.revealNode(navView, producer.id);
+  const cursorLine = vscode.window.activeTextEditor!.selection.active.line;
+  assert.ok(view.document.lineAt(cursorLine).text.includes('%0 = arith.addf'));
   const viewTab = vscode.window.tabGroups.all
     .flatMap((g) => g.tabs)
     .find(

@@ -1,3 +1,4 @@
+import { stripLocations } from '../dump/locations';
 import { isExpanded } from '../nav/actions';
 import {
   boundValue,
@@ -7,6 +8,7 @@ import {
   nodeKey,
   nodeLine,
   nodeOfValue,
+  nodeOpName,
   type Role,
   roleOf,
 } from '../nav/dataflow';
@@ -37,6 +39,8 @@ export interface GraphNode {
   expanded: boolean;
   focus: boolean;
   traced: boolean;
+  /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
+  summary: string;
   types: TypedName[];
   /** First source line, relative to the dump. */
   line: number;
@@ -88,6 +92,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       expanded: node.kind === 'op' && way !== undefined && isExpanded(graph, state, node, way),
       focus: id === focusKey,
       traced: traced?.has(id) ?? false,
+      summary: summary(graph, node),
       types: definedTyped(graph, node),
       line: nodeLine(node),
       parent: enclosingVisible(visible, node),
@@ -132,6 +137,23 @@ function label(graph: SsaGraph, node: Node): string {
   const results = graph.info[node.op.id]!.header.results;
   const names = results.map((r) => (r.count > 1 ? `${r.name}:${r.count}` : r.name)).join(', ');
   return names ? `${names} = ${node.op.name}` : node.op.name;
+}
+
+/** Long attribute dictionaries make headers of thousands of characters: a tooltip shows the start. */
+const SUMMARY_LIMIT = 600;
+
+function summary(graph: SsaGraph, node: Node): string {
+  const text =
+    node.kind === 'op'
+      ? graph.structure.scanned.lines
+          .slice(node.op.startLine, node.op.headerEndLine + 1)
+          .map(stripLocations)
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .replace(/\s*\{$/, '')
+          .trim()
+      : `${node.value.name}: argument of ${nodeOpName(node)}`;
+  return text.length > SUMMARY_LIMIT ? `${text.slice(0, SUMMARY_LIMIT - 1)}…` : text;
 }
 
 function definedTyped(graph: SsaGraph, node: Node): TypedName[] {

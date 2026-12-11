@@ -4,8 +4,8 @@ import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './gr
 /** Extension to webview: draw this model. */
 export type ToWebview = { type: 'show'; model: GraphModel };
 
-/** Webview to extension: the script is listening, send the model. */
-export type FromWebview = { type: 'ready' };
+/** Webview to extension: the script is listening, send the model; or a node was clicked. */
+export type FromWebview = { type: 'ready' } | { type: 'select'; id: string };
 
 /** A message for the webview, or undefined for anything malformed. */
 export function parseToWebview(data: unknown): ToWebview | undefined {
@@ -19,6 +19,8 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
 export function parseFromWebview(data: unknown): FromWebview | undefined {
   if (!isRecord(data)) return undefined;
   if (data['type'] === 'ready') return { type: 'ready' };
+  if (data['type'] === 'select' && typeof data['id'] === 'string')
+    return { type: 'select', id: data['id'] };
   return undefined;
 }
 
@@ -47,6 +49,7 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['expanded'] === 'boolean' &&
     typeof v['focus'] === 'boolean' &&
     typeof v['traced'] === 'boolean' &&
+    typeof v['summary'] === 'string' &&
     Array.isArray(v['types']) &&
     v['types'].every(isTypedName) &&
     typeof v['line'] === 'number' &&

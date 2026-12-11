@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { type ToWebview, parseFromWebview } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
+import type { Navigation } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { graphHtml } from './graphHtml';
 
@@ -15,6 +16,7 @@ export class GraphPanel implements vscode.Disposable {
 
   constructor(
     readonly view: NavView,
+    navigation: Navigation,
     extensionUri: vscode.Uri,
     onClosed: () => void,
   ) {
@@ -40,6 +42,8 @@ export class GraphPanel implements vscode.Disposable {
         if (message?.type === 'ready') {
           this.ready = true;
           this.post();
+        } else if (message?.type === 'select') {
+          void navigation.revealNode(view, message.id);
         }
       }),
       this.panel.onDidDispose(() => {

@@ -24,11 +24,17 @@ import {
   traceOptions,
   expandLevels,
 } from '../../core/nav/actions';
-import { nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
-import { type Focus, initialState, type NavState, sameState } from '../../core/nav/navState';
+import {
+  type Focus,
+  initialState,
+  type NavState,
+  sameState,
+  visibleNodes,
+} from '../../core/nav/navState';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import type { Value } from '../../core/ssa/graph';
@@ -539,6 +545,35 @@ export class Navigation implements vscode.Disposable {
     // line), where the next reveal would scroll the view sideways.
     const focus = view.state.focus;
     placeCursor(editor, view, nodeLine(focus.node), focus.value?.span.start ?? 0);
+  }
+
+  /**
+   * Puts a view's cursor on one of its nodes (by node key) and reveals it,
+   * showing the view first if it is behind another tab. A node the view no
+   * longer shows is ignored.
+   */
+  revealNode(view: NavView, key: string): Promise<void> {
+    return this.enqueue(view, async () => {
+      const node = visibleNodes(view.graph, view.state).get(key);
+      if (!node) return;
+      const group = vscode.window.tabGroups.all.find((g) =>
+        g.tabs.some(
+          (t) =>
+            t.input instanceof vscode.TabInputText &&
+            t.input.uri.toString() === view.uri.toString(),
+        ),
+      );
+      const editor = await vscode.window.showTextDocument(view.uri, {
+        viewColumn: group?.viewColumn,
+        preview: false,
+      });
+      placeCursor(
+        editor,
+        view,
+        nodeLine(node),
+        definedValues(view.graph, node)[0]?.span.start ?? 0,
+      );
+    });
   }
 
   /**

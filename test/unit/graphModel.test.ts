@@ -153,6 +153,24 @@ describe('graphModel', () => {
     expect(node(model, '%0 = arith.negf').parent).toBeUndefined();
   });
 
+  it('sums up an op by its header without locations, and an argument by its owner', () => {
+    const LONG = [
+      'func.func @f(%a: f32) -> f32 {', // 0
+      '  %0 = arith.negf %a : f32 loc("x.py":1:2)', // 1
+      `  %1 = arith.addf %0, %0 {big = "${'x'.repeat(700)}"} : f32`, // 2
+      '  return %1 : f32', // 3
+      '}',
+    ];
+    const { graph, state } = setup(LONG, 2, 3); // %1
+    const model = graphModel(graph, all(graph, state, 'producers'));
+    expect(node(model, '%0 = arith.negf').summary).toBe('%0 = arith.negf %a : f32');
+    const long = node(model, '%1 = arith.addf').summary;
+    expect(long).toHaveLength(600);
+    expect(long.startsWith('%1 = arith.addf %0, %0 {big = "xxx')).toBe(true);
+    expect(long.endsWith('…')).toBe(true);
+    expect(node(model, '%a').summary).toBe('%a: argument of func.func');
+  });
+
   it('shows a focus without producers with no edges into it', () => {
     const SOURCE = [
       'func.func @f() -> f32 {', // 0
