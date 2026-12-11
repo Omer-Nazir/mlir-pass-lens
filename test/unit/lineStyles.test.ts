@@ -21,7 +21,7 @@ const TEXT = [
 
 function setup(line: number, column: number) {
   const graph = buildGraph(TEXT.join('\n'));
-  const state = initialState(graph, focusAt(graph, line, column)!, 'gaps');
+  const state = initialState(graph, focusAt(graph, line, column)!);
   const { lines, rendered } = layoutView(graph, state);
   return { graph, state, styles: lineStyles(graph, state, lines, rendered), rendered };
 }
@@ -114,7 +114,7 @@ describe('lineStyles', () => {
       '}', // 7
     ];
     const graph = buildGraph(SIGNATURE.join('\n'));
-    const state = initialState(graph, focusAt(graph, 2, 3)!, 'gaps'); // %y
+    const state = initialState(graph, focusAt(graph, 2, 3)!); // %y
     const { lines, rendered } = layoutView(graph, state);
     const styles = lineStyles(graph, state, lines, rendered);
     const at = (l: number) => rendered.docLineOf.get(l)!;
@@ -138,7 +138,7 @@ describe('argument labels in the view', () => {
   ];
   it('labels each bound region argument with its operand', () => {
     const graph = buildGraph(GENERIC.join('\n'));
-    const state = initialState(graph, focusAt(graph, 4, 17)!, 'gaps'); // %in
+    const state = initialState(graph, focusAt(graph, 4, 17)!); // %in
     const { lines, rendered } = layoutView(graph, state);
     const labels = lineStyles(graph, state, lines, rendered).argumentLabels;
     expect(labels.map((l) => l.text)).toEqual(['← %x', '← %b (out)']);

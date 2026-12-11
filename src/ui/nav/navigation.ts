@@ -27,13 +27,7 @@ import { nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { badgeColumn } from '../../core/nav/badgeColumn';
 import { focusAt } from '../../core/nav/focusAt';
 import type { Question } from '../../core/nav/trace';
-import {
-  type Focus,
-  initialState,
-  type NavState,
-  type RemainingIr,
-  sameState,
-} from '../../core/nav/navState';
+import { type Focus, initialState, type NavState, sameState } from '../../core/nav/navState';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import type { Value } from '../../core/ssa/graph';
@@ -500,20 +494,13 @@ export class Navigation implements vscode.Disposable {
   }
 
   private createView(source: NavSource, cache: GraphCache, focus: Focus): NavView {
-    const remaining = readSetting<RemainingIr>('navigation.remainingIr', 'gaps');
     const focusName = focus.value?.name ?? nodeLabel(cache.graph, focus.node);
     const title = `${focusName} · ${source.label}`.replace(/[/\\]/g, '_');
     // A .mlir path lets the MLIR language extension highlight the view.
     const name = title.endsWith('.mlir') ? title : `${title}.mlir`;
     const uri = vscode.Uri.from({ scheme: NAV_SCHEME, path: `/${this.nextId++}/${name}` });
     const folds = new GapFolds((task) => this.enqueue(view, task));
-    const view: NavView = new NavView(
-      uri,
-      source,
-      cache,
-      initialState(cache.graph, focus, remaining),
-      folds,
-    );
+    const view: NavView = new NavView(uri, source, cache, initialState(cache.graph, focus), folds);
     return view;
   }
 
@@ -556,9 +543,9 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Applies a state to a view. In gaps mode the text stays the same (the
-   * whole dump), so only the folds change. A text change (switching the
-   * remaining-IR mode) re-renders the document.
+   * Applies a state to a view. The text stays the same (the whole dump), so
+   * only the folds change; after a source edit the new text re-renders the
+   * document.
    */
   private async applyUpdate(view: NavView, change: Change): Promise<void> {
     const { state, ...options } = change;

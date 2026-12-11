@@ -35,7 +35,7 @@ const visibleLines = (state: NavState) =>
   [...visibleNodes(graph, state).values()]
     .map((n) => (n.kind === 'op' ? n.op.startLine : n.value.span.line * 100))
     .sort((a, b) => a - b);
-const start = (line: number) => initialState(graph, focusAt(graph, line, 2)!, 'gaps');
+const start = (line: number) => initialState(graph, focusAt(graph, line, 2)!);
 
 describe('navigation actions', () => {
   it('expands producers of an op one step at a time', () => {
@@ -81,10 +81,8 @@ describe('navigation actions', () => {
   it('resets to the initial state of the current focus', () => {
     let state = start(4);
     state = expandProducers(graph, state, at(3, 2));
-    state = { ...state, remaining: 'hidden' };
     const reset = resetView(graph, state);
     expect(visibleLines(reset)).toEqual(visibleLines(start(4)));
-    expect(reset.remaining).toBe('hidden');
   });
 });
 
@@ -122,7 +120,7 @@ describe('definitionAt', () => {
       '}', // 6
     ].join('\n'),
   );
-  const state = initialState(GENERIC, focusAt(GENERIC, 4, 17)!, 'gaps');
+  const state = initialState(GENERIC, focusAt(GENERIC, 4, 17)!);
 
   it('goes from a labelled region argument to its operand', () => {
     const found = definitionAt(GENERIC, state, 3, 8, () => true)!;
@@ -179,7 +177,7 @@ describe('consumers of values without uses', () => {
   it('offers nothing to expand', async () => {
     const { applicableActions } = await import('../../src/core/nav/actions');
     const g = buildGraph(['%x = foo.make : i32', '%dead = foo.use %x : i32'].join('\n'));
-    const state = initialState(g, focusAt(g, 0, 0)!, 'gaps');
+    const state = initialState(g, focusAt(g, 0, 0)!);
     const dead = targetAt(g, 1, 2)!;
     expect(applicableActions(g, state, dead).expandConsumers).toBe(false);
     expect(expandConsumers(g, state, dead)).toEqual(state);

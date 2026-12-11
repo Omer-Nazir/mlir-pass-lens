@@ -1,12 +1,10 @@
-import type { RemainingIr } from './navState';
-
 /** One line of the navigation document. Source lines are dump-relative. */
 type NavLine =
-  /** The first line in gaps mode, which a hidden run at the top of the dump folds under. */
+  /** The first line, which a hidden run at the top of the dump folds under. */
   | { kind: 'header' }
   /** A visible source line. */
   | { kind: 'source'; source: number }
-  /** A source line inside a gap (gaps mode only): in the document, folded away. */
+  /** A source line inside a gap: in the document, folded away. */
   | { kind: 'hidden'; source: number };
 
 /**
@@ -30,37 +28,18 @@ export interface RenderedView {
   docLineOf: Map<number, number>;
 }
 
-/** The header line of a gaps-mode document. */
+/** The header line of a navigation document. */
 export const NAV_HEADER = '// Navigation view';
 
 /**
- * Lays out the document: source lines in their original order
- * and indentation. In gaps mode the document is a header line and then the
- * whole dump, whatever is shown, so changing what is shown never changes the
- * text: hidden runs become gaps that the view folds. In hidden mode the
- * hidden lines are left out, and `leading` lines (alias definitions) come first.
+ * Lays out the document: a header line and then the whole dump, whatever is
+ * shown, so changing what is shown never changes the text: hidden runs
+ * become gaps that the view folds.
  */
-export function renderView(
-  source: readonly string[],
-  visible: ReadonlySet<number>,
-  mode: RemainingIr,
-  leading: readonly number[] = [],
-): RenderedView {
+export function renderView(source: readonly string[], visible: ReadonlySet<number>): RenderedView {
   const lines: NavLine[] = [];
   const gaps: Gap[] = [];
   const docLineOf = new Map<number, number>();
-  if (mode === 'hidden') {
-    const first = new Set(leading);
-    const texts: string[] = [];
-    const add = (i: number): void => {
-      docLineOf.set(i, lines.length);
-      lines.push({ kind: 'source', source: i });
-      texts.push(source[i]!);
-    };
-    leading.forEach(add);
-    for (let i = 0; i < source.length; i++) if (visible.has(i) && !first.has(i)) add(i);
-    return { lines, text: texts.join('\n'), gaps, docLineOf };
-  }
   lines.push({ kind: 'header' });
   for (let i = 0; i < source.length; i++) {
     docLineOf.set(i, i + 1);
@@ -77,7 +56,7 @@ export function renderView(
     while (i < source.length && !visible.has(i)) i++;
     gaps.push({ line, end: i });
   }
-  // In gaps mode the text is the header and the whole source whatever is shown: join it once.
+  // The text is the header and the whole source whatever is shown: join it once.
   return { lines, text: wholeText(source), gaps, docLineOf };
 }
 

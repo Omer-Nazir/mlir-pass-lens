@@ -23,13 +23,11 @@ export interface ViewLines {
   /** Structure lines of enclosing ops and blocks: no role, dimmed. */
   context: Set<number>;
   useSites: UseSite[];
-  /** Alias definitions used by shown lines, in source order. */
-  aliases: number[];
-  /** Every line the view shows (in gaps mode, `foldedBodies` fold some of them away). */
+  /** Every line the view shows (alias definitions they use included); `foldedBodies` fold some away. */
   shown: Set<number>;
   /**
    * Body lines of shown region ops whose body holds no other shown node but
-   * does hide something: in gaps mode the body folds as one gap under the
+   * does hide something: the body folds as one gap under the
    * op's header, instead of a gap between each shown label or use site.
    */
   foldedBodies: Set<number>;
@@ -67,13 +65,11 @@ export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
   const shown = new Set<number>([...byLine.keys(), ...context]);
   for (const site of useSites) shown.add(site.line);
   for (const line of byLine.keys()) context.delete(line);
-  const aliases = usedAliases(graph, shown);
-  for (const line of aliases) shown.add(line);
+  for (const line of usedAliases(graph, shown)) shown.add(line);
   return {
     nodeLines: byLine,
     context,
     useSites,
-    aliases,
     shown,
     foldedBodies: foldedBodies(visible, byLine, shown),
   };
@@ -105,16 +101,8 @@ export function layoutView(
   state: NavState,
 ): { lines: ViewLines; rendered: RenderedView } {
   const lines = viewLines(graph, state);
-  // In hidden mode aliases go at the top; in gaps mode they stay in place.
-  const hidden = state.remaining === 'hidden';
-  const leading = hidden ? lines.aliases : [];
-  const visible = hidden
-    ? lines.shown
-    : new Set([...lines.shown].filter((line) => !lines.foldedBodies.has(line)));
-  return {
-    lines,
-    rendered: renderView(graph.structure.scanned.lines, visible, state.remaining, leading),
-  };
+  const visible = new Set([...lines.shown].filter((line) => !lines.foldedBodies.has(line)));
+  return { lines, rendered: renderView(graph.structure.scanned.lines, visible) };
 }
 
 function argumentBlock(node: Node): Block | undefined {

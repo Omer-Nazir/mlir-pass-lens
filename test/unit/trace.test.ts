@@ -34,7 +34,7 @@ const question = (state: NavState, target: Node, kind: 'source' | 'meeting', ski
   const found = traceOptions(graph, state, target, skip);
   return found.kind === 'ask' ? found.options.find((o) => o.question === kind)?.state : undefined;
 };
-const start = (line: number) => initialState(graph, focusAt(graph, line, 2)!, 'gaps');
+const start = (line: number) => initialState(graph, focusAt(graph, line, 2)!);
 const node = (line: number) => targetAt(graph, line, 2)!.node;
 const chain = (state: NavState) => {
   const trace = traceOf(graph, state)!;

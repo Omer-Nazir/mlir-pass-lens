@@ -857,15 +857,6 @@
           "default": true,
           "description": "Strip loc(...) and #loc lines in diffs opened by MLIR Pass Lens. The diff title-bar toggle updates it."
         },
-        "mlirPassLens.navigation.remainingIr": {
-          "type": "string",
-          "enum": [
-            "gaps",
-            "hidden"
-          ],
-          "default": "gaps",
-          "description": "Initial mode for new navigation views: the rest of the IR as folded gaps, or hidden."
-        },
         "mlirPassLens.navigation.openBeside": {
           "type": "boolean",
           "default": false,

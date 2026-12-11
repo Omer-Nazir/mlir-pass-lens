@@ -160,7 +160,7 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
   return { ...state, focus, points, hidden, trace: undefined };
 }
 
-/** Reset View: the current focus back in its initial state; the remaining-IR mode stays. */
+/** Reset View: the current focus back in its initial state. */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
   return {
     ...state,

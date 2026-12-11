@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { focusAt } from '../../src/core/nav/focusAt';
-import { initialState, type RemainingIr } from '../../src/core/nav/navState';
+import { initialState } from '../../src/core/nav/navState';
 import { NAV_HEADER } from '../../src/core/nav/render';
 import { layoutView, viewLines } from '../../src/core/nav/viewLines';
 import { buildGraph } from '../../src/core/ssa/graph';
@@ -22,9 +22,9 @@ const TEXT = [
   '}', // 13
 ];
 
-function layout(line: number, column: number, mode: RemainingIr = 'gaps') {
+function layout(line: number, column: number) {
   const graph = buildGraph(TEXT.join('\n'));
-  const state = initialState(graph, focusAt(graph, line, column)!, mode);
+  const state = initialState(graph, focusAt(graph, line, column)!);
   return { graph, state, lines: viewLines(graph, state), view: layoutView(graph, state) };
 }
 
@@ -55,10 +55,6 @@ describe('viewLines', () => {
       { line: doc(5), end: doc(10) },
       { line: doc(11), end: doc(12) },
     ]);
-    // Hidden mode has no gaps: the label and use site stay in the text.
-    const hidden = layout(4, 3, 'hidden').view.rendered.text.split('\n');
-    expect(hidden).toContain(TEXT[6]);
-    expect(hidden).toContain(TEXT[8]);
   });
 
   it('leaves a body open when it holds another shown op', () => {
@@ -75,14 +71,11 @@ describe('viewLines', () => {
 
   it('keeps every alias a shown line uses, transitively, but not unused ones', () => {
     const { lines } = layout(5, 3); // the generic: uses #map and #enc
-    expect(lines.aliases).toEqual([0, 1]);
+    expect([0, 1, 2].map((line) => lines.shown.has(line))).toEqual([true, true, false]);
   });
 
-  it('puts aliases at the top in hidden mode and in place in gaps mode', () => {
-    const hidden = layout(5, 3, 'hidden').view.rendered.text.split('\n');
-    expect(hidden.slice(0, 2)).toEqual([TEXT[0], TEXT[1]]);
-    expect(hidden).not.toContain(TEXT[2]);
-    const gaps = layout(5, 3, 'gaps').view.rendered;
+  it('keeps aliases in place', () => {
+    const gaps = layout(5, 3).view.rendered;
     expect(gaps.text).toBe([NAV_HEADER, ...TEXT].join('\n'));
     expect(gaps.lines[gaps.docLineOf.get(2)!]).toEqual({ kind: 'hidden', source: 2 }); // the unused alias stays folded
   });

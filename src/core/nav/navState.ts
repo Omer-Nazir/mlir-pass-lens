@@ -12,8 +12,6 @@ import {
   producerPoints,
 } from './dataflow';
 
-export type RemainingIr = 'gaps' | 'hidden';
-
 /** What the view is about: a value, or an op without results. */
 export interface Focus {
   node: Node;
@@ -30,7 +28,6 @@ export interface NavState {
   trace: TraceSpec | undefined;
   /** Nodes the user hid, by node key: not shown, and not walked through. Never the focus. */
   hidden: ReadonlyMap<string, Node>;
-  remaining: RemainingIr;
 }
 
 export function focusOnValue(value: Value): Focus {
@@ -40,7 +37,7 @@ export function focusOnValue(value: Value): Focus {
 /** Whether two states show the same thing; a change that keeps the state needs no undo entry. */
 export function sameState(a: NavState, b: NavState): boolean {
   if (a === b) return true;
-  if (a.remaining !== b.remaining || a.focus.value !== b.focus.value) return false;
+  if (a.focus.value !== b.focus.value) return false;
   if (!sameTrace(a.trace, b.trace)) return false;
   if (nodeKey(a.focus.node) !== nodeKey(b.focus.node) || a.points.size !== b.points.size)
     return false;
@@ -58,14 +55,8 @@ export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> 
   return points;
 }
 
-export function initialState(graph: SsaGraph, focus: Focus, remaining: RemainingIr): NavState {
-  return {
-    focus,
-    points: initialPoints(graph, focus.node),
-    trace: undefined,
-    hidden: new Map(),
-    remaining,
-  };
+export function initialState(graph: SsaGraph, focus: Focus): NavState {
+  return { focus, points: initialPoints(graph, focus.node), trace: undefined, hidden: new Map() };
 }
 
 /** The focus, the traced ops, and what expanded points reach from them; hidden nodes stop the walk. */

@@ -90,12 +90,6 @@ function rebasePoint(
 
 /** The same focus in another graph built from the same text (Open in New View). */
 export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
-  const bare: NavState = {
-    focus,
-    points: new Map(),
-    trace: undefined,
-    hidden: new Map(),
-    remaining: 'gaps',
-  };
+  const bare: NavState = { focus, points: new Map(), trace: undefined, hidden: new Map() };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }

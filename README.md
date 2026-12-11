@@ -59,5 +59,4 @@ which matters after bufferization.
 ## Settings
 
 `mlirPassLens.showUnchangedPasses`, `passListGrouping`, `phaseProfiles`,
-`navigation.remainingIr` (gaps or hidden), `navigation.openBeside`,
-`trace.skipTrivialSources`, `diff.stripLocations`.
+`navigation.openBeside`, `trace.skipTrivialSources`, `diff.stripLocations`.

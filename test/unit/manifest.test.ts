@@ -156,7 +156,6 @@ describe('settings', () => {
       'mlirPassLens.showUnchangedPasses': false,
       'mlirPassLens.passListGrouping': 'auto',
       'mlirPassLens.phaseProfiles': [],
-      'mlirPassLens.navigation.remainingIr': 'gaps',
       'mlirPassLens.navigation.openBeside': false,
       'mlirPassLens.trace.skipTrivialSources': true,
       'mlirPassLens.diff.stripLocations': true,
