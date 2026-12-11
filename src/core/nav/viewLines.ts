@@ -25,8 +25,14 @@ export interface ViewLines {
   useSites: UseSite[];
   /** Alias definitions used by shown lines, in source order. */
   aliases: number[];
-  /** Every line in the document that isn't in a gap. */
+  /** Every line the view shows (in gaps mode, `foldedBodies` fold some of them away). */
   shown: Set<number>;
+  /**
+   * Body lines of shown region ops whose body holds no other shown node but
+   * does hide something: in gaps mode the body folds as one gap under the
+   * op's header, instead of a gap between each shown label or use site.
+   */
+  foldedBodies: Set<number>;
 }
 
 /** Works out which source lines a view shows and why. */
@@ -63,7 +69,34 @@ export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
   for (const line of byLine.keys()) context.delete(line);
   const aliases = usedAliases(graph, shown);
   for (const line of aliases) shown.add(line);
-  return { nodeLines: byLine, context, useSites, aliases, shown };
+  return {
+    nodeLines: byLine,
+    context,
+    useSites,
+    aliases,
+    shown,
+    foldedBodies: foldedBodies(visible, byLine, shown),
+  };
+}
+
+function foldedBodies(
+  visible: Map<string, Node>,
+  byLine: Map<number, Node>,
+  shown: ReadonlySet<number>,
+): Set<number> {
+  const folded = new Set<number>();
+  for (const [key, node] of visible) {
+    if (node.kind !== 'op' || node.op.regions.length === 0) continue;
+    const body = range(node.op.headerEndLine + 1, node.op.endLine - 1);
+    const holdsOther = body.some((line) => {
+      const other = byLine.get(line);
+      return other !== undefined && nodeKey(other) !== key;
+    });
+    if (!holdsOther && body.some((line) => !shown.has(line))) {
+      for (const line of body) folded.add(line);
+    }
+  }
+  return folded;
 }
 
 /** Renders a view's document from its state. */
@@ -73,10 +106,14 @@ export function layoutView(
 ): { lines: ViewLines; rendered: RenderedView } {
   const lines = viewLines(graph, state);
   // In hidden mode aliases go at the top; in gaps mode they stay in place.
-  const leading = state.remaining === 'hidden' ? lines.aliases : [];
+  const hidden = state.remaining === 'hidden';
+  const leading = hidden ? lines.aliases : [];
+  const visible = hidden
+    ? lines.shown
+    : new Set([...lines.shown].filter((line) => !lines.foldedBodies.has(line)));
   return {
     lines,
-    rendered: renderView(graph.structure.scanned.lines, lines.shown, state.remaining, leading),
+    rendered: renderView(graph.structure.scanned.lines, visible, state.remaining, leading),
   };
 }
 

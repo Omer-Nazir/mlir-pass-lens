@@ -45,6 +45,26 @@ describe('viewLines', () => {
     expect(lines.shown.has(9)).toBe(false);
   });
 
+  it('folds a region body that holds no other shown op as one gap under the header', () => {
+    const { lines, view } = layout(4, 3); // %scale: the generic shows ^bb0 and a use site
+    const doc = (line: number) => view.rendered.docLineOf.get(line)!;
+    expect([...lines.foldedBodies].sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10]);
+    // One gap for the body, one for what follows the op: none in between.
+    const atOp = view.rendered.gaps.filter((g) => g.line >= doc(5) && g.line <= doc(11));
+    expect(atOp).toEqual([
+      { line: doc(5), end: doc(10) },
+      { line: doc(11), end: doc(12) },
+    ]);
+    // Hidden mode has no gaps: the label and use site stay in the text.
+    const hidden = layout(4, 3, 'hidden').view.rendered.text.split('\n');
+    expect(hidden).toContain(TEXT[6]);
+    expect(hidden).toContain(TEXT[8]);
+  });
+
+  it('leaves a body open when it holds another shown op', () => {
+    expect(layout(8, 5).lines.foldedBodies.size).toBe(0); // %m inside the body is the focus
+  });
+
   it('shows inner ops by the normal rules and their enclosing frames as context', () => {
     const { lines } = layout(8, 5); // %m inside the body
     expect(lines.nodeLines.has(8)).toBe(true);
