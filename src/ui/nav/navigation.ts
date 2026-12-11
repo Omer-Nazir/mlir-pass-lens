@@ -418,7 +418,7 @@ export class Navigation implements vscode.Disposable {
 
   /** The view a hover link points at, or the active one. */
   private viewAt(from?: HoverPosition): NavView | undefined {
-    return from ? this.documents.get(vscode.Uri.parse(from.uri)) : this.activeView();
+    return from ? this.documents.byNumber(from.view) : this.activeView();
   }
 
   /** What the cursor (or a hover link's position) is on, in source coordinates. */

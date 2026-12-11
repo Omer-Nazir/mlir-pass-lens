@@ -120,23 +120,27 @@ export async function run(): Promise<void> {
 
   assert.ok(menu.includes('Reached:'), menu);
 
+  // Clicks a hover link as VS Code does: its arguments, percent-encoded
+  // once, are decoded twice, so they must not change when decoded again.
+  const click = async (markdown: string, title: string) => {
+    const start = markdown.indexOf(`[${title}](command:`);
+    assert.ok(start >= 0, `${title} in ${markdown}`);
+    const target = markdown.slice(start + title.length + 11, markdown.indexOf(')', start));
+    const [command = '', query = ''] = target.split('?');
+    const args = decodeURIComponent(decodeURIComponent(query));
+    assert.equal(decodeURIComponent(args), args, 'link arguments survive decoding');
+    await vscode.commands.executeCommand(command, JSON.parse(args));
+  };
+
   // After Expand from the hover, the next hover offers Collapse.
-  await vscode.commands.executeCommand('mlirPassLens.expandProducers', {
-    uri: view.document.uri.toString(),
-    line: addLine,
-    character: 3,
-  });
+  await click(menu, '▲ Expand');
   await settle();
   assert.ok((await hoverText(3)).includes('▲ Collapse'));
   await vscode.commands.executeCommand('mlirPassLens.undo');
   await settle();
 
   // Hide sends the op to a gap; undo brings it back.
-  await vscode.commands.executeCommand('mlirPassLens.hide', {
-    uri: view.document.uri.toString(),
-    line: addLine,
-    character: 3,
-  });
+  await click(await hoverText(3), 'Hide');
   await settle();
   assert.ok(!shownLines().some((l) => l.startsWith('%0 = arith.addf')), 'hidden op folded away');
   await vscode.commands.executeCommand('mlirPassLens.undo');

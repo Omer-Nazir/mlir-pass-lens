@@ -13,10 +13,12 @@ import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
 import type { SsaGraph, Value } from '../../core/ssa/graph';
 import type { NavView } from './navView';
+import { viewNumber } from './navDocuments';
 
 /** A document position, passed to commands from hover links. */
 export interface HoverPosition {
-  uri: string;
+  /** The view's number. */
+  view: number;
   line: number;
   character: number;
 }
@@ -46,7 +48,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
   if (source === undefined) return undefined;
   const graph = view.graph;
   const at: HoverPosition = {
-    uri: view.uri.toString(),
+    view: viewNumber(view.uri),
     line: position.line,
     character: position.character,
   };
