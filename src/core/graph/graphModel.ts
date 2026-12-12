@@ -14,6 +14,7 @@ import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit } from '../ssa/regionExit';
+import { shortOpName } from './shortOpName';
 import type { Op } from '../ssa/structure';
 
 /** A value a node defines, with its type as printed (for the tooltip). */
@@ -26,7 +27,7 @@ export interface TypedName {
 export interface GraphNode {
   id: string;
   kind: 'op' | 'argument';
-  /** Short: result names and op name, or the argument's name. Types go in `types`. */
+  /** Short: result names and op name (a long one cut in the middle), or the argument's name. Types go in `types`. */
   label: string;
   /** The ways it can be expanded at all: the focus offers several levels of each. */
   ways: BadgeWay[];
@@ -138,7 +139,8 @@ function label(graph: SsaGraph, node: Node): string {
   if (node.kind === 'argument') return node.value.name;
   const results = graph.info[node.op.id]!.header.results;
   const names = results.map((r) => (r.count > 1 ? `${r.name}:${r.count}` : r.name)).join(', ');
-  return names ? `${names} = ${node.op.name}` : node.op.name;
+  const name = shortOpName(node.op.name);
+  return names ? `${names} = ${name}` : name;
 }
 
 /** Long attribute dictionaries make headers of thousands of characters: a tooltip shows the start. */

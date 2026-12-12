@@ -160,7 +160,9 @@ describe('layoutGraph', () => {
     );
     expect(layout.regions.size).toBe(3);
     const generic = model.nodes.find((n) => n.label === '%g = linalg.generic')!.id;
-    const insert = model.nodes.find((n) => n.label === 'tensor.parallel_insert_slice')!.id;
+    const insert = model.nodes.find((n) =>
+      n.summary.startsWith('tensor.parallel_insert_slice'),
+    )!.id;
     const edge = layout.edges.find((e) => e.source === generic && e.target === insert)!;
     // From the generic box's bottom to the insert, inside the in_parallel box.
     const from = layout.boxes.get(generic)!;
