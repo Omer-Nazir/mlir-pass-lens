@@ -1,7 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { graphModel } from '../../src/core/graph/graphModel';
-import { expandLevels, openRegion } from '../../src/core/nav/actions';
+import { expandLevels, expandProducers, openRegion } from '../../src/core/nav/actions';
 import type { Node } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState } from '../../src/core/nav/navState';
@@ -167,5 +167,41 @@ describe('layoutGraph', () => {
     expect(edge.points[0]!.y).toBe(from.y + from.height);
     expect(edge.points.at(-1)!.y).toBe(layout.boxes.get(insert)!.y);
     for (const e of layout.edges) expect(e.points.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('brings each edge into a box across its border on a line of its own', async () => {
+    const text = [
+      'func.func @f(%a: tensor<4xf32>, %b: tensor<4xf32>, %c: tensor<4xf32>) -> tensor<4xf32> {', // 0
+      '  %0 = flow.dispatch.region -> (tensor<4xf32>) {', // 1
+      '    %1 = linalg.matmul ins(%a, %b : tensor<4xf32>, tensor<4xf32>) outs(%c : tensor<4xf32>) -> tensor<4xf32>', // 2
+      '    flow.return %1 : tensor<4xf32>', // 3
+      '  }', // 4
+      '  return %0 : tensor<4xf32>', // 5
+      '}', // 6
+    ];
+    const graph = buildGraph(text.join('\n'));
+    const on = (line: number) => ({
+      node: { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! } as const,
+      value: undefined,
+      operand: undefined,
+    });
+    let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
+    state = expandProducers(graph, openRegion(state, on(1)), on(2));
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(
+      model,
+      () => ({ width: 100, height: 24 }),
+      new ELK(),
+      () => ({ header: 24, minWidth: 100 }),
+    );
+    const matmul = model.nodes.find((n) => n.label === '%1 = linalg.matmul')!.id;
+    const top = layout.boxes.get(
+      model.nodes.find((n) => n.label === '%0 = flow.dispatch.region')!.id,
+    )!.y;
+    const into = layout.edges.filter((e) => e.target === matmul);
+    expect(into).toHaveLength(3);
+    // Where each crosses the box's top: never the same place for two of them.
+    const crossings = into.map((e) => e.points.find((p) => p.y === top)!.x);
+    expect(new Set(crossings).size).toBe(3);
   });
 });

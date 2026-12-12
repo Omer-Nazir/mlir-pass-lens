@@ -58,9 +58,13 @@ const ROOT_OPTIONS = {
 };
 const REGION_PAD = 12;
 
-/** A region box's ports: operands come in at the top, results leave at the bottom. */
-const inPort = (id: string) => `${id}:in`;
-const outPort = (id: string) => `${id}:out`;
+/**
+ * A region box's ports: edges come in at the top and results leave at the
+ * bottom, each edge through a port of its own, so no two edges share a line
+ * through the border.
+ */
+const inPort = (id: string, edge: number) => `${id}:in:${edge}`;
+const outPort = (id: string, edge: number) => `${id}:out:${edge}`;
 
 /**
  * Places the model's nodes with ELK; `size` gives each node's box. A node
@@ -111,14 +115,16 @@ export async function layoutGraph(
         )
       ),
   );
-  /** Ports on a box's top for edges entering it, one per target inside, so each reads apart. */
+  /** Ports on a box's top for edges entering it, and on its bottom for edges leaving. */
   const entryPorts = new Map<string, Set<string>>();
+  const exitPorts = new Map<string, Set<string>>();
+  const port = (ports: Map<string, Set<string>>, box: string, id: string): string => {
+    ports.set(box, (ports.get(box) ?? new Set()).add(id));
+    return id;
+  };
   /** ELK edges by the box holding both their ends (ELK wants them there). */
   const edgesIn = new Map<string | undefined, ElkExtendedEdge[]>();
-  /** Ports some edge ends at: ELK can fail on a box with ports nothing uses. */
-  const usedPorts = new Set<string>();
   const add = (container: string | undefined, id: string, source: string, target: string) => {
-    usedPorts.add(source).add(target);
     const edge: ElkExtendedEdge = { id, sources: [source], targets: [target] };
     const list = edgesIn.get(container);
     if (list) list.push(edge);
@@ -129,8 +135,12 @@ export async function layoutGraph(
     const fromBox = regions.has(e.source) && !within(e.target, e.source);
     const intoBox = regions.has(e.target) && !within(e.source, e.target);
     const leaving = e.kind === 'exit' && regions.has(e.target) && within(e.source, e.target);
-    const source = fromBox ? outPort(e.source) : e.source;
-    const target = leaving ? outPort(e.target) : intoBox ? inPort(e.target) : e.target;
+    const source = fromBox ? port(exitPorts, e.source, outPort(e.source, i)) : e.source;
+    const target = leaving
+      ? port(exitPorts, e.target, outPort(e.target, i))
+      : intoBox
+        ? port(entryPorts, e.target, inPort(e.target, i))
+        : e.target;
     // The boxes around each end; a box's out-port is inside it for an edge leaving through it.
     const around = enclosing(e.source);
     const aroundTarget = leaving ? chain(e.target) : enclosing(e.target);
@@ -148,12 +158,8 @@ export async function layoutGraph(
       ids.push(id);
       from = to;
     };
-    for (const box of up) piece(box, outPort(box));
-    for (const box of down) {
-      const port = `${box}:to:${target}`;
-      entryPorts.set(box, (entryPorts.get(box) ?? new Set()).add(port));
-      piece(parentOf(box), port);
-    }
+    for (const box of up) piece(box, port(exitPorts, box, outPort(box, i)));
+    for (const box of down) piece(parentOf(box), port(entryPorts, box, inPort(box, i)));
     piece(down[down.length - 1] ?? common, target);
     return ids;
   });
@@ -178,13 +184,17 @@ export async function layoutGraph(
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minWidth}, ${header})`,
       },
+      // Only ports some edge uses: ELK can fail on a box with ports nothing uses.
       ports: [
-        ...[inPort(node.id), ...(entryPorts.get(node.id) ?? [])].map((id) => ({
+        ...[...(entryPorts.get(node.id) ?? [])].map((id) => ({
           id,
           layoutOptions: { 'elk.port.side': 'NORTH' },
         })),
-        { id: outPort(node.id), layoutOptions: { 'elk.port.side': 'SOUTH' } },
-      ].filter((port) => usedPorts.has(port.id)),
+        ...[...(exitPorts.get(node.id) ?? [])].map((id) => ({
+          id,
+          layoutOptions: { 'elk.port.side': 'SOUTH' },
+        })),
+      ],
       children: (children.get(node.id) ?? []).map(elkNode),
       edges: edgesIn.get(node.id) ?? [],
     };
