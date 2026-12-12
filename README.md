@@ -165,6 +165,6 @@ opens, never when the extension activates.
 
 ## License
 
-Apache License 2.0; see [LICENSE](https://github.com/omernazir-10xe/mlir-pass-lens/blob/main/LICENSE) and [NOTICE](https://github.com/omernazir-10xe/mlir-pass-lens/blob/main/NOTICE). The graph
+Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The graph
 view bundles elkjs under the Eclipse Public License 2.0; see
-[THIRD_PARTY_NOTICES.md](https://github.com/omernazir-10xe/mlir-pass-lens/blob/main/THIRD_PARTY_NOTICES.md).
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
