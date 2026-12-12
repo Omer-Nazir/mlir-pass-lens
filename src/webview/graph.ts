@@ -1,5 +1,6 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { BadgeWay } from '../core/nav/actions';
 import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
@@ -14,7 +15,7 @@ import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
 import { neighbourhood } from './selection';
 import { animate } from './transitions';
-import { tooltipText } from './tooltipText';
+import { tooltipText, wayTooltip } from './tooltipText';
 
 declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
 
@@ -53,6 +54,12 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
   if (on('.region-toggle') && node.region) {
     const action = node.region === 'closed' ? 'openRegion' : 'closeRegion';
     api.postMessage({ type: 'act', id: node.id, action });
+    return;
+  }
+  // On an arrow: expand or collapse that way.
+  const way = wayAt(target);
+  if (way) {
+    api.postMessage({ type: 'toggle', id: node.id, way });
     return;
   }
   select(node.id);
@@ -150,6 +157,13 @@ async function show(model: GraphModel): Promise<void> {
   }
 }
 
+/** The way of the arrow an element belongs to, if any. */
+function wayAt(target: EventTarget | null): BadgeWay | undefined {
+  const arrow = target instanceof Element ? target.closest('.way') : null;
+  const way = arrow instanceof SVGElement ? arrow.dataset['way'] : undefined;
+  return way === 'producers' || way === 'consumers' ? way : undefined;
+}
+
 /** The shown node an element belongs to, if any. */
 function nodeAt(target: EventTarget | null): GraphNode | undefined {
   const element = target instanceof Element ? target.closest('.node') : null;
@@ -159,8 +173,9 @@ function nodeAt(target: EventTarget | null): GraphNode | undefined {
 
 svg.addEventListener('pointermove', (e) => {
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
-  if (node) tooltip.show(tooltipText(node), e.clientX, e.clientY);
-  else tooltip.hide();
+  if (!node) return tooltip.hide();
+  const way = wayAt(e.target);
+  tooltip.show(way ? wayTooltip(node, way) : tooltipText(node), e.clientX, e.clientY);
 });
 // A node's own menu, not the page's.
 svg.addEventListener('contextmenu', (e) => {
@@ -175,8 +190,9 @@ svg.addEventListener('pointerleave', () => tooltip.hide());
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);
   if (message?.type === 'show') {
-    // The menu was for the old drawing.
+    // The menu and tooltip were for the old drawing.
     menu.hide();
+    tooltip.hide();
     drawing = show(message.model);
   } else if (message?.type === 'tooLarge') {
     // What was drawn no longer matches the view: show the warning instead.

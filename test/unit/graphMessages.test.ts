@@ -9,6 +9,7 @@ const MODEL: GraphModel = {
       kind: 'op',
       label: '%0 = arith.negf',
       ways: ['producers'],
+      expanded: [],
       region: undefined,
       focus: true,
       traced: false,
@@ -52,6 +53,7 @@ describe('graph messages', () => {
       { type: 'show', model: { nodes: [{ ...node, focus: 'yes' }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, types: [{ name: 1 }] }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, ways: ['sideways'] }], edges: [] } },
+      { type: 'show', model: { nodes: [{ ...node, expanded: 'producers' }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, region: 'ajar' }], edges: [] } },
       { type: 'show', model: { nodes: [], edges: [{ source: 'a', target: 'b', kind: 'x' }] } },
     ]) {

@@ -128,11 +128,11 @@ describe('toggleWay', () => {
   it('expands a badge way, then collapses it', () => {
     const initial = start(4); // %3: shows %2, %0, %4
     const node = at(3, 2).node; // %2
-    expect(isExpanded(graph, initial, node, 'producers')).toBe(false);
+    expect(isExpanded(initial, node, 'producers')).toBe(false);
     const expanded = toggleWay(graph, initial, node, 'producers');
     expect(visibleLines(expanded)).toEqual([1, 2, 3, 4, 5]);
-    expect(isExpanded(graph, expanded, node, 'producers')).toBe(true);
-    expect(isExpanded(graph, expanded, node, 'consumers')).toBe(false);
+    expect(isExpanded(expanded, node, 'producers')).toBe(true);
+    expect(isExpanded(expanded, node, 'consumers')).toBe(false);
     expect(sameState(toggleWay(graph, expanded, node, 'producers'), initial)).toBe(true);
   });
 
@@ -141,7 +141,7 @@ describe('toggleWay', () => {
     const node = at(3, 2).node; // %2
     const expanded = toggleWay(graph, initial, node, 'consumers');
     expect(visibleLines(expanded)).toEqual([0, 2, 3, 4]);
-    expect(isExpanded(graph, expanded, node, 'consumers')).toBe(true);
+    expect(isExpanded(expanded, node, 'consumers')).toBe(true);
     expect(sameState(toggleWay(graph, expanded, node, 'consumers'), initial)).toBe(true);
   });
 });

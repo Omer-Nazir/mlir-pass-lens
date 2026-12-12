@@ -7,6 +7,7 @@ const NODE: GraphNode = {
   kind: 'op',
   label: '%4 = linalg.generic',
   ways: ['producers', 'consumers'],
+  expanded: [],
   region: undefined,
   focus: false,
   traced: false,

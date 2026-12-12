@@ -155,18 +155,28 @@ export function collapseConsumers(graph: SsaGraph, state: NavState, target: Targ
 /** The ways an op badge points: up to its producers, down to its consumers. */
 export type BadgeWay = 'producers' | 'consumers';
 
-/** Whether the op's producers (or consumers) are expanded: collapsing them would change the view. */
-export function isExpanded(graph: SsaGraph, state: NavState, node: Node, way: BadgeWay): boolean {
-  const whole: Target = { node, value: undefined, operand: undefined };
-  const next =
-    way === 'producers' ? collapseProducers(state, whole) : collapseConsumers(graph, state, whole);
-  return !sameState(next, state);
+const expandedOwners = new WeakMap<NavState, Record<BadgeWay, Set<string>>>();
+
+/**
+ * Whether the node's producers (or consumers) are expanded: an expansion
+ * point that way is on it, so collapsing them would change the view.
+ */
+export function isExpanded(state: NavState, node: Node, way: BadgeWay): boolean {
+  let owners = expandedOwners.get(state);
+  if (!owners) {
+    owners = { producers: new Set(), consumers: new Set() };
+    for (const point of state.points.values()) {
+      owners[isConsumerPoint(point) ? 'consumers' : 'producers'].add(nodeKey(pointOwner(point)));
+    }
+    expandedOwners.set(state, owners);
+  }
+  return owners[way].has(nodeKey(node));
 }
 
 /** A click on an op's badge: collapses that way if it is expanded, else expands it. */
 export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: BadgeWay): NavState {
   const whole: Target = { node, value: undefined, operand: undefined };
-  if (isExpanded(graph, state, node, way)) {
+  if (isExpanded(state, node, way)) {
     return way === 'producers'
       ? collapseProducers(state, whole)
       : collapseConsumers(graph, state, whole);

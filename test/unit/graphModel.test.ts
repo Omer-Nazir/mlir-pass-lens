@@ -58,10 +58,14 @@ describe('graphModel', () => {
     ]);
   });
 
-  it('offers only the ways a node can be expanded', () => {
+  it('offers only the ways a node can be expanded, and says which are', () => {
     const { graph, state } = setup(CHAIN, 2, 3);
     const model = graphModel(graph, all(graph, state, 'producers'));
-    expect(node(model, '%0 = arith.negf').ways).toEqual(['producers', 'consumers']);
+    expect(node(model, '%0 = arith.negf')).toMatchObject({
+      ways: ['producers', 'consumers'],
+      expanded: ['producers'],
+    });
+    expect(node(model, '%2 = arith.mulf').expanded).toEqual([]);
     // The function argument has no producers at all.
     expect(node(model, '%a')).toMatchObject({
       kind: 'argument',

@@ -12,6 +12,10 @@ export interface Metrics {
 const PAD_X = 8;
 const PAD_Y = 4;
 const GLYPH_GAP = 6;
+/** A way arrow's half width and height, and its distance in from the node's right end. */
+const ARROW_HALF = 5;
+const ARROW_HEIGHT = 7;
+const ARROW_INSET = 12;
 /** Room around a traced node for its outline. */
 const TRACE_INSET = 3;
 
@@ -120,8 +124,42 @@ function drawRegion(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   const { header } = regionFrame(node, metrics);
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  g.append(base, tint, hit, ...lineOf(node, header, metrics));
+  g.append(base, tint, hit, ...lineOf(node, header, metrics), ...wayArrows(node, box));
   return g;
+}
+
+/**
+ * An arrow above a node to expand its producers and one below for its
+ * consumers, filled while that way is expanded. They sit near the right
+ * end, clear of where edges usually meet the node.
+ */
+function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
+  const x = box.width - ARROW_INSET;
+  return node.ways.map((way) => {
+    const up = way === 'producers';
+    // The tip points away from the node; the base sits on its border.
+    const base = up ? -1 : box.height + 1;
+    const tip = up ? base - ARROW_HEIGHT : base + ARROW_HEIGHT;
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('class', `way${node.expanded.includes(way) ? ' expanded' : ''}`);
+    g.dataset['way'] = way;
+    // A little larger than the arrow, so it is easy to hit.
+    const hit = rect(
+      x - ARROW_HALF - 3,
+      Math.min(base, tip) - 3,
+      2 * ARROW_HALF + 6,
+      ARROW_HEIGHT + 6,
+    );
+    hit.setAttribute('class', 'way-hit');
+    const arrow = document.createElementNS(SVG_NS, 'path');
+    arrow.setAttribute(
+      'd',
+      `M ${x - ARROW_HALF} ${base} L ${x + ARROW_HALF} ${base} L ${x} ${tip} Z`,
+    );
+    arrow.setAttribute('class', 'way-arrow');
+    g.append(hit, arrow);
+    return g;
+  });
 }
 
 /** A node's line: label, region glyph. */
@@ -158,7 +196,7 @@ function drawNode(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  g.append(base, tint, ...lineOf(node, box.height, metrics));
+  g.append(base, tint, ...lineOf(node, box.height, metrics), ...wayArrows(node, box));
   return g;
 }
 

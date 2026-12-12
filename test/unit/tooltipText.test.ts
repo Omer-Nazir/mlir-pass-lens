@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tooltipText } from '../../src/webview/tooltipText';
+import { tooltipText, wayTooltip } from '../../src/webview/tooltipText';
 
 describe('tooltipText', () => {
   it('shows the summary, then each known type on its own line', () => {
@@ -19,5 +19,10 @@ describe('tooltipText', () => {
 
   it('shows the summary alone when no type is known', () => {
     expect(tooltipText({ summary: 'func.return', types: [] })).toBe('func.return');
+  });
+
+  it('says what a click on an arrow does', () => {
+    expect(wayTooltip({ expanded: [] }, 'producers')).toBe('Expand Producers');
+    expect(wayTooltip({ expanded: ['consumers'] }, 'consumers')).toBe('Collapse Consumers');
   });
 });

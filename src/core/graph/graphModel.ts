@@ -1,5 +1,5 @@
 import { stripLocations } from '../dump/locations';
-import { type BadgeWay, canOpenRegion } from '../nav/actions';
+import { type BadgeWay, canOpenRegion, isExpanded } from '../nav/actions';
 import {
   boundValue,
   consumerPoints,
@@ -30,6 +30,8 @@ export interface GraphNode {
   label: string;
   /** The ways it can be expanded at all: the focus offers several levels of each. */
   ways: BadgeWay[];
+  /** The ways that are expanded: collapsing them would change the view. */
+  expanded: BadgeWay[];
   /** A region op that can be opened (`closed`) or closed again (`open`). */
   region: 'closed' | 'open' | undefined;
   focus: boolean;
@@ -74,14 +76,16 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
+    const ways: BadgeWay[] = [
+      ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
+      ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
+    ];
     return {
       id,
       kind: node.kind,
       label: label(graph, node),
-      ways: [
-        ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
-        ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
-      ],
+      ways,
+      expanded: ways.filter((way) => isExpanded(state, node, way)),
       region: state.opened.has(id) ? 'open' : canOpenRegion(state, node) ? 'closed' : undefined,
       focus: id === focusKey,
       traced: traced?.has(id) ?? false,

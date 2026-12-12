@@ -200,9 +200,9 @@ describe('leaving a region', () => {
       expect([...open.points.keys()]).toContain(
         `X:${onYield.node.kind === 'op' && onYield.node.op.id}`,
       );
-      expect(isExpanded(graph, open, onYield.node, 'consumers')).toBe(true);
+      expect(isExpanded(open, onYield.node, 'consumers')).toBe(true);
       const closed = collapseConsumers(graph, open, target);
-      expect(isExpanded(graph, closed, onYield.node, 'consumers')).toBe(false);
+      expect(isExpanded(closed, onYield.node, 'consumers')).toBe(false);
     }
   });
 

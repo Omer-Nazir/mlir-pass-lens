@@ -58,6 +58,12 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
 #graph .region-toggle { cursor: pointer; }
+#graph .way { cursor: pointer; }
+#graph .way-hit { fill: transparent; stroke: none; }
+#graph .way-arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; stroke-linejoin: round; }
+#graph .way.expanded .way-arrow { fill: var(--vscode-descriptionForeground); }
+#graph .way:hover .way-arrow { stroke: var(--vscode-editor-foreground); }
+#graph .way.expanded:hover .way-arrow { fill: var(--vscode-editor-foreground); }
 #graph .frame { pointer-events: none; }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .header { fill: transparent; }

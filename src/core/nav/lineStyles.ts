@@ -78,7 +78,7 @@ export function lineStyles(
     if (line === node.op.startLine) {
       const way =
         tint.role === 'producer' ? 'producers' : tint.role === 'consumer' ? 'consumers' : undefined;
-      const expanded = way !== undefined && isExpanded(graph, state, node, way);
+      const expanded = way !== undefined && isExpanded(state, node, way);
       styles.badges.set(at, { ...tint, expanded, chainEnd: isChainEnd(graph, node, tint.role) });
     }
     if (!seen.has(key)) {

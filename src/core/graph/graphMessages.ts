@@ -112,6 +112,8 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['label'] === 'string' &&
     Array.isArray(v['ways']) &&
     v['ways'].every(isWay) &&
+    Array.isArray(v['expanded']) &&
+    v['expanded'].every(isWay) &&
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
     typeof v['focus'] === 'boolean' &&
     typeof v['traced'] === 'boolean' &&
