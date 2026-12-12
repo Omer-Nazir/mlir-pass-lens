@@ -11,22 +11,12 @@
 - **Decorations not checked by eye.** Role colours, trace marks and region
   argument labels are unit-tested as a style model, but nobody has reviewed
   them on screen yet.
-- **Memory data flow is not tracked** (by design, see README). An op that reads
-  a memref doesn't depend on the op that wrote it, which matters after
-  bufferization.
 
 ## Next features (v2)
 
-- **Follow the focus across passes.** _Next Pass_ / _Previous Pass_ open the
-  same navigation view on the neighbouring dump, focused on the matching op.
-  Match on `loc(...)` (needs `--mlir-print-debuginfo`), falling back to op
-  name and position. Split and fused ops need a defined behaviour.
 - **Loop-carried values.** Follow iter_args and loop results back through
   `scf.yield` to the matching yield operand. Today a producer walk stops at
   these block arguments.
-- **Scrollbar overview.** In navigation views, mark where visible ops sit in
-  the dump with coloured marks in the overview ruler, one colour per role plus
-  the trace, to show how spread out producers and consumers are.
 
 ## Ideas
 
