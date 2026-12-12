@@ -222,7 +222,10 @@
         "command": "mlirPassLens.openNavigationView",
         "title": "Navigation View",
         "category": "MLIR Pass Lens",
-        "icon": "$(type-hierarchy)"
+        "icon": {
+          "light": "media/navigation-view-light.svg",
+          "dark": "media/navigation-view-dark.svg"
+        }
       },
       {
         "command": "mlirPassLens.showRawDump",
