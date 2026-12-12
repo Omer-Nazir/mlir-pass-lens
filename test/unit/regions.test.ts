@@ -22,7 +22,6 @@ import {
   visibleNodes,
 } from '../../src/core/nav/navState';
 import { rebaseState } from '../../src/core/nav/rebase';
-import { graphModel } from '../../src/core/graph/graphModel';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 
 const TEXT = [
@@ -105,14 +104,6 @@ describe('entering regions', () => {
     expect(tint(argAt('%in')).steps).toEqual([3, 1]);
     expect(tint(opAt(7)).steps).toEqual([3, 2]); // addf
     expect(tint(opAt(8)).steps).toEqual([3, 3]); // yield
-    const model = graphModel(graph, open);
-    const store = model.nodes.find((n) => n.id === nodeKey(opAt(10)))!;
-    expect([store.role, store.level, store.steps, store.parent]).toEqual([
-      'consumer',
-      1,
-      [4],
-      nodeKey(opAt(2)),
-    ]);
   });
 
   it('leaves body nodes off the path unmarked', () => {

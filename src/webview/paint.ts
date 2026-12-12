@@ -1,0 +1,24 @@
+import { nodeColors, type ThemeKind } from './nodeColors';
+import type { Neighbourhood } from './selection';
+
+/**
+ * Colours a drawn graph by the selection: the selected node, its producers
+ * and consumers, and the edges between them; every other node and edge in
+ * the editor's colours.
+ */
+export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind): void {
+  for (const node of layer.querySelectorAll<SVGGElement>('.node')) {
+    const mark = hood.marks.get(node.dataset['id'] ?? '');
+    const { background, foreground } = nodeColors(mark, theme);
+    node.classList.toggle('selected', mark === 'selected');
+    const tint = node.querySelector<SVGRectElement>('.tint');
+    tint?.style.setProperty('fill', background);
+    tint?.style.setProperty('stroke', foreground);
+    node.querySelector<SVGTextElement>('.region-toggle')?.style.setProperty('fill', foreground);
+  }
+  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
+    const linked = hood.edges.has(Number(edge.dataset['index']));
+    edge.classList.toggle('linked', linked);
+    edge.setAttribute('marker-end', linked ? 'url(#arrow-linked)' : 'url(#arrow)');
+  }
+}

@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphNode } from '../../src/core/graph/graphModel';
-import { badgeWay, menuEntries } from '../../src/webview/nodeActions';
+import { menuEntries } from '../../src/webview/nodeActions';
 
 const NODE: GraphNode = {
   id: 'op:4',
   kind: 'op',
   label: '%4 = linalg.generic',
-  role: 'consumer',
-  level: 2,
-  steps: [],
-  chainEnd: false,
-  expanded: false,
   ways: ['producers', 'consumers'],
   region: undefined,
   focus: false,
@@ -24,14 +19,6 @@ const NODE: GraphNode = {
 const labels = (node: GraphNode) => menuEntries(node).map((e) => e.label);
 
 describe('node actions', () => {
-  it('lets a producer or consumer badge expand its way, except on a chain end', () => {
-    expect(badgeWay(NODE)).toBe('consumers');
-    expect(badgeWay({ ...NODE, role: 'producer' })).toBe('producers');
-    expect(badgeWay({ ...NODE, chainEnd: true })).toBeUndefined();
-    expect(badgeWay({ ...NODE, role: 'related' })).toBeUndefined();
-    expect(badgeWay({ ...NODE, role: 'focus', focus: true })).toBeUndefined();
-  });
-
   it('offers Focus Here, Trace to Focus and Hide on any node but the focus', () => {
     expect(labels(NODE)).toEqual(['Focus Here', 'Trace to Focus', 'Hide']);
     expect(menuEntries(NODE)[2]).toEqual({

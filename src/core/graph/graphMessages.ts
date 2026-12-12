@@ -1,6 +1,5 @@
 import { isRecord } from '../typeGuards';
 import type { BadgeWay } from '../nav/actions';
-import type { TintRole } from '../nav/nodeTint';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
@@ -93,13 +92,6 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
-const ROLES: readonly unknown[] = [
-  'focus',
-  'producer',
-  'consumer',
-  'related',
-  'plain',
-] satisfies TintRole[];
 const EDGE_KINDS: readonly unknown[] = ['use', 'binding', 'capture', 'exit'] satisfies EdgeKind[];
 
 function isModel(value: unknown): value is GraphModel {
@@ -118,12 +110,6 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['id'] === 'string' &&
     (v['kind'] === 'op' || v['kind'] === 'argument') &&
     typeof v['label'] === 'string' &&
-    ROLES.includes(v['role']) &&
-    (v['level'] === undefined || typeof v['level'] === 'number') &&
-    Array.isArray(v['steps']) &&
-    v['steps'].every(isCount) &&
-    typeof v['chainEnd'] === 'boolean' &&
-    typeof v['expanded'] === 'boolean' &&
     Array.isArray(v['ways']) &&
     v['ways'].every(isWay) &&
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&

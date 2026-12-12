@@ -1,29 +1,27 @@
-import type { Tint } from '../core/nav/nodeTint';
-import { hasLevel } from '../ui/nav/badgeText';
-import { levelColors, tintShade } from '../ui/nav/levelColors';
+import { levelColors } from '../ui/nav/levelColors';
+import type { Mark } from './selection';
 
 export type ThemeKind = 'dark' | 'light';
 
 /**
- * A node's tint as the text view paints its line: producers and consumers
- * fade with their level; the focus and related ops use the theme's colours,
- * and a node off the data's path through an opened region the editor's.
+ * A node's colours by how it stands to the selected node: the selected one
+ * in the focus colours, its producers and consumers as the text view's
+ * nearest level, and any other node in the editor's.
  */
 export function nodeColors(
-  tint: Tint,
+  mark: Mark | undefined,
   theme: ThemeKind,
 ): { background: string; foreground: string } {
-  const { role } = tint;
-  if (hasLevel(role)) return levelColors(role, tintShade(tint.level, tint.steps), theme);
-  if (role === 'plain') {
+  if (mark === 'producer' || mark === 'consumer') return levelColors(mark, 1, theme);
+  if (mark === 'selected') {
     return {
-      background: 'var(--vscode-editor-background)',
-      foreground: 'var(--vscode-descriptionForeground)',
+      background: 'var(--vscode-mlirPassLens-focusBackground)',
+      foreground: 'var(--vscode-mlirPassLens-focusForeground)',
     };
   }
   return {
-    background: `var(--vscode-mlirPassLens-${role}Background)`,
-    foreground: `var(--vscode-mlirPassLens-${role}Foreground)`,
+    background: 'var(--vscode-editor-background)',
+    foreground: 'var(--vscode-descriptionForeground)',
   };
 }
 

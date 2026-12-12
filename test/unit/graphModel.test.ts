@@ -48,11 +48,7 @@ describe('graphModel', () => {
       '%1 = arith.addf',
       '%2 = arith.mulf',
     ]);
-    expect(model.nodes.map((n) => [n.role, n.level, n.focus])).toEqual([
-      ['producer', 1, false],
-      ['focus', undefined, true],
-      ['consumer', 1, false],
-    ]);
+    expect(model.nodes.map((n) => n.focus)).toEqual([false, true, false]);
     expect(model.nodes.map((n) => n.line)).toEqual([1, 2, 3]);
     expect(node(model, '%0 = arith.negf').types).toEqual([{ name: '%0', type: 'f32' }]);
     // %0 is used twice by the focus: still one arrow.
@@ -62,17 +58,14 @@ describe('graphModel', () => {
     ]);
   });
 
-  it('marks expanded ways and chain ends as the text view does', () => {
+  it('offers only the ways a node can be expanded', () => {
     const { graph, state } = setup(CHAIN, 2, 3);
     const model = graphModel(graph, all(graph, state, 'producers'));
-    expect(node(model, '%0 = arith.negf')).toMatchObject({ expanded: true, chainEnd: false });
-    expect(node(model, '%2 = arith.mulf')).toMatchObject({ expanded: false });
+    expect(node(model, '%0 = arith.negf').ways).toEqual(['producers', 'consumers']);
     // The function argument has no producers at all.
     expect(node(model, '%a')).toMatchObject({
       kind: 'argument',
-      role: 'producer',
-      level: 2,
-      chainEnd: true,
+      ways: ['consumers'],
       types: [{ name: '%a', type: 'f32' }],
     });
     expect(edgesOf(model)[0]).toBe('%a -> %0 = arith.negf (use)');
@@ -100,7 +93,6 @@ describe('graphModel', () => {
       '%1 = arith.addf -> %3 = arith.subf (use)',
     ]);
     expect(edges).toHaveLength(6); // and %3 into the return
-    expect(node(model, '%3 = arith.subf').level).toBe(2);
   });
 
   it('binds dispatch arguments to their operands with binding edges', () => {
@@ -183,7 +175,7 @@ describe('graphModel', () => {
     const { graph, state } = setup(SOURCE, 1, 3); // %c
     const model = graphModel(graph, state);
     const focus = model.nodes.find((n) => n.focus)!;
-    expect(focus).toMatchObject({ label: '%c = arith.constant', role: 'focus', chainEnd: false });
+    expect(focus).toMatchObject({ label: '%c = arith.constant', ways: ['consumers'] });
     expect(model.edges.filter((e) => e.target === focus.id)).toEqual([]);
     expect(edgesOf(model)).toEqual(['%c = arith.constant -> %0 = arith.negf (use)']);
   });

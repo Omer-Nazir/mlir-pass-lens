@@ -1,16 +1,5 @@
 import type { FromWebview, LevelsChoice } from '../core/graph/graphMessages';
 import type { GraphNode } from '../core/graph/graphModel';
-import type { BadgeWay } from '../core/nav/actions';
-
-/** The way a node's badge expands or collapses, as in the text view; none on a chain end. */
-export function badgeWay(node: GraphNode): BadgeWay | undefined {
-  if (node.chainEnd) return undefined;
-  return node.role === 'producer'
-    ? 'producers'
-    : node.role === 'consumer'
-      ? 'consumers'
-      : undefined;
-}
 
 /** A menu entry: one action, or a row of level choices for one way. */
 export type MenuEntry =

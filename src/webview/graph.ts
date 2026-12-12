@@ -4,13 +4,15 @@ import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
-import { badgeWay, menuEntries } from './nodeActions';
+import { menuEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
+import { paint } from './paint';
 import { PanZoom } from './panZoom';
 import { arrowMarker, drawScene, type Metrics, nodeSize, regionFrame, SVG_NS } from './scene';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
+import { neighbourhood } from './selection';
 import { animate } from './transitions';
 import { tooltipText } from './tooltipText';
 
@@ -22,7 +24,7 @@ const elk = new ELK();
 const svg = document.createElementNS(SVG_NS, 'svg');
 svg.id = 'graph';
 const defs = document.createElementNS(SVG_NS, 'defs');
-defs.append(arrowMarker());
+defs.append(arrowMarker('arrow', 'arrow-head'), arrowMarker('arrow-linked', 'arrow-head linked'));
 const layer = document.createElementNS(SVG_NS, 'g');
 svg.append(defs, layer);
 const status = document.createElement('div');
@@ -38,7 +40,14 @@ const menu = new NodeMenu(document.body, (message) => api.postMessage(message));
 const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);
-  if (!node) return;
+  if (!node) {
+    // Empty space: back to the focus.
+    const focus = focusOf(shown?.model);
+    const box = focus === undefined ? undefined : shown?.layout.boxes.get(focus);
+    select(focus);
+    if (box) panZoom.centre(centre(box));
+    return;
+  }
   const on = (selector: string) => target instanceof Element && target.closest(selector) !== null;
   // On ⊞ or ⊟: open or close the region.
   if (on('.region-toggle') && node.region) {
@@ -46,12 +55,22 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
     api.postMessage({ type: 'act', id: node.id, action });
     return;
   }
-  // On the badge: expand or collapse that way, as the text view's badge does.
-  const way = on('.badge') ? badgeWay(node) : undefined;
-  api.postMessage(way ? { type: 'toggle', id: node.id, way } : { type: 'select', id: node.id });
+  select(node.id);
+  api.postMessage({ type: 'select', id: node.id });
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
+/** The node whose producers and consumers are coloured: the focus until another is clicked. */
+let selected: string | undefined;
+
+function focusOf(model: GraphModel | undefined): string | undefined {
+  return model?.nodes.find((n) => n.focus)?.id;
+}
+
+function select(id: string | undefined): void {
+  selected = id;
+  if (shown) paint(layer, neighbourhood(shown.layout.edges, selected), theme());
+}
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
 /** The newest drawing; an export waits for it. */
@@ -105,9 +124,12 @@ async function show(model: GraphModel): Promise<void> {
     const previous = shown;
     const viewBefore = panZoom.current;
     shown = { model, layout };
-    drawScene(layer, model, layout, theme(), metrics);
+    drawScene(layer, model, layout, metrics);
+    const focus = focusOf(model);
+    // A new focus is selected; otherwise the selection stays while it is shown.
+    const keep = focus === focusOf(previous?.model) && model.nodes.some((n) => n.id === selected);
+    select(keep ? selected : focus);
     setStatus('');
-    const focus = model.nodes.find((n) => n.focus)?.id;
     const after = focus === undefined ? undefined : layout.boxes.get(focus);
     if (!previous) {
       panZoom.first(layout, after && centre(after));
@@ -174,7 +196,9 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 
 // Producer and consumer colours are computed per theme kind, not CSS variables: redraw on a switch.
 new MutationObserver(() => {
-  if (shown) drawScene(layer, shown.model, shown.layout, theme(), editorMetrics());
+  if (!shown) return;
+  drawScene(layer, shown.model, shown.layout, editorMetrics());
+  select(selected);
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 api.postMessage({ type: 'ready' });

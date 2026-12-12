@@ -44,18 +44,20 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .label { fill: var(--vscode-editor-foreground); }
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
-#graph .focus .node-tint { stroke-width: 2; }
+#graph .selected .node-tint { stroke-width: 2; }
 #graph .trace { fill: none; stroke: var(--vscode-mlirPassLens-traceOutline); stroke-width: 1.5; }
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
 #graph .edge-binding, #graph .edge-exit { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }
 #graph .arrow-head { fill: var(--vscode-descriptionForeground); }
+#graph .edge.linked { stroke: var(--vscode-editor-foreground); stroke-width: 2; }
+#graph .arrow-head.linked { fill: var(--vscode-editor-foreground); }
 #tooltip { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
   background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
   border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
-#graph .badge.clickable, #graph .region-toggle { cursor: pointer; }
+#graph .region-toggle { cursor: pointer; }
 #graph .frame { pointer-events: none; }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .header { fill: transparent; }

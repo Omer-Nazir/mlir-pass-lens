@@ -1,5 +1,5 @@
 import { stripLocations } from '../dump/locations';
-import { type BadgeWay, canOpenRegion, isExpanded } from '../nav/actions';
+import { type BadgeWay, canOpenRegion } from '../nav/actions';
 import {
   boundValue,
   consumerPoints,
@@ -10,8 +10,6 @@ import {
   nodeOpName,
   producerPoints,
 } from '../nav/dataflow';
-import { isChainEnd } from '../nav/lineStyles';
-import { nodeTint, type TintRole } from '../nav/nodeTint';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
@@ -30,16 +28,6 @@ export interface GraphNode {
   kind: 'op' | 'argument';
   /** Short: result names and op name, or the argument's name. Types go in `types`. */
   label: string;
-  /** `plain`: in an opened region, off the data's path through it. */
-  role: TintRole;
-  /** Steps from the focus, for producers and consumers. */
-  level: number | undefined;
-  /** Steps along the data's path through opened regions, after `level`: `[2]` reads `1.2`. */
-  steps: number[];
-  /** A producer with no producers at all, or a consumer with no consumers. */
-  chainEnd: boolean;
-  /** Whether the way its badge points (producers or consumers) is expanded. */
-  expanded: boolean;
   /** The ways it can be expanded at all: the focus offers several levels of each. */
   ways: BadgeWay[];
   /** A region op that can be opened (`closed`) or closed again (`open`). */
@@ -86,17 +74,10 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
-    const { role, level, steps } = nodeTint(graph, state, node);
-    const way = role === 'producer' ? 'producers' : role === 'consumer' ? 'consumers' : undefined;
     return {
       id,
       kind: node.kind,
       label: label(graph, node),
-      role,
-      level,
-      steps: [...(steps ?? [])],
-      chainEnd: isChainEnd(graph, node, role),
-      expanded: way !== undefined && isExpanded(graph, state, node, way),
       ways: [
         ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
         ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),

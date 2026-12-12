@@ -1,8 +1,5 @@
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
-import { badgeText } from '../ui/nav/badgeText';
 import type { Box, Layout, Point, RegionFrame } from './layout';
-import { badgeWay } from './nodeActions';
-import { nodeColors, type ThemeKind } from './nodeColors';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -14,7 +11,7 @@ export interface Metrics {
 
 const PAD_X = 8;
 const PAD_Y = 4;
-const BADGE_GAP = 6;
+const GLYPH_GAP = 6;
 /** Room around a traced node for its outline. */
 const TRACE_INSET = 3;
 
@@ -23,15 +20,10 @@ function regionGlyph(node: GraphNode): string | undefined {
   return node.region === 'closed' ? '⊞' : node.region === 'open' ? '⊟' : undefined;
 }
 
-/** The width of a node's one line: badge, label and region glyph. */
+/** The width of a node's one line: label and region glyph. */
 function lineWidth(node: GraphNode, metrics: Metrics): number {
   const glyph = regionGlyph(node);
-  return (
-    metrics.measure(badgeText(node)) +
-    BADGE_GAP +
-    metrics.measure(node.label) +
-    (glyph ? BADGE_GAP + metrics.measure(glyph) : 0)
-  );
+  return metrics.measure(node.label) + (glyph ? GLYPH_GAP + metrics.measure(glyph) : 0);
 }
 
 export function nodeSize(node: GraphNode, metrics: Metrics): { width: number; height: number } {
@@ -47,10 +39,10 @@ export function regionFrame(node: GraphNode, metrics: Metrics): RegionFrame {
   return { header: height, minWidth: width };
 }
 
-/** The arrowhead the edges share; added once to the SVG's defs. */
-export function arrowMarker(): SVGMarkerElement {
+/** An arrowhead edges share, by id; added once to the SVG's defs. */
+export function arrowMarker(id: string, headClass: string): SVGMarkerElement {
   const marker = document.createElementNS(SVG_NS, 'marker');
-  marker.id = 'arrow';
+  marker.id = id;
   for (const [name, value] of Object.entries({
     viewBox: '0 0 10 10',
     refX: '10',
@@ -63,17 +55,19 @@ export function arrowMarker(): SVGMarkerElement {
     marker.setAttribute(name, value);
   const head = document.createElementNS(SVG_NS, 'path');
   head.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
-  head.setAttribute('class', 'arrow-head');
+  head.setAttribute('class', headClass);
   marker.append(head);
   return marker;
 }
 
-/** Replaces `layer`'s content with the laid-out graph: region boxes, edges over them, nodes on top. */
+/**
+ * Replaces `layer`'s content with the laid-out graph: region boxes, edges
+ * over them, nodes on top. Colours come after, from the selection.
+ */
 export function drawScene(
   layer: SVGGElement,
   model: GraphModel,
   layout: Layout,
-  theme: ThemeKind,
   metrics: Metrics,
 ): void {
   const regions = document.createElementNS(SVG_NS, 'g');
@@ -83,7 +77,7 @@ export function drawScene(
     .sort((a, b) => depth(model, a) - depth(model, b));
   for (const node of outerFirst) {
     const box = layout.boxes.get(node.id);
-    if (box) regions.append(drawRegion(node, box, theme, metrics));
+    if (box) regions.append(drawRegion(node, box, metrics));
   }
   const edges = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
@@ -98,7 +92,7 @@ export function drawScene(
   const nodes = document.createElementNS(SVG_NS, 'g');
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
-    if (box && !layout.regions.has(node.id)) nodes.append(drawNode(node, box, theme, metrics));
+    if (box && !layout.regions.has(node.id)) nodes.append(drawNode(node, box, metrics));
   }
   layer.replaceChildren(regions, edges, nodes);
 }
@@ -114,61 +108,39 @@ function depth(model: GraphModel, node: GraphNode): number {
  * A region op shown with its body: an outlined box, its own line as the
  * header. Only the header takes the pointer, so a drag inside the box pans.
  */
-function drawRegion(node: GraphNode, box: Box, theme: ThemeKind, metrics: Metrics): SVGGElement {
-  const colors = nodeColors(node, theme);
+function drawRegion(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
-  g.setAttribute('class', `node region role-${node.role}${node.focus ? ' focus' : ''}`);
+  g.setAttribute('class', 'node region');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
   g.dataset['id'] = node.id;
   const base = rect(0, 0, box.width, box.height);
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
-  tint.setAttribute('class', 'region-tint frame');
-  tint.style.setProperty('fill', colors.background);
-  tint.style.setProperty('stroke', colors.foreground);
+  tint.setAttribute('class', 'tint region-tint frame');
   const { header } = regionFrame(node, metrics);
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  g.append(base, tint, hit, ...lineOf(node, header, colors.foreground, metrics));
+  g.append(base, tint, hit, ...lineOf(node, header, metrics));
   return g;
 }
 
-/** A node's line: badge (clickable when it expands), label, region glyph. */
-function lineOf(
-  node: GraphNode,
-  height: number,
-  foreground: string,
-  metrics: Metrics,
-): SVGTextElement[] {
-  const badge = text(PAD_X, height / 2, badgeText(node));
-  // A badge that expands or collapses gets its way; a click on it does that.
-  const way = badgeWay(node);
-  badge.setAttribute('class', way ? 'badge clickable' : 'badge');
-  if (way) badge.dataset['way'] = way;
-  badge.style.setProperty('fill', foreground);
-  const labelX = PAD_X + metrics.measure(badgeText(node)) + BADGE_GAP;
-  const label = text(labelX, height / 2, node.label);
+/** A node's line: label, region glyph. */
+function lineOf(node: GraphNode, height: number, metrics: Metrics): SVGTextElement[] {
+  const label = text(PAD_X, height / 2, node.label);
   label.setAttribute('class', 'label');
-  const parts = [badge, label];
+  const parts = [label];
   const glyph = regionGlyph(node);
   if (glyph) {
-    const toggle = text(labelX + metrics.measure(node.label) + BADGE_GAP, height / 2, glyph);
+    const toggle = text(PAD_X + metrics.measure(node.label) + GLYPH_GAP, height / 2, glyph);
     toggle.setAttribute('class', 'region-toggle');
-    toggle.style.setProperty('fill', foreground);
     parts.push(toggle);
   }
   return parts;
 }
 
-function drawNode(
-  node: GraphNode,
-  box: { x: number; y: number; width: number; height: number },
-  theme: ThemeKind,
-  metrics: Metrics,
-): SVGGElement {
-  const colors = nodeColors(node, theme);
+function drawNode(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
-  g.setAttribute('class', `node role-${node.role}${node.focus ? ' focus' : ''}`);
+  g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
   g.dataset['id'] = node.id;
   if (node.traced) {
@@ -185,10 +157,8 @@ function drawNode(
   const base = rect(0, 0, box.width, box.height);
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
-  tint.setAttribute('class', 'node-tint');
-  tint.style.setProperty('fill', colors.background);
-  tint.style.setProperty('stroke', colors.foreground);
-  g.append(base, tint, ...lineOf(node, box.height, colors.foreground, metrics));
+  tint.setAttribute('class', 'tint node-tint');
+  g.append(base, tint, ...lineOf(node, box.height, metrics));
   return g;
 }
 
