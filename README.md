@@ -89,9 +89,10 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   navigation view is visible beside the graph, its cursor goes to the node;
   otherwise a panel below the graph shows the node's code and the alias
   definitions it uses. Click empty space to select the focus again. Hover a
-  node for its full text and types. On the hovered or selected node, the
-  small arrow above expands or collapses its producers and the one below its
-  consumers (filled while expanded); right-click a node for
+  node for its full text and types. The small arrow above a node expands or
+  collapses its producers and the one below its consumers (filled while
+  expanded); they show on the selected node, on a node under the pointer or
+  near its arrows, and on an open region's box while the pointer is inside it; right-click a node for
   Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
   Levels. An op with a region carries a › chevron; clicking it opens the region as a
   box around the op's body, with a strip under its header naming each

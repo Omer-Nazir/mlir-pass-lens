@@ -18,6 +18,8 @@ const CHEVRON_GAP = 5;
 const ARROW_HALF = 5;
 const ARROW_HEIGHT = 7;
 const ARROW_INSET = 12;
+/** How near the pointer comes to an arrow before it shows. */
+const ARROW_REACH = 8;
 /** Room around a traced node for its outline. */
 const TRACE_INSET = 3;
 
@@ -247,12 +249,13 @@ function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', `way${node.expanded.includes(way) ? ' expanded' : ''}`);
     g.dataset['way'] = way;
-    // A little larger than the arrow, so it is easy to hit.
+    // Larger than the arrow, and over the node's border: the pointer coming near shows the
+    // arrow (hidden, it still takes the pointer) and it is easy to hit.
     const hit = rect(
-      x - ARROW_HALF - 3,
-      Math.min(base, tip) - 3,
-      2 * ARROW_HALF + 6,
-      ARROW_HEIGHT + 6,
+      x - ARROW_HALF - ARROW_REACH,
+      Math.min(base, tip) - ARROW_REACH,
+      2 * (ARROW_HALF + ARROW_REACH),
+      ARROW_HEIGHT + 2 * ARROW_REACH,
     );
     hit.setAttribute('class', 'way-hit');
     const arrow = document.createElementNS(SVG_NS, 'path');

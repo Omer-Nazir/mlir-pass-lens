@@ -65,8 +65,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .arg-hit { fill: transparent; stroke: none; }
 #graph .arg-name { fill: var(--vscode-editor-foreground); }
 #graph .arg.unused .arg-name { fill: var(--vscode-descriptionForeground); }
-#graph .way { cursor: pointer; visibility: hidden; }
-#graph .node:hover .way, #graph .node.selected .way { visibility: visible; }
+#graph .way { cursor: pointer; opacity: 0; }
+#graph .node:hover .way, #graph .node.selected .way, #graph .node.inside .way { opacity: 1; }
 #graph .way-hit { fill: transparent; stroke: none; }
 #graph .way-arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; stroke-linejoin: round; }
 #graph .way.expanded .way-arrow { fill: var(--vscode-descriptionForeground); }

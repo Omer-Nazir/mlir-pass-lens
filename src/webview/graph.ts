@@ -10,6 +10,7 @@ import { menuEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
+import { regionAt } from './regionAt';
 import { arrowMarker, drawScene, type Metrics, nodeSize, regionFrame, SVG_NS } from './scene';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
@@ -174,7 +175,21 @@ function nodeAt(target: EventTarget | null): GraphNode | undefined {
   return id === undefined ? undefined : shown?.model.nodes.find((n) => n.id === id);
 }
 
+/** The open box the pointer is inside: its arrows show while it is there, as a node's do on hover. */
+let inside: string | undefined;
+function markInside(id: string | undefined): void {
+  if (id === inside) return;
+  for (const part of layer.querySelectorAll('.node.inside')) part.classList.remove('inside');
+  inside = id;
+  if (id === undefined) return;
+  for (const part of layer.querySelectorAll<SVGGElement>('.node.region'))
+    if (part.dataset['id'] === id) part.classList.add('inside');
+}
+
 svg.addEventListener('pointermove', (e) => {
+  const matrix = layer.getScreenCTM()?.inverse();
+  const at = matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
+  markInside(shown && at ? regionAt(shown.layout, at) : undefined);
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
   if (!node) return tooltip.hide();
   const way = wayAt(e.target);
@@ -188,7 +203,10 @@ svg.addEventListener('contextmenu', (e) => {
   tooltip.hide();
   menu.show(menuEntries(node), e.clientX, e.clientY);
 });
-svg.addEventListener('pointerleave', () => tooltip.hide());
+svg.addEventListener('pointerleave', () => {
+  tooltip.hide();
+  markInside(undefined);
+});
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);
