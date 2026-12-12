@@ -94,7 +94,7 @@ export function arrowMarker(id: string, headClass: string): SVGMarkerElement {
 
 /**
  * Replaces `layer`'s content with the laid-out graph: region boxes, edges
- * over them, nodes on top. Colours come after, from the selection.
+ * over them, region headers and nodes on top. Colours come after, from the selection.
  */
 export function drawScene(
   layer: SVGGElement,
@@ -107,9 +107,13 @@ export function drawScene(
   const outerFirst = model.nodes
     .filter((n) => layout.regions.has(n.id))
     .sort((a, b) => depth(model, a) - depth(model, b));
+  const heads = document.createElementNS(SVG_NS, 'g');
   for (const node of outerFirst) {
     const box = layout.boxes.get(node.id);
-    if (box) regions.append(drawRegion(node, box, metrics, layout.strips.has(node.id)));
+    if (!box) continue;
+    const { body, head } = drawRegion(node, box, metrics, layout.strips.has(node.id));
+    regions.append(body);
+    heads.append(head);
   }
   // A value bound to an argument used inside runs on through the strip: no arrowhead there.
   const through = new Set(
@@ -136,7 +140,7 @@ export function drawScene(
     const owner = model.nodes.find((n) => n.id === id);
     if (box && owner) nodes.append(...stripNames(names, box, stripOf(owner, metrics), metrics));
   }
-  layer.replaceChildren(regions, edges, nodes);
+  layer.replaceChildren(regions, edges, heads, nodes);
 }
 
 /** How many shown region ops enclose a node. */
@@ -147,37 +151,49 @@ function depth(model: GraphModel, node: GraphNode): number {
 }
 
 /**
- * A region op shown with its body: an outlined box, its own line as the
- * header. Only the header takes the pointer, so a drag inside the box pans.
+ * A region op shown with its body, in two parts sharing its id (both are
+ * coloured and moved with it): the outlined box and its strip under the
+ * edges, and its header over them, so lines into the box pass under the
+ * header instead of through its text. Only the header takes the pointer,
+ * so a drag inside the box pans.
  */
-function drawRegion(node: GraphNode, box: Box, metrics: Metrics, args: boolean): SVGGElement {
-  const g = document.createElementNS(SVG_NS, 'g');
-  g.setAttribute('class', 'node region');
-  g.setAttribute('transform', `translate(${box.x} ${box.y})`);
-  g.dataset['id'] = node.id;
+function drawRegion(
+  node: GraphNode,
+  box: Box,
+  metrics: Metrics,
+  args: boolean,
+): { body: SVGGElement; head: SVGGElement } {
+  const part = (): SVGGElement => {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('class', 'node region');
+    g.setAttribute('transform', `translate(${box.x} ${box.y})`);
+    g.dataset['id'] = node.id;
+    return g;
+  };
+  const { header, strip } = args
+    ? stripOf(node, metrics)
+    : { header: nodeSize(node, metrics).height, strip: 0 };
+  const body = part();
   const base = rect(0, 0, box.width, box.height);
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
-  const { header, strip } = args
-    ? stripOf(node, metrics)
-    : { header: nodeSize(node, metrics).height, strip: 0 };
+  body.append(base, tint);
+  if (strip > 0) {
+    const band = rect(1, header, box.width - 2, strip);
+    band.setAttribute('class', 'strip frame');
+    body.append(band);
+  }
+  // Inside the border, which stays drawn: lines meet it, then go under the header.
+  const head = part();
+  const cover = rect(1, 1, box.width - 2, header - 1);
+  cover.setAttribute('class', 'node-base frame');
+  const coverTint = rect(1, 1, box.width - 2, header - 1);
+  coverTint.setAttribute('class', 'tint region-tint head-tint frame');
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  g.append(base, tint, hit, ...lineOf(node, header), ...wayArrows(node, box));
-  if (strip > 0) {
-    const band = document.createElementNS(SVG_NS, 'rect');
-    for (const [name, value] of Object.entries({
-      x: 1,
-      y: header,
-      width: box.width - 2,
-      height: strip,
-    }))
-      band.setAttribute(name, String(value));
-    band.setAttribute('class', 'strip frame');
-    g.append(band);
-  }
-  return g;
+  head.append(cover, coverTint, hit, ...lineOf(node, header), ...wayArrows(node, box));
+  return { body, head };
 }
 
 /**

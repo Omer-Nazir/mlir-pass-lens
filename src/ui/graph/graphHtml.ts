@@ -74,6 +74,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .way.expanded:hover .way-arrow { fill: var(--vscode-editor-foreground); }
 #graph .frame { pointer-events: none; }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
+#graph .head-tint { stroke: none !important; }
 #graph .header { fill: transparent; }
 #node-menu { display: none; position: fixed; z-index: 2; min-width: 12em; padding: 4px 0; border-radius: 4px;
   background: var(--vscode-menu-background); color: var(--vscode-menu-foreground);
