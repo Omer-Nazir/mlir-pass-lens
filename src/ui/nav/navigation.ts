@@ -156,16 +156,8 @@ export class Navigation implements vscode.Disposable {
         this.navigateFromEditor(),
       ),
       ...this.registerActions(),
-      vscode.commands.registerCommand('mlirPassLens.collapseRemainingIr', () => {
-        const editor = vscode.window.activeTextEditor;
-        const view = this.activeView();
-        if (!editor || !view) return;
-        return this.enqueue(view, async () => {
-          await this.syncFolds(editor, view);
-          await view.folds.foldAll(editor);
-          this.decorations.applyGapSummaries(editor, view.folds.closed(view.rendered.gaps));
-        });
-      }),
+      vscode.commands.registerCommand('mlirPassLens.collapseIr', () => this.setCollapsed(true)),
+      vscode.commands.registerCommand('mlirPassLens.showAllIr', () => this.setCollapsed(false)),
     );
   }
 
@@ -457,11 +449,9 @@ export class Navigation implements vscode.Disposable {
       { label: 'Undo', command: 'mlirPassLens.undo', enabled: view.history.canUndo },
       { label: 'Redo', command: 'mlirPassLens.redo', enabled: view.history.canRedo },
       { label: 'Reset View', command: 'mlirPassLens.resetView', enabled: true },
-      {
-        label: 'Collapse All Remaining IR',
-        command: 'mlirPassLens.collapseRemainingIr',
-        enabled: true,
-      },
+      view.collapsed
+        ? { label: 'Show All IR', command: 'mlirPassLens.showAllIr', enabled: true }
+        : { label: 'Collapse IR', command: 'mlirPassLens.collapseIr', enabled: true },
       {
         label: 'Clear Trace',
         command: 'mlirPassLens.clearTrace',
@@ -473,8 +463,26 @@ export class Navigation implements vscode.Disposable {
     if (choice) await vscode.commands.executeCommand(choice.command);
   }
 
+  /**
+   * Collapse folds what the active view doesn't show into gaps, the ones
+   * opened by hand too; Show All IR unfolds them.
+   */
+  private setCollapsed(collapsed: boolean): Promise<void> | undefined {
+    const editor = vscode.window.activeTextEditor;
+    const view = this.activeView();
+    if (!editor || !view) return undefined;
+    return this.enqueue(view, async () => {
+      view.collapsed = collapsed;
+      this.updateHistoryContext();
+      await this.syncFolds(editor, view);
+      if (collapsed) await view.folds.foldAll(editor);
+      this.decorations.applyGapSummaries(editor, view.folds.closed(view.foldedGaps));
+    });
+  }
+
   private updateHistoryContext(): void {
     const view = this.activeView();
+    void setContext('mlirPassLens.irCollapsed', view?.collapsed ?? false);
     void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
     void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
     void setContext('mlirPassLens.traceActive', view?.state.trace !== undefined);
@@ -775,13 +783,13 @@ export class Navigation implements vscode.Disposable {
       view.folds.invalidate();
       return;
     }
-    await view.folds.sync(editor, view.rendered.gaps);
+    await view.folds.sync(editor, view.foldedGaps);
   }
 
   private decorate(editor: vscode.TextEditor): void {
     const view = this.viewOf(editor);
     if (view?.shows(editor.document)) {
-      this.decorations.apply(editor, view.styles, view.folds.closed(view.rendered.gaps));
+      this.decorations.apply(editor, view.styles, view.folds.closed(view.foldedGaps));
     }
   }
 
@@ -789,7 +797,7 @@ export class Navigation implements vscode.Disposable {
   private foldsSeen(editor: vscode.TextEditor): void {
     const view = this.viewOf(editor);
     if (view?.shows(editor.document) && view.folds.observe(editor)) {
-      this.decorations.applyGapSummaries(editor, view.folds.closed(view.rendered.gaps));
+      this.decorations.applyGapSummaries(editor, view.folds.closed(view.foldedGaps));
     }
   }
 

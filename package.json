@@ -219,10 +219,16 @@
         "category": "MLIR Pass Lens"
       },
       {
-        "command": "mlirPassLens.collapseRemainingIr",
-        "title": "Collapse All Remaining IR",
+        "command": "mlirPassLens.collapseIr",
+        "title": "Collapse IR",
         "category": "MLIR Pass Lens",
         "icon": "$(collapse-all)"
+      },
+      {
+        "command": "mlirPassLens.showAllIr",
+        "title": "Show All IR",
+        "category": "MLIR Pass Lens",
+        "icon": "$(expand-all)"
       },
       {
         "command": "mlirPassLens.expandProducers",
@@ -454,8 +460,12 @@
           "when": "editorLangId == mlir || resourceExtname == .mlir"
         },
         {
-          "command": "mlirPassLens.collapseRemainingIr",
-          "when": "resourceScheme == mlir-pass-lens-nav"
+          "command": "mlirPassLens.collapseIr",
+          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.irCollapsed"
+        },
+        {
+          "command": "mlirPassLens.showAllIr",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed"
         },
         {
           "command": "mlirPassLens.expandProducers",
@@ -694,8 +704,13 @@
           "group": "navigation@1"
         },
         {
-          "command": "mlirPassLens.collapseRemainingIr",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "command": "mlirPassLens.collapseIr",
+          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.irCollapsed",
+          "group": "navigation@1"
+        },
+        {
+          "command": "mlirPassLens.showAllIr",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed",
           "group": "navigation@1"
         },
         {
@@ -813,8 +828,13 @@
           "group": "3_focus@4"
         },
         {
-          "command": "mlirPassLens.collapseRemainingIr",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "command": "mlirPassLens.collapseIr",
+          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.irCollapsed",
+          "group": "5_view@1"
+        },
+        {
+          "command": "mlirPassLens.showAllIr",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed",
           "group": "5_view@1"
         },
         {

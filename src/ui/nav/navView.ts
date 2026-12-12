@@ -32,6 +32,8 @@ export class NavView {
   detached = false;
   /** A text change waits for this view's editor to become active (see Navigation.activated). */
   refreshPending = false;
+  /** Lines the view doesn't show are folded into gaps; otherwise all IR shows, as when it opens. */
+  collapsed = false;
 
   constructor(
     readonly uri: vscode.Uri,
@@ -63,6 +65,11 @@ export class NavView {
     if (doc.getText() !== this.rendered.text) return false;
     this.shownVersion = doc.version;
     return true;
+  }
+
+  /** The gaps to fold: none while all IR shows. */
+  get foldedGaps(): RenderedView['gaps'] {
+    return this.collapsed ? this.rendered.gaps : [];
   }
 
   /** Why each line is shown; read by decorations and hovers. */

@@ -49,7 +49,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   title-bar toggle strips locations so renumbered `loc(...)` don't show.
 - **Navigate Value** (Ctrl+Alt+N in any `.mlir` editor): opens a view of the
   value under the cursor with its producers (▲, blue) and consumers (▼, orange),
-  the rest of the IR folded into gaps. Each badge shows the level, the fewest
+  with all IR shown; _Collapse IR_ in the title bar folds the rest into gaps,
+  _Show All IR_ unfolds them. Each badge shows the level, the fewest
   steps from the focus (`▲2`), and the colour fades with it. Expand one step at
   a time (Alt+Up / Alt+Down), collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z
   / Ctrl+Y), and F12 inside the view. Hover a result name for ▲ / ▼ Expand or

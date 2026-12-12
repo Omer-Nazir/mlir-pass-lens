@@ -92,6 +92,13 @@ export async function run(): Promise<void> {
     vscode.workspace.getConfiguration('editor', view.document).get('foldingHighlight'),
     false,
   );
+  // A new view shows all IR; Collapse IR folds what the view doesn't show into gaps.
+  assert.ok(
+    shownLines().some((l) => l.startsWith('%unused')),
+    'all IR shown at first',
+  );
+  await vscode.commands.executeCommand('mlirPassLens.collapseIr');
+  await settle();
   const initial = shownLines();
   assert.ok(
     initial.some((l) => l.startsWith('%0 = arith.addf')),
@@ -167,14 +174,24 @@ export async function run(): Promise<void> {
   await settle();
   assert.deepEqual(shownLines(), initial);
 
-  // Collapse All Remaining IR folds a gap opened by hand again.
+  // Collapse IR folds a gap opened by hand again.
   await vscode.commands.executeCommand('editor.unfold', { selectionLines: [unusedLine] });
   await settle();
   assert.ok(
     shownLines().some((l) => l.startsWith('%unused')),
     'gap opened by hand',
   );
-  await vscode.commands.executeCommand('mlirPassLens.collapseRemainingIr');
+  await vscode.commands.executeCommand('mlirPassLens.collapseIr');
+  await settle();
+  assert.deepEqual(shownLines(), initial);
+  // Show All IR unfolds every gap; Collapse IR folds them again.
+  await vscode.commands.executeCommand('mlirPassLens.showAllIr');
+  await settle();
+  assert.ok(
+    shownLines().some((l) => l.startsWith('%unused')),
+    'all IR shown again',
+  );
+  await vscode.commands.executeCommand('mlirPassLens.collapseIr');
   await settle();
   assert.deepEqual(shownLines(), initial);
 
@@ -355,6 +372,7 @@ export async function run(): Promise<void> {
     const regionEditor = await vscode.window.showTextDocument(vscode.Uri.file(regionFile));
     regionEditor.selection = new vscode.Selection(1, 3, 1, 3); // %x
     await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+    await vscode.commands.executeCommand('mlirPassLens.collapseIr');
     await settle();
     const regionView = vscode.window.activeTextEditor!;
     const closed = shownLines();
