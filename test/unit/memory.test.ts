@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { expandConsumers } from '../../src/core/nav/actions';
+import { computeRoles, consumerPoints, producerNeighbours } from '../../src/core/nav/dataflow';
+import { initialState, visibleNodes } from '../../src/core/nav/navState';
 import { buildGraph } from '../../src/core/ssa/graph';
 import { memoryFlow } from '../../src/core/ssa/memory';
 
@@ -54,5 +57,43 @@ describe('memoryFlow', () => {
   it('ignores values that are not buffers and never throws on odd IR', () => {
     expect(deps(['%0 = arith.addf %a, %a : f32', '%1 = arith.addf %0, %0 : f32'])).toEqual([]);
     expect(deps(['memref.store %v, %m[%i]', '}', '%x = memref.load'])).toEqual([]);
+  });
+});
+
+describe('memory in navigation', () => {
+  const text = [
+    'func.func @f(%m: memref<4xf32>, %v: f32, %i: index) -> f32 {',
+    '  memref.store %v, %m[%i] : memref<4xf32>', // 1
+    '  %x = memref.load %m[%i] : memref<4xf32>', // 2
+    '  return %x : f32',
+    '}',
+  ];
+  const store = (g: ReturnType<typeof buildGraph>) => ({
+    kind: 'op' as const,
+    op: g.structure.ops.find((o) => o.name === 'memref.store')!,
+  });
+  const load = (g: ReturnType<typeof buildGraph>) => ({
+    kind: 'op' as const,
+    op: g.structure.ops.find((o) => o.name === 'memref.load')!,
+  });
+
+  it("makes a writer's readers its consumers and its writers a reader's producers", () => {
+    const g = buildGraph(text.join('\n'));
+    expect(consumerPoints(g, store(g)).map((p) => p.kind)).toEqual(['memory']);
+    expect(producerNeighbours(g, load(g)).map((n) => n.kind === 'op' && n.op.name)).toContain(
+      'memref.store',
+    );
+    expect(computeRoles(g, store(g)).get(`op:${load(g).op.id}`)).toBe('consumer');
+    let state = initialState(g, { node: store(g), value: undefined });
+    state = expandConsumers(g, state, { node: store(g), value: undefined, operand: undefined });
+    expect(visibleNodes(g, state).has(`op:${load(g).op.id}`)).toBe(true);
+  });
+
+  it('follows SSA edges only when memory is left out', () => {
+    const g = buildGraph(text.join('\n'), { memory: false });
+    expect(consumerPoints(g, store(g))).toEqual([]);
+    expect(producerNeighbours(g, load(g)).map((n) => n.kind === 'op' && n.op.name)).not.toContain(
+      'memref.store',
+    );
   });
 });

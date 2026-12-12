@@ -72,9 +72,16 @@ export interface SsaGraph {
   blockArguments: Map<Block, Value[]>;
   /** Names by line, sorted by column. */
   namesByLine: Map<number, NameAt[]>;
+  /** Walks follow data through memory as well as SSA edges. */
+  memory: boolean;
 }
 
-export function buildGraph(text: string): SsaGraph {
+export interface GraphOptions {
+  /** Follow data through memref buffers (default on). */
+  memory?: boolean;
+}
+
+export function buildGraph(text: string, options: GraphOptions = {}): SsaGraph {
   const structure = parseStructure(text);
   const { clean } = structure.scanned;
   const values: Value[] = [];
@@ -193,7 +200,7 @@ export function buildGraph(text: string): SsaGraph {
   }
 
   for (const list of namesByLine.values()) list.sort((a, b) => a.start - b.start);
-  return { structure, info, values, blockArguments, namesByLine };
+  return { structure, info, values, blockArguments, namesByLine, memory: options.memory ?? true };
 }
 
 function resolve(

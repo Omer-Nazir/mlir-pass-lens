@@ -177,6 +177,7 @@ describe('settings', () => {
       'mlirPassLens.passListGrouping': 'auto',
       'mlirPassLens.phaseProfiles': [],
       'mlirPassLens.navigation.openBeside': false,
+      'mlirPassLens.navigation.memoryFlow': true,
       'mlirPassLens.trace.skipTrivialSources': true,
       'mlirPassLens.diff.stripLocations': true,
     });

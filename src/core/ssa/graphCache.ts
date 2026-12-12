@@ -1,5 +1,5 @@
 import { symbolOfLine } from '../dump/header';
-import { buildGraph, type SsaGraph, type Value } from './graph';
+import { buildGraph, type GraphOptions, type SsaGraph, type Value } from './graph';
 import type { Block, Op } from './structure';
 
 /**
@@ -13,9 +13,12 @@ export class GraphCache {
   /** How many times the graph was built, for tests and diagnostics. */
   builds = 1;
 
-  constructor(text: string) {
+  constructor(
+    text: string,
+    private readonly options: GraphOptions = {},
+  ) {
     this.text = text;
-    this.graph = buildGraph(text);
+    this.graph = buildGraph(text, options);
   }
 
   private previous: { text: string; graph: SsaGraph } | undefined;
@@ -25,7 +28,7 @@ export class GraphCache {
     if (text === this.text) return false;
     this.previous = { text: this.text, graph: this.graph };
     this.text = text;
-    this.graph = buildGraph(text);
+    this.graph = buildGraph(text, this.options);
     this.builds++;
     return true;
   }

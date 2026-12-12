@@ -44,7 +44,7 @@ export class FollowPass implements vscode.Disposable {
       void vscode.window.showInformationMessage(`No ${which} pass changed this IR.`);
       return;
     }
-    const cache = new GraphCache(target.text);
+    const cache = new GraphCache(target.text, { memory: view.graph.memory });
     const focus = view.state.focus;
     const match = focus && matchFocus(view.graph, focus, cache.graph);
     if (focus && !match) {

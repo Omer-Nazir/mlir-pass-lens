@@ -125,7 +125,7 @@ which matters after bufferization.
 ## Settings
 
 `mlirPassLens.showUnchangedPasses`, `passListGrouping`, `phaseProfiles`,
-`navigation.openBeside`, `trace.skipTrivialSources`, `diff.stripLocations`.
+`navigation.openBeside`, `navigation.memoryFlow`, `trace.skipTrivialSources`, `diff.stripLocations`.
 
 ## Runtime dependency
 

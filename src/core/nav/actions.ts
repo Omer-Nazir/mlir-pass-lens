@@ -91,9 +91,9 @@ export function expandConsumers(graph: SsaGraph, state: NavState, target: Target
   ]);
 }
 
-/** The node's way out of its region, if it has one. */
+/** The node's own consumer points: its way out of its region, and the readers of its writes. */
 function exitPoints(graph: SsaGraph, node: Node): Point[] {
-  return consumerPoints(graph, node).filter((p) => p.kind === 'exit');
+  return consumerPoints(graph, node).filter((p) => p.kind === 'exit' || p.kind === 'memory');
 }
 
 /** Hide: the node goes to a gap, with what is reached only through it. The focus can't be hidden. */
@@ -148,7 +148,7 @@ export function collapseConsumers(graph: SsaGraph, state: NavState, target: Targ
     [],
     (p) =>
       (p.kind === 'consumers' && values.has(p.value)) ||
-      (p.kind === 'exit' && nodeKey(pointOwner(p)) === key),
+      ((p.kind === 'exit' || p.kind === 'memory') && nodeKey(pointOwner(p)) === key),
   );
 }
 

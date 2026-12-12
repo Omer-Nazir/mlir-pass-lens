@@ -1,4 +1,5 @@
 import { producersOf, type SsaGraph, type Value } from '../ssa/graph';
+import { type MemoryDep, memoryFlow } from '../ssa/memory';
 import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 
@@ -23,18 +24,30 @@ export function nodeOfValue(value: Value): Node {
  * An expansion point. Producer points are an op (all its
  * operands and captures), one operand slot, or a bound block argument (walk
  * through to its operand). Consumer points are values (results, or a block
- * argument), or an op whose values leave its region (on to the region's owner).
+ * argument), an op whose values leave its region (on to the region's owner),
+ * or an op whose writes to memory others read.
  */
 export type Point =
   | { kind: 'producers'; op: Op }
   | { kind: 'operand'; op: Op; slot: number }
   | { kind: 'argumentProducer'; value: Value }
   | { kind: 'consumers'; value: Value }
-  | { kind: 'exit'; op: Op };
+  | { kind: 'exit'; op: Op }
+  | { kind: 'memory'; op: Op };
 
 /** Whether a point leads to consumers rather than producers. */
 export function isConsumerPoint(point: Point): boolean {
-  return point.kind === 'consumers' || point.kind === 'exit';
+  return point.kind === 'consumers' || point.kind === 'exit' || point.kind === 'memory';
+}
+
+/** The ops whose writes to memory this op reads, unless the graph leaves memory out. */
+export function memoryWriters(graph: SsaGraph, op: Op): MemoryDep[] {
+  return graph.memory ? (memoryFlow(graph).writers.get(op) ?? []) : [];
+}
+
+/** The ops that read what this op wrote to memory, unless the graph leaves memory out. */
+export function memoryReaders(graph: SsaGraph, op: Op): MemoryDep[] {
+  return graph.memory ? (memoryFlow(graph).readers.get(op) ?? []) : [];
 }
 
 export function pointKey(point: Point): string {
@@ -49,6 +62,8 @@ export function pointKey(point: Point): string {
       return `C:${point.value.id}`;
     case 'exit':
       return `X:${point.op.id}`;
+    case 'memory':
+      return `M:${point.op.id}`;
   }
 }
 
@@ -58,6 +73,7 @@ export function pointOwner(point: Point): Node {
     case 'producers':
     case 'operand':
     case 'exit':
+    case 'memory':
       return { kind: 'op', op: point.op };
     case 'argumentProducer':
       return { kind: 'argument', value: point.value };
@@ -77,7 +93,10 @@ export function boundValue(graph: SsaGraph, value: Value): Value | undefined {
 export function pointTargets(graph: SsaGraph, point: Point): Node[] {
   switch (point.kind) {
     case 'producers':
-      return producersOf(graph, point.op).map((p) => nodeOfValue(p.value));
+      return uniqueNodes([
+        ...producersOf(graph, point.op).map((p) => nodeOfValue(p.value)),
+        ...memoryWriters(graph, point.op).map((d): Node => ({ kind: 'op', op: d.op })),
+      ]);
     case 'operand': {
       const value = graph.info[point.op.id]!.operands[point.slot];
       return value ? [nodeOfValue(value)] : [];
@@ -92,13 +111,17 @@ export function pointTargets(graph: SsaGraph, point: Point): Node[] {
       const exit = regionExit(graph, point.op);
       return exit ? [{ kind: 'op', op: exit.owner }] : [];
     }
+    case 'memory':
+      return uniqueNodes(memoryReaders(graph, point.op).map((d) => ({ kind: 'op', op: d.op })));
   }
 }
 
 /** Every producer point a node has. */
 export function producerPoints(graph: SsaGraph, node: Node): Point[] {
   if (node.kind === 'op')
-    return producersOf(graph, node.op).length > 0 ? [{ kind: 'producers', op: node.op }] : [];
+    return producersOf(graph, node.op).length > 0 || memoryWriters(graph, node.op).length > 0
+      ? [{ kind: 'producers', op: node.op }]
+      : [];
   return boundValue(graph, node.value) ? [{ kind: 'argumentProducer', value: node.value }] : [];
 }
 
@@ -113,6 +136,8 @@ export function consumerPoints(graph: SsaGraph, node: Node): Point[] {
     .filter((v) => v.uses.length > 0)
     .map((value) => ({ kind: 'consumers', value }));
   if (node.kind === 'op' && regionExit(graph, node.op)) points.push({ kind: 'exit', op: node.op });
+  if (node.kind === 'op' && memoryReaders(graph, node.op).length > 0)
+    points.push({ kind: 'memory', op: node.op });
   return points;
 }
 
@@ -122,8 +147,8 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
 }
 
 /**
- * Consumer edges: users of the node's values, plus the region owner its
- * values leave to. Never into a region: a value bound to a region argument
+ * Consumer edges: users of the node's values, the region owner its values
+ * leave to, and readers of what it wrote to memory. Never into a region: a value bound to a region argument
  * (`outs(%5)` to `%out`) is used by the region op, and its body is shown
  * only when opened.
  */
@@ -134,6 +159,9 @@ export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
       v.uses.map((u): Node => ({ kind: 'op', op: u.op })),
     ),
     ...(exit ? [{ kind: 'op', op: exit.owner } satisfies Node] : []),
+    ...(node.kind === 'op'
+      ? memoryReaders(graph, node.op).map((d): Node => ({ kind: 'op', op: d.op }))
+      : []),
   ]);
 }
 

@@ -1062,6 +1062,11 @@
           "default": false,
           "description": "Open navigation views beside the source instead of in the same group."
         },
+        "mlirPassLens.navigation.memoryFlow": {
+          "type": "boolean",
+          "default": true,
+          "description": "Follow data through memref buffers: an op reading a buffer depends on the op that last wrote it. Applies to navigation views opened after a change."
+        },
         "mlirPassLens.trace.skipTrivialSources": {
           "type": "boolean",
           "default": true,

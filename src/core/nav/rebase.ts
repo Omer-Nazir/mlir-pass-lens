@@ -104,6 +104,10 @@ function rebasePoint(
       const found = op(point.op);
       return found && { kind: 'exit', op: found };
     }
+    case 'memory': {
+      const found = op(point.op);
+      return found && { kind: 'memory', op: found };
+    }
   }
 }
 

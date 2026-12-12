@@ -41,7 +41,7 @@ import {
 } from '../../core/nav/navState';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
-import type { Value } from '../../core/ssa/graph';
+import type { GraphOptions, Value } from '../../core/ssa/graph';
 import { GraphCache } from '../../core/ssa/graphCache';
 import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
@@ -96,6 +96,11 @@ interface Change {
   state: NavState;
   record?: boolean;
   cursorTo?: number;
+}
+
+/** How a new view builds its graph: whether walks follow memory, as set when it opens. */
+function graphOptions(): GraphOptions {
+  return { memory: readSetting('navigation.memoryFlow', true) };
 }
 
 /** Opens navigation views and keeps them in step with their state and source. */
@@ -530,7 +535,10 @@ export class Navigation implements vscode.Disposable {
     const cursor = editor.selection.active;
     // Single-file dumps: only the dump that holds the cursor is analysed.
     const range = dumpRangeAt(lines, cursor.line);
-    const cache = new GraphCache(lines.slice(range.start, range.end + 1).join('\n'));
+    const cache = new GraphCache(
+      lines.slice(range.start, range.end + 1).join('\n'),
+      graphOptions(),
+    );
     const focus = focusAt(cache.graph, cursor.line - range.start, cursor.character);
     if (!focus) {
       void vscode.window.showInformationMessage(
@@ -553,7 +561,10 @@ export class Navigation implements vscode.Disposable {
     const lines = doc.getText().split(/\r?\n/);
     const cursor = editor.selection.active;
     const range = dumpRangeAt(lines, cursor.line);
-    const cache = new GraphCache(lines.slice(range.start, range.end + 1).join('\n'));
+    const cache = new GraphCache(
+      lines.slice(range.start, range.end + 1).join('\n'),
+      graphOptions(),
+    );
     const label = this.sourceLabel(doc, lines, range.start);
     const view = this.createView({ uri: doc.uri, startLine: range.start, label }, cache, undefined);
     const rawTab = vscode.window.tabGroups.activeTabGroup.activeTab;
@@ -584,7 +595,9 @@ export class Navigation implements vscode.Disposable {
   /** Opens a view on `focus` in a new tab with its own state (Open in New View). */
   async openNewView(from: NavView, focus: Focus): Promise<void> {
     // Its own cache, so a source edit rebuilds and rebases each view once.
-    const cache = new GraphCache(from.graph.structure.scanned.lines.join('\n'));
+    const cache = new GraphCache(from.graph.structure.scanned.lines.join('\n'), {
+      memory: from.graph.memory,
+    });
     await this.open(
       this.createView(from.source, cache, rebaseFocus(from.graph, cache.graph, focus)),
     );
