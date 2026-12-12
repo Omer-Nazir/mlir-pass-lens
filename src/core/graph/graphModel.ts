@@ -81,7 +81,7 @@ export interface GraphModel {
 export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
   const visible = visibleNodes(graph, state);
   const traced = traceOf(graph, state)?.nodes;
-  const focusKey = nodeKey(state.focus.node);
+  const focusKey = state.focus && nodeKey(state.focus.node);
   const ordered = [...visible.values()].sort((a, b) => nodeLine(a) - nodeLine(b) || order(a, b));
 
   const nodes = ordered.map((node): GraphNode => {

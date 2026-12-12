@@ -47,6 +47,10 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
 - **Compare**: _Diff with Previous_, _Diff Before / After_, _Compare Selected_
   (two entries), or _Select for Compare_ then _Compare with Selected_. The
   title-bar toggle strips locations so renumbered `loc(...)` don't show.
+- **Navigation View** (title bar of a raw dump or any `.mlir` editor): turns
+  the dump into a navigation view in its place, all IR shown and nothing
+  marked yet. Hover a value and click _Focus_ to start from it; undo goes back
+  to no focus. _Raw Dump_ in the view's title bar turns it back.
 - **Navigate Value** (Ctrl+Alt+N in any `.mlir` editor): opens a view of the
   value under the cursor with its producers (▲, blue) and consumers (▼, orange),
   with all IR shown; _Collapse IR_ in the title bar folds the rest into gaps,

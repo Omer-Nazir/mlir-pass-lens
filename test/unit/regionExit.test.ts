@@ -176,7 +176,7 @@ describe('leaving a region', () => {
   });
 
   it('walks out through the terminator with All levels', () => {
-    const all = expandLevels(graph, inside(), inside().focus.node, 'consumers', 'all');
+    const all = expandLevels(graph, inside(), inside().focus!.node, 'consumers', 'all');
     const lines = [...visibleNodes(graph, all).values()]
       .map((n) => (n.kind === 'op' ? n.op.startLine : n.value.span.line))
       .sort((a, b) => a - b);
@@ -215,7 +215,7 @@ describe('leaving a region', () => {
   });
 
   it('draws the way out as an exit edge named after the result', () => {
-    const all = expandLevels(graph, inside(), inside().focus.node, 'consumers', 'all');
+    const all = expandLevels(graph, inside(), inside().focus!.node, 'consumers', 'all');
     const model = graphModel(graph, all);
     const label = new Map(model.nodes.map((n) => [n.id, n.label]));
     expect(
@@ -228,7 +228,7 @@ describe('leaving a region', () => {
   it('walks from inside a dispatch out through its store to the users of its result', () => {
     const dispatch = buildGraph(DISPATCH.join('\n'));
     const state = initialState(dispatch, focusAt(dispatch, 4, 5)!); // %4
-    const all = expandLevels(dispatch, state, state.focus.node, 'consumers', 'all');
+    const all = expandLevels(dispatch, state, state.focus!.node, 'consumers', 'all');
     const lines = [...visibleNodes(dispatch, all).values()]
       .map((n) => (n.kind === 'op' ? n.op.startLine : n.value.span.line))
       .sort((a, b) => a - b);

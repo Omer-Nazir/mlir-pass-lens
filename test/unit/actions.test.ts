@@ -72,7 +72,7 @@ describe('navigation actions', () => {
     let state = start(4);
     state = expandProducers(graph, state, at(3, 2)); // point on %2
     state = focusHere(graph, state, focusOfTarget(graph, at(3, 2)));
-    expect(state.focus.value!.name).toBe('%2');
+    expect(state.focus!.value!.name).toBe('%2');
     // %2 is expanded both ways now; the old %3 points are still reachable through %2's consumers.
     expect(visibleLines(state)).toEqual([1, 2, 3, 4, 5]);
     const far = focusHere(graph, state, focusOfTarget(graph, at(6, 2)));
@@ -88,7 +88,7 @@ describe('navigation actions', () => {
 });
 
 describe('expandLevels', () => {
-  const focusNode = (state: NavState) => state.focus.node;
+  const focusNode = (state: NavState) => state.focus!.node;
 
   it('expands producers that many steps deep', () => {
     const initial = start(5); // %4: shows %3 and the return

@@ -95,7 +95,7 @@ describe('rebaseState', () => {
     const edited = ['// note', ...CHAIN];
     const after = buildGraph(edited.join('\n'));
     const moved = rebaseState(before, after, state)!;
-    expect(moved.focus.value!.span.line).toBe(4);
+    expect(moved.focus!.value!.span.line).toBe(4);
     expect(moved.points.size).toBe(state.points.size);
 
     const gone = buildGraph(CHAIN.filter((_, i) => i !== 3).join('\n'));

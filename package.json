@@ -219,6 +219,18 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.openNavigationView",
+        "title": "Navigation View",
+        "category": "MLIR Pass Lens",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "mlirPassLens.showRawDump",
+        "title": "Raw Dump",
+        "category": "MLIR Pass Lens",
+        "icon": "$(file-code)"
+      },
+      {
         "command": "mlirPassLens.collapseIr",
         "title": "Collapse IR",
         "category": "MLIR Pass Lens",
@@ -460,6 +472,14 @@
           "when": "editorLangId == mlir || resourceExtname == .mlir"
         },
         {
+          "command": "mlirPassLens.openNavigationView",
+          "when": "resourceScheme != mlir-pass-lens-nav && (editorLangId == mlir || resourceExtname == .mlir)"
+        },
+        {
+          "command": "mlirPassLens.showRawDump",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
           "command": "mlirPassLens.collapseIr",
           "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.irCollapsed"
         },
@@ -565,7 +585,7 @@
         },
         {
           "command": "mlirPassLens.viewAsGraph",
-          "when": "resourceScheme == mlir-pass-lens-nav"
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus"
         },
         {
           "command": "mlirPassLens.exportGraphSvg",
@@ -704,13 +724,23 @@
           "group": "navigation@1"
         },
         {
+          "command": "mlirPassLens.openNavigationView",
+          "when": "resourceScheme != mlir-pass-lens-nav && (editorLangId == mlir || resourceExtname == .mlir) && !isInDiffEditor",
+          "group": "navigation@0"
+        },
+        {
+          "command": "mlirPassLens.showRawDump",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "navigation@0"
+        },
+        {
           "command": "mlirPassLens.collapseIr",
-          "when": "resourceScheme == mlir-pass-lens-nav && !mlirPassLens.irCollapsed",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus && !mlirPassLens.irCollapsed",
           "group": "navigation@1"
         },
         {
           "command": "mlirPassLens.showAllIr",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus && mlirPassLens.irCollapsed",
           "group": "navigation@1"
         },
         {
@@ -740,7 +770,7 @@
         },
         {
           "command": "mlirPassLens.viewAsGraph",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus",
           "group": "navigation@4"
         },
         {

@@ -411,6 +411,53 @@ export async function run(): Promise<void> {
     await rm(regionFile, { force: true });
   }
 
+  // Navigation View on a raw dump replaces it with a view with no focus; Raw Dump goes back.
+  const raw = await vscode.window.showTextDocument(source);
+  raw.selection = new vscode.Selection(4, 3, 4, 3); // %1
+  await vscode.commands.executeCommand('mlirPassLens.openNavigationView');
+  await settle();
+  const unfocused = vscode.window.activeTextEditor!;
+  const group = vscode.window.tabGroups.activeTabGroup;
+  assert.equal(unfocused.document.uri.scheme, 'mlir-pass-lens-nav');
+  assert.equal(group.activeTab?.label, 'Navigation · chain.mlir');
+  assert.ok(
+    !group.tabs.some(
+      (t) => t.input instanceof vscode.TabInputText && t.input.uri.fsPath === source.uri.fsPath,
+    ),
+    'raw dump replaced',
+  );
+  assert.ok(
+    shownLines().some((l) => l.startsWith('%unused')),
+    'all IR shown',
+  );
+  assert.equal(unfocused.selection.active.line, 5, 'cursor kept (after the header line)');
+  const unfocusedHovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+    'vscode.executeHoverProvider',
+    unfocused.document.uri,
+    new vscode.Position(5, 3),
+  );
+  const offer = unfocusedHovers
+    .flatMap((h) => h.contents)
+    .map((c) => (c instanceof vscode.MarkdownString ? c.value : String(c)))
+    .join('\n');
+  assert.ok(offer.includes('Focus') && !offer.includes('Trace'), offer);
+  assert.ok(!offer.includes('Expand'), offer);
+  await click(offer, 'Focus');
+  await settle();
+  const focusName = () => api.navigation.activeView()?.state.focus?.value?.name;
+  assert.equal(focusName(), '%1');
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
+  assert.equal(focusName(), undefined, 'undo goes back to no focus');
+  await vscode.commands.executeCommand('mlirPassLens.showRawDump');
+  await settle();
+  assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, source.uri.fsPath);
+  assert.equal(vscode.window.activeTextEditor?.selection.active.line, 4);
+  assert.ok(
+    !group.tabs.some((t) => t.label === 'Navigation · chain.mlir'),
+    'the view gave its place back',
+  );
+
   // Close the dump: the pass list empties and a diff of its dumps closes.
   const dumpTabs = () =>
     vscode.window.tabGroups.all

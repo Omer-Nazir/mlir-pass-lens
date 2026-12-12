@@ -120,10 +120,11 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     } else if (!visible.has(nodeKey(target.node))) {
       // A value not in the view (in a gap, hidden, inside a folded body)
       // can still become the focus or be traced to it.
+      // Before there is a focus, there is nothing to trace to.
       md.appendMarkdown(
         [
           link('Focus', 'mlirPassLens.focusHere', at),
-          link('Trace', 'mlirPassLens.traceToFocus', at),
+          ...(view.state.focus ? [link('Trace', 'mlirPassLens.traceToFocus', at)] : []),
         ].join(' · '),
       );
     }
@@ -151,8 +152,9 @@ function appendMenu(
   at: HoverPosition,
 ): void {
   const path = reachedPath(view.graph, view.state, target.node);
-  if (path.length > 0) {
-    const parts = [nodeLabel(view.graph, view.state.focus.node)];
+  const focus = view.state.focus;
+  if (path.length > 0 && focus) {
+    const parts = [nodeLabel(view.graph, focus.node)];
     path.forEach((step, i) => {
       const arrow =
         step.direction === 'producer'

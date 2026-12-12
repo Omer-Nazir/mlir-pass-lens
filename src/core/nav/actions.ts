@@ -63,6 +63,8 @@ function withPoints(
 
 /** Adds expansion points; what they reach is shown again, also nodes the user hid. */
 function expand(graph: SsaGraph, state: NavState, add: Point[]): NavState {
+  // Nothing is reached before there is a focus to reach it from.
+  if (!state.focus) return state;
   const next = withPoints(state, add);
   const reached = new Set(add.flatMap((p) => pointTargets(graph, p)).map(nodeKey));
   if (![...state.hidden.keys()].some((k) => reached.has(k))) return next;
@@ -97,7 +99,7 @@ function exitPoints(graph: SsaGraph, node: Node): Point[] {
 /** Hide: the node goes to a gap, with what is reached only through it. The focus can't be hidden. */
 export function hideNode(state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
-  if (key === nodeKey(state.focus.node) || state.hidden.has(key)) return state;
+  if (!state.focus || key === nodeKey(state.focus.node) || state.hidden.has(key)) return state;
   return { ...state, hidden: new Map([...state.hidden, [key, target.node]]) };
 }
 
@@ -108,8 +110,9 @@ export function hideNode(state: NavState, target: Target): NavState {
 export function canOpenRegion(state: NavState, node: Node): boolean {
   if (node.kind !== 'op' || bodyOpCount(node.op) === 0) return false;
   const key = nodeKey(node);
-  if (state.opened.has(key)) return false;
-  return !enclosingOps(state.focus.node).some((op) => nodeKey({ kind: 'op', op }) === key);
+  const { focus } = state;
+  if (!focus || state.opened.has(key)) return false;
+  return !enclosingOps(focus.node).some((op) => nodeKey({ kind: 'op', op }) === key);
 }
 
 /** Open Region: the op's body is shown, the way expanded points are. */
@@ -241,6 +244,7 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
 
 /** Reset View: the current focus back in its initial state. */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
+  if (!state.focus) return state;
   return {
     ...state,
     points: initialPoints(graph, state.focus.node),
@@ -312,13 +316,15 @@ export function traceOptions(
   target: Node,
   skipTrivialSources: boolean,
 ): TraceOptions {
-  const role = computeRoles(graph, state.focus.node).get(nodeKey(target));
+  const focus = state.focus?.node;
+  if (!focus) return { kind: 'none' };
+  const role = computeRoles(graph, focus).get(nodeKey(target));
   if (role === 'focus') return { kind: 'none' };
   if (role === 'producer' || role === 'consumer') {
     return { kind: 'directed', state: { ...state, trace: { kind: 'directed', target } } };
   }
   const options = (['source', 'meeting'] as const).flatMap((question) => {
-    const pick = candidatesOf(graph, state.focus.node, target, question, skipTrivialSources)[0];
+    const pick = candidatesOf(graph, focus, target, question, skipTrivialSources)[0];
     if (!pick) return [];
     const trace: TraceSpec = { kind: question, target, pick, skipTrivialSources };
     return [{ question, state: { ...state, trace } }];
@@ -377,7 +383,7 @@ export function applicableActions(
     collapseProducers: changes(collapseProducers(state, onNode)),
     collapseOperand: changes(collapseOperand(state, target)),
     collapseConsumers: changes(collapseConsumers(graph, state, target)),
-    notFocus: nodeKey(target.node) !== nodeKey(state.focus.node),
+    notFocus: !state.focus || nodeKey(target.node) !== nodeKey(state.focus.node),
     onOperand: target.operand !== undefined,
     openRegion: canOpenRegion(state, target.node),
     closeRegion: state.opened.has(nodeKey(target.node)),

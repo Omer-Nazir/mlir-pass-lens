@@ -22,11 +22,14 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     return found && { kind: 'argument', value: found };
   };
 
-  const focusNode = node(state.focus.node);
-  if (!focusNode) return undefined;
-  const focusValue = state.focus.value && value(state.focus.value);
-  if (state.focus.value && !focusValue) return undefined;
-  const focus: Focus = { node: focusNode, value: focusValue };
+  let focus: Focus | undefined;
+  if (state.focus) {
+    const focusNode = node(state.focus.node);
+    if (!focusNode) return undefined;
+    const focusValue = state.focus.value && value(state.focus.value);
+    if (state.focus.value && !focusValue) return undefined;
+    focus = { node: focusNode, value: focusValue };
+  }
 
   const points = new Map<string, Point>();
   for (const point of state.points.values()) {
@@ -49,7 +52,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     points,
     hidden,
     opened,
-    trace: rebaseTrace(to, focus, state.trace, node),
+    trace: focus && rebaseTrace(to, focus, state.trace, node),
   };
 }
 

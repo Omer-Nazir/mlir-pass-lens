@@ -22,7 +22,7 @@ describe('layoutGraph', () => {
   it('places every node and routes every edge downwards', async () => {
     const graph = buildGraph(TEXT.join('\n'));
     let state = initialState(graph, focusAt(graph, 1, 3)!);
-    state = expandLevels(graph, state, state.focus.node, 'consumers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     const model = graphModel(graph, state);
     const layout = await layoutGraph(model, () => ({ width: 120, height: 24 }), new ELK());
     expect([...layout.boxes.keys()].sort()).toEqual(model.nodes.map((n) => n.id).sort());
@@ -71,7 +71,7 @@ describe('layoutGraph', () => {
     });
     const on = (line: number) => ({ node: op(line), value: undefined, operand: undefined });
     let state = initialState(graph, focusAt(graph, 1, 3)!);
-    state = expandLevels(graph, state, state.focus.node, 'consumers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     state = openRegion(openRegion(state, on(2)), on(5));
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
@@ -148,8 +148,8 @@ describe('layoutGraph', () => {
       operand: undefined,
     });
     let state = initialState(graph, focusAt(graph, 1, 3)!);
-    state = expandLevels(graph, state, state.focus.node, 'consumers', 'all');
-    state = expandLevels(graph, state, state.focus.node, 'producers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = openRegion(openRegion(openRegion(state, on(2)), on(4)), on(9));
     const model = graphModel(graph, state);
     const layout = await layoutGraph(

@@ -24,7 +24,8 @@ export interface Focus {
 
 /** The state of a navigation view. Treated as immutable. */
 export interface NavState {
-  focus: Focus;
+  /** Undefined until one is chosen: the view shows all IR with nothing marked. */
+  focus: Focus | undefined;
   /** Producer and consumer expansion points, by point key. */
   points: ReadonlyMap<string, Point>;
   /** At most one trace; its ops are derived, not expansion points. */
@@ -42,10 +43,13 @@ export function focusOnValue(value: Value): Focus {
 /** Whether two states show the same thing; a change that keeps the state needs no undo entry. */
 export function sameState(a: NavState, b: NavState): boolean {
   if (a === b) return true;
-  if (a.focus.value !== b.focus.value) return false;
-  if (!sameTrace(a.trace, b.trace)) return false;
-  if (nodeKey(a.focus.node) !== nodeKey(b.focus.node) || a.points.size !== b.points.size)
+  if (!a.focus || !b.focus) {
+    if (a.focus !== b.focus) return false;
+  } else if (a.focus.value !== b.focus.value || nodeKey(a.focus.node) !== nodeKey(b.focus.node)) {
     return false;
+  }
+  if (!sameTrace(a.trace, b.trace)) return false;
+  if (a.points.size !== b.points.size) return false;
   if (a.hidden.size !== b.hidden.size || [...a.hidden.keys()].some((k) => !b.hidden.has(k)))
     return false;
   if (a.opened.size !== b.opened.size || [...a.opened.keys()].some((k) => !b.opened.has(k)))
@@ -62,10 +66,10 @@ export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> 
   return points;
 }
 
-export function initialState(graph: SsaGraph, focus: Focus): NavState {
+export function initialState(graph: SsaGraph, focus: Focus | undefined): NavState {
   return {
     focus,
-    points: initialPoints(graph, focus.node),
+    points: focus ? initialPoints(graph, focus.node) : new Map(),
     trace: undefined,
     hidden: new Map(),
     opened: new Map(),
@@ -84,8 +88,9 @@ const traces = new WeakMap<NavState, Trace | undefined>();
 
 /** The state's trace, derived once per state; undefined when there is none (or it no longer connects). */
 export function traceOf(graph: SsaGraph, state: NavState): Trace | undefined {
-  if (!state.trace) return undefined;
-  if (!traces.has(state)) traces.set(state, computeTrace(graph, state.focus.node, state.trace));
+  const { focus } = state;
+  if (!state.trace || !focus) return undefined;
+  if (!traces.has(state)) traces.set(state, computeTrace(graph, focus.node, state.trace));
   return traces.get(state);
 }
 
@@ -131,6 +136,8 @@ function reach(graph: SsaGraph, state: NavState): Reach {
 }
 
 function search(graph: SsaGraph, state: NavState): Reach {
+  const focus = state.focus?.node;
+  if (!focus) return { nodes: new Map(), via: new Map() };
   const byOwner = new Map<string, Point[]>();
   for (const point of state.points.values()) {
     const owner = nodeKey(pointOwner(point));
@@ -138,12 +145,12 @@ function search(graph: SsaGraph, state: NavState): Reach {
     if (list) list.push(point);
     else byOwner.set(owner, [point]);
   }
-  const visible = new Map<string, Node>([[nodeKey(state.focus.node), state.focus.node]]);
+  const visible = new Map<string, Node>([[nodeKey(focus), focus]]);
   const via = new Map<string, Step & { from: Node }>();
   // Breadth-first from the focus, so each node is reached by a shortest path.
   // Traced nodes are starting points too, so expansion points on them work;
   // they join after the focus's own search, so the focus keeps credit.
-  const queue = [state.focus.node];
+  const queue = [focus];
   const traced = [...(traceOf(graph, state)?.nodes.values() ?? [])];
   for (let i = 0; ; i++) {
     if (i === queue.length) {
@@ -151,7 +158,7 @@ function search(graph: SsaGraph, state: NavState): Reach {
         const key = nodeKey(node);
         if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, node);
-        via.set(key, { node, direction: 'trace', from: state.focus.node });
+        via.set(key, { node, direction: 'trace', from: focus });
         queue.push(node);
       }
       if (i === queue.length) break;

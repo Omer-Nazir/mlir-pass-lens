@@ -35,6 +35,6 @@ describe('reachedPath', () => {
       'producer',
       'producer',
     ]);
-    expect(reachedPath(graph, state, state.focus.node)).toEqual([]);
+    expect(reachedPath(graph, state, state.focus!.node)).toEqual([]);
   });
 });

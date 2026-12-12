@@ -27,7 +27,7 @@ function node(model: GraphModel, label: string) {
 }
 
 function all(graph: SsaGraph, state: NavState, way: 'producers' | 'consumers'): NavState {
-  return expandLevels(graph, state, state.focus.node, way, 'all');
+  return expandLevels(graph, state, state.focus!.node, way, 'all');
 }
 
 describe('graphModel', () => {

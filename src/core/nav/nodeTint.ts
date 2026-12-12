@@ -39,9 +39,12 @@ const PLAIN: Tint = { role: 'plain', level: undefined };
  * off that path.
  */
 export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
-  const role = roleOf(computeRoles(graph, state.focus.node), node);
+  const focus = state.focus?.node;
+  // Without a focus nothing is marked.
+  if (!focus) return PLAIN;
+  const role = roleOf(computeRoles(graph, focus), node);
   if (role !== 'related') {
-    return { role, level: computeLevels(graph, state.focus.node).get(nodeKey(node)) };
+    return { role, level: computeLevels(graph, focus).get(nodeKey(node)) };
   }
   const inBody = regionTints(graph, state).get(nodeKey(node));
   if (inBody) return inBody;
@@ -60,10 +63,12 @@ function regionTints(graph: SsaGraph, state: NavState): Map<string, Tint> {
   if (cached) return cached;
   const tints = new Map<string, Tint>();
   byState.set(state, tints);
+  const focus = state.focus?.node;
+  if (!focus) return tints;
   const tintOf = (node: Node): Tint => {
-    const role = roleOf(computeRoles(graph, state.focus.node), node);
+    const role = roleOf(computeRoles(graph, focus), node);
     if (role !== 'related') {
-      return { role, level: computeLevels(graph, state.focus.node).get(nodeKey(node)) };
+      return { role, level: computeLevels(graph, focus).get(nodeKey(node)) };
     }
     return tints.get(nodeKey(node)) ?? PLAIN;
   };
