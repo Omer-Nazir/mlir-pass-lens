@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to MLIR Pass Lens are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [1.0.0] - 2026-12-12
+
+First release.
+
+### Added
+
+- Open a pass dump from a single file or a folder tree, from the view, the
+  Command Palette or the Explorer; recent dumps, and the dump open at close
+  reopens with the window.
+- Pass list with Before and After paired, grouped flat, by scope, by phase
+  (IREE phases, or your own with `mlirPassLens.phaseProfiles`), or by phase
+  then scope; unchanged passes hidden on request, a filter, and _Save Pass
+  As…_.
+- Compare: diff with the previous pass, Before / After, or any two passes,
+  with locations stripped on request.
+- Navigation view: follow a value through its producers and consumers level
+  by level, with focus, trace to focus, hide, undo and redo, region opening,
+  and scrollbar marks.
+- Next Pass / Previous Pass: the same view on the neighbouring dump, matched
+  by `loc(...)` when the dump has locations.
+- Data through memory: after bufferization, producers and consumers follow
+  writes and reads of memref buffers (`mlirPassLens.navigation.memoryFlow`).
+- Graph view: the navigation view drawn as a data-flow graph that follows
+  every change, with region boxes, expand arrows, a code panel, and SVG and
+  PNG export.
+- _Show Dump Flags_: a guide to the flags that make the best dumps.
+
+[1.0.0]: https://github.com/omernazir-10xe/mlir-pass-lens/releases/tag/v1.0.0
