@@ -1,19 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { OP_NAME_LIMIT, shortOpName } from '../../src/core/graph/shortOpName';
+import { shortOpName } from '../../src/core/graph/shortOpName';
 
 describe('shortOpName', () => {
   it('keeps a short name whole', () => {
     expect(shortOpName('flow.dispatch.workgroups')).toBe('flow.dispatch.workgroups');
   });
 
-  it('cuts a long one in the middle, keeping its start and its end', () => {
-    const short = shortOpName('iree_tensor_ext.compute_barrier.start');
-    expect(short).toBe('iree_ten…e_barrier.start');
-    expect(short).toHaveLength(OP_NAME_LIMIT);
-    expect(shortOpName('hal.interface.binding.subspan')).toBe('hal.inte…binding.subspan');
+  it('keeps the end of a long one, from the first whole part that fits', () => {
+    expect(shortOpName('iree_tensor_ext.compute_barrier.start')).toBe('…compute_barrier.start');
+    expect(shortOpName('hal.interface.binding.subspan')).toBe('…binding.subspan');
   });
 
-  it('fits any limit', () => {
-    expect(shortOpName('abcdefghij', 5)).toBe('ab…ij');
+  it('cuts a last part too long to fit at the limit', () => {
+    expect(shortOpName('iree_tensor_ext.dispatch.workgroup_count_from_slice')).toBe(
+      '…kgroup_count_from_slice',
+    );
+    expect(shortOpName('abcdefghij', 5)).toBe('…ghij');
   });
 });
