@@ -5,21 +5,37 @@ any two, and follow a value through its producers and consumers. Works on plain
 text from `mlir-opt`, IREE, Triton, torch-mlir and the like; no MLIR toolchain
 needed.
 
-## Producing dumps
+## Install
+
+Download `mlir-pass-lens.vsix` from the
+[latest release](https://github.com/omernazir-10xe/mlir-pass-lens/releases/latest),
+then in VS Code open the Extensions view, click its `…` menu and choose
+_Install from VSIX…_, or run:
 
 ```sh
-# One file (add --mlir-print-ir-before-all for Before/After pairs,
-# --mlir-print-ir-after-change to print only passes that changed the IR)
-mlir-opt input.mlir --pass-pipeline=... \
-  --mlir-print-ir-after-all --mlir-disable-threading > dump.mlir 2>&1
-
-# A folder tree, one file per pass
-iree-compile model.mlir --iree-hal-target-device=local \
-  --mlir-print-ir-after-all --mlir-print-ir-tree-dir=out/ir -o model.vmfb
+code --install-extension mlir-pass-lens.vsix
 ```
 
-`--mlir-disable-threading` keeps dumps for different functions in a reliable
-order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
+Needs VS Code 1.90 or later.
+
+## Producing dumps
+
+MLIR prints pass dumps to stderr, so send stderr to the file. These flags give
+every pass in the order it ran, with locations (so _Next Pass_ / _Previous
+Pass_ match ops by `loc(...)`) and without big constants. One file:
+
+```sh
+iree-compile model.mlir -o model.vmfb --mlir-print-ir-after-all --mlir-disable-threading --mlir-print-debuginfo --mlir-elide-elementsattrs-if-larger=16 2> dump.mlir
+```
+
+A folder, one file per pass (open it with _Open Dump Folder…_):
+
+```sh
+iree-compile model.mlir -o model.vmfb --mlir-print-ir-after-all --mlir-disable-threading --mlir-print-debuginfo --mlir-elide-elementsattrs-if-larger=16 --mlir-print-ir-tree-dir=out/ir
+```
+
+With `mlir-opt`, put the same flags after `input.mlir --pass-pipeline=...`.
+_Show Dump Flags_ in the extension lists every flag and what it gives.
 
 ## Features
 
@@ -146,3 +162,9 @@ nodes in about a second, as fast as dagre or faster, and unlike dagre it
 handles nested graphs well, which region bodies need. It is bundled
 into the graph webview's script (about 1.5 MB) and loaded only when a graph
 opens, never when the extension activates.
+
+## License
+
+Apache License 2.0; see [LICENSE](https://github.com/omernazir-10xe/mlir-pass-lens/blob/main/LICENSE) and [NOTICE](https://github.com/omernazir-10xe/mlir-pass-lens/blob/main/NOTICE). The graph
+view bundles elkjs under the Eclipse Public License 2.0; see
+[THIRD_PARTY_NOTICES.md](https://github.com/omernazir-10xe/mlir-pass-lens/blob/main/THIRD_PARTY_NOTICES.md).
