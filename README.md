@@ -100,7 +100,9 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   splitting below the strip to each use; unused arguments dimmed; click a
   name to select it), and values leaving through the bottom; its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
   redo the view. _Export
-  SVG…_ in the graph's title bar saves the whole graph, colours included.
+  SVG…_ and _Export PNG…_ in the graph's title bar save the whole graph,
+  colours included (the PNG at twice the size, less for a graph too large
+  for one image).
   Above 1,000 nodes the graph asks before drawing, since laying it out takes
   a few seconds; a graph too large to show whole opens around the focus.
 

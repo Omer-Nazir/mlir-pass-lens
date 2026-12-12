@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
+import type { ExportFormat } from '../../core/graph/graphMessages';
 import { errorText } from '../session';
 import type { NavView } from '../nav/navView';
 import { GraphPanel } from './graphPanel';
@@ -20,7 +21,12 @@ export class GraphPanels implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
         this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
       ),
-      vscode.commands.registerCommand('mlirPassLens.exportGraphSvg', () => this.exportActive()),
+      vscode.commands.registerCommand('mlirPassLens.exportGraphSvg', () =>
+        this.exportActive('svg'),
+      ),
+      vscode.commands.registerCommand('mlirPassLens.exportGraphPng', () =>
+        this.exportActive('png'),
+      ),
       // Ctrl+Z / Ctrl+Y while a graph has the keyboard: its view's undo and redo.
       vscode.commands.registerCommand('mlirPassLens.graphUndo', () =>
         this.activePanel()?.stepHistory('undo'),
@@ -51,14 +57,15 @@ export class GraphPanels implements vscode.Disposable {
     return [...this.panels.values()].find((p) => p.active);
   }
 
-  /** Export SVG: the active graph, as drawn, to a file the user picks. */
-  private async exportActive(): Promise<void> {
+  /** Export SVG or PNG: the active graph, as drawn, to a file the user picks. */
+  private async exportActive(format: ExportFormat): Promise<void> {
     const panel = this.activePanel();
     if (!panel) return;
+    const what = `Export ${format.toUpperCase()}`;
     // What is on screen now, before the dialog: the view may change meanwhile.
-    const svg = await panel.requestSvg();
-    if (svg === undefined) {
-      void vscode.window.showErrorMessage('Export SVG failed: the graph has not been drawn.');
+    const data = await panel.requestExport(format);
+    if (data === undefined) {
+      void vscode.window.showErrorMessage(`${what} failed: the graph has not been drawn.`);
       return;
     }
     const source = panel.view.source.uri;
@@ -66,20 +73,21 @@ export class GraphPanels implements vscode.Disposable {
       source.scheme === 'file'
         ? vscode.Uri.joinPath(source, '..')
         : (vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir()));
-    // `%3 · canonicalize.mlir` becomes `3-canonicalize.svg`.
+    // `%3 · canonicalize.mlir` becomes `3-canonicalize.svg` (or `.png`).
     const name = basename(panel.view.uri.path, '.mlir')
       .replace(/[^\w.-]+/g, '-')
       .replace(/^-|-$/g, '');
     const target = await vscode.window.showSaveDialog({
-      title: 'Export SVG',
-      defaultUri: vscode.Uri.joinPath(folder, `${name || 'graph'}.svg`),
-      filters: { 'SVG image': ['svg'] },
+      title: what,
+      defaultUri: vscode.Uri.joinPath(folder, `${name || 'graph'}.${format}`),
+      filters: { [`${format.toUpperCase()} image`]: [format] },
     });
     if (!target) return;
+    const bytes = format === 'svg' ? new TextEncoder().encode(data) : Buffer.from(data, 'base64');
     try {
-      await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(svg));
+      await vscode.workspace.fs.writeFile(target, bytes);
     } catch (error) {
-      void vscode.window.showErrorMessage(`Export SVG failed: ${errorText(error)}`);
+      void vscode.window.showErrorMessage(`${what} failed: ${errorText(error)}`);
     }
   }
 

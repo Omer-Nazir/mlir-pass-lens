@@ -3,6 +3,7 @@ import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import type { BadgeWay } from '../core/nav/actions';
 import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
 import { CodePanel } from './codePanel';
+import { exportPng } from './exportPng';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
@@ -229,9 +230,13 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (code && node) codePanel.show(code, node.label);
     else codePanel.hide();
   } else if (message?.type === 'export') {
-    void drawing.then(() => {
+    const { format } = message;
+    void drawing.then(async () => {
       // Nothing drawn (the layout failed, or the graph is too large): no reply, and the extension says so.
-      if (shown) api.postMessage({ type: 'exported', svg: exportSvg(svg, layer, shown.layout) });
+      if (!shown) return;
+      const text = exportSvg(svg, layer, shown.layout);
+      const data = format === 'svg' ? text : await exportPng(text, shown.layout);
+      if (data !== undefined) api.postMessage({ type: 'exported', format, data });
     });
   }
 });

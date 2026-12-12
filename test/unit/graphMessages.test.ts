@@ -29,8 +29,13 @@ describe('graph messages', () => {
     expect(parseToWebview(json)?.type).toBe('show');
   });
 
-  it('accepts a request for the SVG and a size warning', () => {
-    expect(parseToWebview({ type: 'export' })).toEqual({ type: 'export' });
+  it('accepts a request for an export and a size warning', () => {
+    expect(parseToWebview({ type: 'export', format: 'png' })).toEqual({
+      type: 'export',
+      format: 'png',
+    });
+    expect(parseToWebview({ type: 'export' })).toBeUndefined();
+    expect(parseToWebview({ type: 'export', format: 'jpg' })).toBeUndefined();
     expect(parseToWebview({ type: 'tooLarge', nodes: 2980, limit: 1000 })).toEqual({
       type: 'tooLarge',
       nodes: 2980,
@@ -68,11 +73,13 @@ describe('graph messages', () => {
       id: 'op:3',
     });
     expect(parseFromWebview({ type: 'select', id: 3 })).toBeUndefined();
-    expect(parseFromWebview({ type: 'exported', svg: '<svg/>' })).toEqual({
+    expect(parseFromWebview({ type: 'exported', format: 'svg', data: '<svg/>' })).toEqual({
       type: 'exported',
-      svg: '<svg/>',
+      format: 'svg',
+      data: '<svg/>',
     });
-    expect(parseFromWebview({ type: 'exported' })).toBeUndefined();
+    expect(parseFromWebview({ type: 'exported', format: 'png' })).toBeUndefined();
+    expect(parseFromWebview({ type: 'exported', format: 'gif', data: '' })).toBeUndefined();
     expect(parseFromWebview({ type: 'drawAnyway' })).toEqual({ type: 'drawAnyway' });
     expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();

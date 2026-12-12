@@ -277,6 +277,7 @@ export async function run(): Promise<void> {
   assert.ok(nodeIds().includes(producer.id), 'back after undo in the graph');
   // Export SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
   const svgFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.svg`);
+  const pngFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.png`);
   let offered: vscode.SaveDialogOptions | undefined;
   window.showSaveDialog = async (options) => {
     offered = options;
@@ -290,9 +291,21 @@ export async function run(): Promise<void> {
     assert.ok(exported.includes('%0 = arith.addf'), 'node labels exported');
     assert.ok(!exported.includes('var(--'), 'theme colours resolved');
     assert.equal(basename(offered!.defaultUri!.path), '1-chain.svg');
+    // Export PNG: the same drawing as an image, twice the SVG's size.
+    window.showSaveDialog = async (options) => {
+      offered = options;
+      return vscode.Uri.file(pngFile);
+    };
+    await vscode.commands.executeCommand('mlirPassLens.exportGraphPng');
+    const png = await readFile(pngFile);
+    assert.deepEqual([...png.subarray(1, 4)], [0x50, 0x4e, 0x47], 'a PNG file');
+    const svgWidth = Number(/width="(\d+)"/.exec(exported)?.[1]);
+    assert.equal(png.readUInt32BE(16), 2 * svgWidth, 'twice the SVG width');
+    assert.equal(basename(offered!.defaultUri!.path), '1-chain.png');
   } finally {
     window.showSaveDialog = showSaveDialog;
     await rm(svgFile, { force: true });
+    await rm(pngFile, { force: true });
   }
   const viewTab = vscode.window.tabGroups.all
     .flatMap((g) => g.tabs)

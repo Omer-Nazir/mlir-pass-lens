@@ -11,6 +11,14 @@ const SHAPE_STYLES = [
 const TEXT_STYLES = ['fill', 'font-family', 'font-size'] as const;
 const MARGIN = 16;
 
+/** The exported file's size: the whole graph and a margin around it. */
+export function exportedSize(size: { width: number; height: number }): {
+  width: number;
+  height: number;
+} {
+  return { width: Math.ceil(size.width + 2 * MARGIN), height: Math.ceil(size.height + 2 * MARGIN) };
+}
+
 /**
  * The drawn graph as a standalone SVG file: all of it, not just what the
  * window shows, with every theme colour and font resolved to a value (CSS
@@ -22,8 +30,7 @@ export function exportSvg(
   size: { width: number; height: number },
 ): string {
   const copy = document.createElementNS(SVG_NS, 'svg');
-  const width = Math.ceil(size.width + 2 * MARGIN);
-  const height = Math.ceil(size.height + 2 * MARGIN);
+  const { width, height } = exportedSize(size);
   copy.setAttribute('xmlns', SVG_NS);
   copy.setAttribute('width', String(width));
   copy.setAttribute('height', String(height));
@@ -59,6 +66,8 @@ function resolved(original: Element): Element {
         : [];
   for (const name of names) clone.setAttribute(name, style.getPropertyValue(name));
   for (const child of original.childNodes) {
+    // Expand arrows are controls, shown on hover, not part of the picture.
+    if (child instanceof Element && child.classList.contains('way')) continue;
     if (child instanceof Element) clone.append(resolved(child));
     else if (child.nodeType === Node.TEXT_NODE) clone.append(child.textContent ?? '');
   }
