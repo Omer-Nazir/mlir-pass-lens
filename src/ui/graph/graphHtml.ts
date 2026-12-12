@@ -49,6 +49,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
 #graph .edge-binding, #graph .edge-exit { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }
+#graph .edge-memory { stroke-dasharray: 8 3 2 3; }
 #graph .arrow-head { fill: var(--vscode-descriptionForeground); }
 #graph .edge.linked { stroke: var(--vscode-editor-foreground); stroke-width: 2; }
 #graph .arrow-head.linked { fill: var(--vscode-editor-foreground); }

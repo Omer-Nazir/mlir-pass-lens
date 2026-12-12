@@ -128,6 +128,12 @@ export function drawScene(
     path.dataset['index'] = String(index);
     path.setAttribute('d', pathOf(edge.points));
     path.setAttribute('class', `edge edge-${edge.kind}`);
+    if (edge.kind === 'memory') {
+      // Which buffer: the pointer on the line names it.
+      const title = document.createElementNS(SVG_NS, 'title');
+      title.textContent = `${edge.value} through memory`;
+      path.append(title);
+    }
     if (through.has(edge.target)) path.dataset['through'] = '';
     else path.setAttribute('marker-end', 'url(#arrow)');
     edges.append(path);

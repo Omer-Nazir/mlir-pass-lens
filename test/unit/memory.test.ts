@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { graphModel } from '../../src/core/graph/graphModel';
 import { expandConsumers } from '../../src/core/nav/actions';
 import { computeRoles, consumerPoints, producerNeighbours } from '../../src/core/nav/dataflow';
 import { initialState, visibleNodes } from '../../src/core/nav/navState';
@@ -87,6 +88,14 @@ describe('memory in navigation', () => {
     let state = initialState(g, { node: store(g), value: undefined });
     state = expandConsumers(g, state, { node: store(g), value: undefined, operand: undefined });
     expect(visibleNodes(g, state).has(`op:${load(g).op.id}`)).toBe(true);
+    // The graph draws it as a memory edge named after the buffer.
+    const edge = graphModel(g, state).edges.find((e) => e.kind === 'memory');
+    expect(edge).toEqual({
+      source: `op:${store(g).op.id}`,
+      target: `op:${load(g).op.id}`,
+      kind: 'memory',
+      value: '%m',
+    });
   });
 
   it('follows SSA edges only when memory is left out', () => {

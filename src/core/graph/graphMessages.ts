@@ -107,7 +107,13 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
-const EDGE_KINDS: readonly unknown[] = ['use', 'binding', 'capture', 'exit'] satisfies EdgeKind[];
+const EDGE_KINDS: readonly unknown[] = [
+  'use',
+  'binding',
+  'capture',
+  'exit',
+  'memory',
+] satisfies EdgeKind[];
 
 function isModel(value: unknown): value is GraphModel {
   return (

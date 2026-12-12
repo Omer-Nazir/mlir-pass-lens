@@ -5,6 +5,7 @@ import {
   consumerPoints,
   type Node,
   nodeKey,
+  memoryWriters,
   nodeLine,
   nodeOfValue,
   nodeOpName,
@@ -50,9 +51,10 @@ export interface GraphNode {
  * `use`: an operand. `binding`: a region argument standing for an operand
  * (`ins`/`outs`, a dispatch's operands, `iter_args`). `capture`: a value
  * used inside an op's region but defined outside it. `exit`: a terminator
- * handing a value out of its region to the owner's result.
+ * handing a value out of its region to the owner's result. `memory`: an op
+ * reading a buffer another op wrote before it (`value` names the buffer).
  */
-export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit';
+export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'memory';
 
 /** Data flows from `source` to `target`. */
 export interface GraphEdge {
@@ -119,6 +121,8 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     for (const value of info.operands) if (value) add(value, id, 'use');
     // A value that is also a plain operand already has its arrow.
     for (const value of info.captures) add(value, id, 'capture');
+    for (const dep of memoryWriters(graph, node.op))
+      link(nodeKey({ kind: 'op', op: dep.op }), id, 'memory', dep.buffer);
     const exit = regionExit(graph, node.op);
     // Named after the result it becomes, one arrow per result.
     for (const result of exit?.results ?? [])

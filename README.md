@@ -91,7 +91,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   the view, including undo and source edits, and closes with the view. Dashed
   edges bind a region argument to its operand, or lead a value out of its
   region to the owner's result; dotted edges lead a value into the region
-  that captures it. After a change, nodes that moved glide to their new
+  that captures it; dash-dotted edges carry data through a memref buffer
+  (see below). After a change, nodes that moved glide to their new
   place and new ones fade in (up to 1,000 nodes, and not with reduced
   motion). Drag to pan, scroll to zoom. The selected node is green, its
   producers blue and its consumers orange; everything else is uncoloured.
@@ -116,11 +117,21 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   Above 1,000 nodes the graph asks before drawing, since laying it out takes
   a few seconds; a graph too large to show whole opens around the focus.
 
-## Limitation
+## Data through memory
 
-Navigation follows SSA def-use edges only. Data that flows through memory is not
-tracked: an op that reads a memref does not depend on the op that wrote into it,
-which matters after bufferization.
+After bufferization, data flows through memref buffers as well as SSA
+values. Navigation follows both: an op reading a buffer has the op that last
+wrote it before it (in the text) among its producers, and a writer has the
+ops reading its writes among its consumers, even without results. A buffer
+is a memref value together with its views (`memref.subview`, casts,
+`assume_alignment`, `expand_shape`/`collapse_shape`, …) and the loop
+arguments bound to it; parts of one buffer are not told apart. Writes are
+`outs(...)` operands (also read, as a matmul accumulates) and the
+destinations of `memref.store`, `memref.copy`, `vector.transfer_write`,
+`vector.store` and the like; other uses read. A write inside a loop counts as
+the loop's, seen from beside it. The hover on an op names the buffers; the
+graph draws these edges dash-dotted. Turn it off with
+`mlirPassLens.navigation.memoryFlow`.
 
 ## Settings
 
