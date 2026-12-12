@@ -126,8 +126,8 @@ function addContext(context: Set<number>, from: Block | undefined): void {
   }
 }
 
-/** Alias definitions used by the shown lines, including aliases those definitions use. */
-function usedAliases(graph: SsaGraph, shown: ReadonlySet<number>): number[] {
+/** Lines of the alias definitions the shown lines use, including aliases those definitions use. */
+export function usedAliases(graph: SsaGraph, shown: ReadonlySet<number>): number[] {
   const { clean, aliases } = graph.structure.scanned;
   if (aliases.length === 0) return [];
   const byName = new Map(aliases.map((a) => [a.name, a]));

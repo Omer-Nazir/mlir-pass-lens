@@ -2,6 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js';
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import type { BadgeWay } from '../core/nav/actions';
 import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
+import { CodePanel } from './codePanel';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind } from './nodeColors';
@@ -38,6 +39,7 @@ const guard = new SizeGuard(document.body, (nodes) => {
   api.postMessage({ type: 'drawAnyway' });
 });
 const menu = new NodeMenu(document.body, (message) => api.postMessage(message));
+const codePanel = new CodePanel(document.body);
 const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);
@@ -47,6 +49,7 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
     const box = focus === undefined ? undefined : shown?.layout.boxes.get(focus);
     select(focus);
     if (box) panZoom.centre(centre(box));
+    if (focus !== undefined) api.postMessage({ type: 'select', id: focus });
     return;
   }
   const on = (selector: string) => target instanceof Element && target.closest(selector) !== null;
@@ -136,6 +139,8 @@ async function show(model: GraphModel): Promise<void> {
     // A new focus is selected; otherwise the selection stays while it is shown.
     const keep = focus === focusOf(previous?.model) && model.nodes.some((n) => n.id === selected);
     select(keep ? selected : focus);
+    // Code of a node no longer drawn would be about nothing on screen.
+    if (!model.nodes.some((n) => n.id === codePanel.id)) codePanel.hide();
     setStatus('');
     const after = focus === undefined ? undefined : layout.boxes.get(focus);
     if (!previous) {
@@ -202,6 +207,11 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     setStatus('');
     tooltip.hide();
     guard.show(message.nodes, message.limit);
+  } else if (message?.type === 'code') {
+    const { code } = message;
+    const node = code && shown?.model.nodes.find((n) => n.id === code.id);
+    if (code && node) codePanel.show(code, node.label);
+    else codePanel.hide();
   } else if (message?.type === 'export') {
     void drawing.then(() => {
       // Nothing drawn (the layout failed, or the graph is too large): no reply, and the extension says so.

@@ -77,15 +77,21 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   meeting point.
 - **View as Graph** (title bar of a navigation view, or the Command Palette):
   draws what the view shows as a data-flow graph beside it, producers above,
-  consumers below, in the same colours and badges. It follows every change in
+  consumers below. It follows every change in
   the view, including undo and source edits, and closes with the view. Dashed
   edges bind a region argument to its operand, or lead a value out of its
   region to the owner's result; dotted edges lead a value into the region
   that captures it. After a change, nodes that moved glide to their new
   place and new ones fade in (up to 1,000 nodes, and not with reduced
-  motion). Drag to pan, scroll to zoom. Click a node to put the view's
-  cursor on it; hover it for its full text and types. Its ▲ /
-  ▼ badge expands or collapses it as in the text view; right-click it for
+  motion). Drag to pan, scroll to zoom. The selected node is green, its
+  producers blue and its consumers orange; everything else is uncoloured.
+  At first the focus is selected. Click a node to select it: if the
+  navigation view is visible beside the graph, its cursor goes to the node;
+  otherwise a panel below the graph shows the node's code and the alias
+  definitions it uses. Click empty space to select the focus again. Hover a
+  node for its full text and types. The small arrow above a node expands or
+  collapses its producers, the one below its consumers (filled while
+  expanded); right-click it for
   Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
   Levels. An op with a region carries ⊞; clicking it opens the region as a
   box around the op's body, its arguments along the top and values leaving

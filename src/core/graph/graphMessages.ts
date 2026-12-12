@@ -1,6 +1,7 @@
 import { isRecord } from '../typeGuards';
 import type { BadgeWay } from '../nav/actions';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
+import type { NodeCode } from './nodeCode';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction = 'focusHere' | 'traceToFocus' | 'hide' | 'openRegion' | 'closeRegion';
@@ -11,12 +12,14 @@ export type LevelsChoice = number | 'all' | 'custom';
 /**
  * Extension to webview: draw this model; or the view shows more nodes than
  * a quick layout allows (draw nothing, offer to draw anyway); or send the
- * drawing as an SVG file.
+ * drawing as an SVG file; or show a node's code below the graph (none: the
+ * navigation view beside it shows the node, so hide it).
  */
 export type ToWebview =
   | { type: 'show'; model: GraphModel }
   | { type: 'tooLarge'; nodes: number; limit: number }
-  | { type: 'export' };
+  | { type: 'export' }
+  | { type: 'code'; code: NodeCode | undefined };
 
 /**
  * Webview to extension: the script listens (send the model), a node was
@@ -41,6 +44,9 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
   if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit']))
     return { type: 'tooLarge', nodes: data['nodes'], limit: data['limit'] };
   if (data['type'] === 'export') return { type: 'export' };
+  // Posting drops an undefined field: no code at all means none.
+  if (data['type'] === 'code' && (data['code'] === undefined || isNodeCode(data['code'])))
+    return { type: 'code', code: data['code'] };
   return undefined;
 }
 
@@ -122,6 +128,16 @@ function isNode(v: unknown): v is GraphNode {
     v['types'].every(isTypedName) &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string')
+  );
+}
+
+function isNodeCode(v: unknown): v is NodeCode {
+  return (
+    isRecord(v) &&
+    typeof v['id'] === 'string' &&
+    typeof v['code'] === 'string' &&
+    isCount(v['omitted']) &&
+    typeof v['aliases'] === 'string'
   );
 }
 

@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import { type ToWebview, parseFromWebview } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
+import { nodeCode } from '../../core/graph/nodeCode';
 import { visibleNodes } from '../../core/nav/navState';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
@@ -63,7 +64,7 @@ export class GraphPanel implements vscode.Disposable {
           this.drawLarge = true;
           this.post();
         } else if (message?.type === 'select') {
-          void navigation.revealNode(view, message.id);
+          void this.select(message.id);
         } else if (message?.type === 'toggle') {
           void this.command(message.id, { kind: 'toggle', way: message.way });
         } else if (message?.type === 'act') {
@@ -83,7 +84,22 @@ export class GraphPanel implements vscode.Disposable {
     );
   }
 
-  /** A node's badge or menu was used: change the view, which then redraws the graph. */
+  /**
+   * A node was clicked: the navigation view shows it if it is visible beside
+   * the graph; otherwise the graph shows its code below the drawing.
+   */
+  private async select(id: string): Promise<void> {
+    const uri = this.view.uri.toString();
+    if (vscode.window.visibleTextEditors.some((e) => e.document.uri.toString() === uri)) {
+      this.send({ type: 'code', code: undefined });
+      await this.navigation.revealNode(this.view, id);
+      return;
+    }
+    const node = visibleNodes(this.view.graph, this.view.state).get(id);
+    this.send({ type: 'code', code: node && nodeCode(this.view.graph, id, node) });
+  }
+
+  /** A node's arrow or menu was used: change the view, which then redraws the graph. */
   private async command(id: string, command: NodeCommand): Promise<void> {
     await this.afterChange(() => this.navigation.nodeCommand(this.view, id, command));
   }

@@ -84,6 +84,16 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #size-guard button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
   background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-family: inherit; }
 #size-guard button:hover { background: var(--vscode-button-hoverBackground); }
+#code-panel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 40vh; overflow: auto; z-index: 1;
+  background: var(--vscode-editor-background); border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+#code-panel.open { display: block; }
+#code-panel .header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 12px;
+  background: var(--vscode-editorWidget-background); color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
+#code-panel .header button { border: none; background: none; color: inherit; font-size: 1.2em; cursor: pointer; padding: 0 6px; }
+#code-panel .header button:hover { color: var(--vscode-editor-foreground); }
+#code-panel pre { margin: 0; padding: 6px 12px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); white-space: pre; }
+#code-panel .aliases { border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground)); color: var(--vscode-descriptionForeground); }
+#code-panel .more { padding: 0 12px 6px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status.error { color: var(--vscode-errorForeground); }
 `;

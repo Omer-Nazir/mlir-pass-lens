@@ -108,4 +108,12 @@ describe('graph messages', () => {
       expect(parseFromWebview(bad)).toBeUndefined();
     }
   });
+
+  it('accepts code to show or none, and nothing malformed', () => {
+    const code = { id: 'op:1', code: '%0 = arith.negf %a : f32', omitted: 0, aliases: '' };
+    expect(parseToWebview({ type: 'code', code })).toEqual({ type: 'code', code });
+    expect(parseToWebview({ type: 'code' })).toEqual({ type: 'code', code: undefined });
+    expect(parseToWebview({ type: 'code', code: { ...code, omitted: -1 } })).toBeUndefined();
+    expect(parseToWebview({ type: 'code', code: 'text' })).toBeUndefined();
+  });
 });
