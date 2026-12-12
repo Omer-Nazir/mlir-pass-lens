@@ -234,6 +234,18 @@
         "icon": "$(file-code)"
       },
       {
+        "command": "mlirPassLens.previousPass",
+        "title": "Previous Pass",
+        "category": "MLIR Pass Lens",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "mlirPassLens.nextPass",
+        "title": "Next Pass",
+        "category": "MLIR Pass Lens",
+        "icon": "$(arrow-right)"
+      },
+      {
         "command": "mlirPassLens.collapseIr",
         "title": "Collapse IR",
         "category": "MLIR Pass Lens",
@@ -486,6 +498,14 @@
         },
         {
           "command": "mlirPassLens.showRawDump",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.previousPass",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.nextPass",
           "when": "resourceScheme == mlir-pass-lens-nav"
         },
         {
@@ -745,6 +765,16 @@
           "command": "mlirPassLens.showRawDump",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@0"
+        },
+        {
+          "command": "mlirPassLens.previousPass",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "navigation@-2"
+        },
+        {
+          "command": "mlirPassLens.nextPass",
+          "when": "resourceScheme == mlir-pass-lens-nav",
+          "group": "navigation@-1"
         },
         {
           "command": "mlirPassLens.collapseIr",

@@ -74,6 +74,14 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   comes in (▼1.1, ▼1.2, …); in a producer at ▲2, back from where the result
   leaves (▲2.1, ▲2.2, …). A region opened inside it adds a step (▼1.3.1).
   The rest of the body is left unmarked.
+- **Next Pass / Previous Pass** (← → in a navigation view's title bar):
+  the same view on the neighbouring dump of the same op (or of the module
+  holding it, or a function in it), skipping passes that changed nothing,
+  focused on the matching op with as many levels shown. With
+  `--mlir-print-debuginfo` ops match by their `loc(...)`, so renamed or
+  moved ops are found; without, by op name and order. The status bar says
+  how the focus was found; if nothing matches, you can open the dump without
+  a focus. The new view takes the old one's place.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.

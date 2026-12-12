@@ -1,4 +1,4 @@
-import { isHeaderLine } from './header';
+import { type DumpHeader, isHeaderLine, parseHeader } from './header';
 
 /**
  * The lines of the dump that contains `line`: from the line
@@ -24,4 +24,34 @@ export function dumpRangeAt(
     }
   }
   return { start, end };
+}
+
+/** One dump of a file of dumps: its IR lines and, past the first, the header above them. */
+export interface FileDump {
+  start: number;
+  end: number;
+  header: DumpHeader | undefined;
+}
+
+/**
+ * The dumps of a single-file pass dump, in order: the IR before the first
+ * header (if any), then one per header, up to the next.
+ */
+export function fileDumps(lines: readonly string[]): FileDump[] {
+  const dumps: FileDump[] = [];
+  let start = 0;
+  let header: DumpHeader | undefined;
+  const close = (end: number): void => {
+    // Text before the first header counts only if there is any.
+    if (header || lines.slice(start, end + 1).some((l) => l.trim() !== ''))
+      dumps.push({ start, end, header });
+  };
+  lines.forEach((line, i) => {
+    if (!isHeaderLine(line)) return;
+    close(i - 1);
+    start = i + 1;
+    header = parseHeader(line);
+  });
+  close(lines.length - 1);
+  return dumps;
 }

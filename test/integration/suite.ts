@@ -515,4 +515,44 @@ export async function run(): Promise<void> {
     await vscode.commands.executeCommand('mlirPassLens.closeDump');
     await rm(big, { force: true });
   }
+  // Next / Previous Pass follow the focus into the neighbouring dump by its location.
+  await vscode.commands.executeCommand(
+    'mlirPassLens.openDumpFile',
+    vscode.Uri.file(join(fixtures, 'single/follow.mlir')),
+  );
+  // Read through functions: earlier assertions narrowed these to empty.
+  const loadedEntries = () => api.session.entries;
+  const activeEditor = () => vscode.window.activeTextEditor;
+  const cse = loadedEntries().find((e) => e.primary.header.passArg === 'cse')!;
+  await vscode.commands.executeCommand('mlirPassLens.openPass', {
+    kind: 'entry',
+    entry: cse,
+    dimmed: false,
+  });
+  const cseEditor = activeEditor()!;
+  const mulf = cseEditor.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('arith.mulf'));
+  cseEditor.selection = new vscode.Selection(mulf, 3, mulf, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  const focusOf = () => {
+    const view = api.navigation.activeView()!;
+    return `${view.source.label} ${view.state.focus?.value?.name} ${view.state.focus?.node.kind === 'op' ? view.state.focus.node.op.name : ''}`;
+  };
+  assert.equal(focusOf(), 'cse %1 arith.mulf');
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  assert.equal(focusOf(), 'canonicalize %1 arith.mulf');
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  assert.equal(focusOf(), 'fold %0 arith.mulf', 'by location, renamed');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  assert.equal(focusOf(), 'canonicalize %1 arith.mulf');
+  const navTabs = vscode.window.tabGroups.all
+    .flatMap((g) => g.tabs)
+    .filter(
+      (t) => t.input instanceof vscode.TabInputText && t.input.uri.scheme === 'mlir-pass-lens-nav',
+    );
+  assert.equal(navTabs.length, 1, 'each step replaces the view');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await vscode.commands.executeCommand('mlirPassLens.closeDump');
 }

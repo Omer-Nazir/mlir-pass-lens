@@ -590,6 +590,36 @@ export class Navigation implements vscode.Disposable {
     );
   }
 
+  /**
+   * Opens a view of another dump (the next or previous pass's) in place of
+   * `from`, focused on `focus` with as many levels shown each way.
+   */
+  async openFollowed(
+    from: NavView,
+    source: NavSource,
+    cache: GraphCache,
+    focus: Focus | undefined,
+    levels: { producers: number; consumers: number },
+  ): Promise<NavView> {
+    const view = this.createView(source, cache, focus);
+    let state = view.state;
+    // The first level each way is shown already.
+    for (const way of ['producers', 'consumers'] as const)
+      if (state.focus && levels[way] > 1)
+        state = expandLevels(cache.graph, state, state.focus.node, way, levels[way]);
+    view.setState(state);
+    view.collapsed = from.collapsed;
+    const fromTab = vscode.window.tabGroups.all
+      .flatMap((g) => g.tabs)
+      .find(
+        (t) =>
+          t.input instanceof vscode.TabInputText && t.input.uri.toString() === from.uri.toString(),
+      );
+    await this.open(view, undefined, true);
+    if (fromTab) await vscode.window.tabGroups.close(fromTab, true);
+    return view;
+  }
+
   private createView(source: NavSource, cache: GraphCache, focus: Focus | undefined): NavView {
     const focusName = focus
       ? (focus.value?.name ?? nodeLabel(cache.graph, focus.node))

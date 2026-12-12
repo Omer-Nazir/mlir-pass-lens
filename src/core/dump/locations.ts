@@ -35,7 +35,7 @@ export function stripLocations(line: string): string {
 }
 
 /** Index of the `)` matching the `(` at `open`, skipping string literals; -1 if none. */
-function matchingParen(line: string, open: number): number {
+export function matchingParen(line: string, open: number): number {
   let depth = 0;
   for (let i = open; i < line.length; i++) {
     const ch = line[i];

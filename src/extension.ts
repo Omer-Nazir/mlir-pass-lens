@@ -3,6 +3,7 @@ import { StripLocations } from './ui/compare/stripLocations';
 import { DUMP_SCHEME, DumpDocumentProvider } from './ui/dumpDocuments';
 import { RecentDumps } from './ui/recentDumps';
 import { GraphPanels } from './ui/graph/graphPanels';
+import { FollowPass } from './ui/nav/followPass';
 import { Navigation } from './ui/nav/navigation';
 import { PassListView } from './ui/passList/passListView';
 import { Session } from './ui/session';
@@ -22,6 +23,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const strip = new StripLocations();
   const documents = new DumpDocumentProvider(session, strip);
   const graphs = new GraphPanels(navigation, context.extensionUri);
+  const follow = new FollowPass(navigation, session);
   context.subscriptions.push(
     session,
     recent,
@@ -31,6 +33,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     passList,
     navigation,
     graphs,
+    follow,
   );
   return { session, passList, navigation };
 }
