@@ -93,9 +93,9 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   collapses its producers, the one below its consumers (filled while
   expanded); right-click it for
   Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
-  Levels. An op with a region carries ⊞; clicking it opens the region as a
+  Levels. An op with a region carries a › chevron; clicking it opens the region as a
   box around the op's body, its arguments along the top and values leaving
-  through the bottom; ⊟ closes it. Ctrl+Z / Ctrl+Y in the graph undo and
+  through the bottom; its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
   redo the view. _Export
   SVG…_ in the graph's title bar saves the whole graph, colours included.
   Above 1,000 nodes the graph asks before drawing, since laying it out takes

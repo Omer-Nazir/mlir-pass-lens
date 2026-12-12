@@ -53,7 +53,7 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
     return;
   }
   const on = (selector: string) => target instanceof Element && target.closest(selector) !== null;
-  // On ⊞ or ⊟: open or close the region.
+  // On the chevron: open or close the region.
   if (on('.region-toggle') && node.region) {
     const action = node.region === 'closed' ? 'openRegion' : 'closeRegion';
     api.postMessage({ type: 'act', id: node.id, action });

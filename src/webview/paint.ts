@@ -14,7 +14,7 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     const tint = node.querySelector<SVGRectElement>('.tint');
     tint?.style.setProperty('fill', background);
     tint?.style.setProperty('stroke', foreground);
-    node.querySelector<SVGTextElement>('.region-toggle')?.style.setProperty('fill', foreground);
+    node.querySelector<SVGPathElement>('.chevron')?.style.setProperty('stroke', foreground);
   }
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
     const linked = hood.edges.has(Number(edge.dataset['index']));

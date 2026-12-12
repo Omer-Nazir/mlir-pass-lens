@@ -11,7 +11,9 @@ export interface Metrics {
 
 const PAD_X = 8;
 const PAD_Y = 4;
-const GLYPH_GAP = 6;
+/** A region toggle's chevron: its box, and the gap before the label. */
+const CHEVRON = 10;
+const CHEVRON_GAP = 5;
 /** A way arrow's half width and height, and its distance in from the node's right end. */
 const ARROW_HALF = 5;
 const ARROW_HEIGHT = 7;
@@ -19,15 +21,14 @@ const ARROW_INSET = 12;
 /** Room around a traced node for its outline. */
 const TRACE_INSET = 3;
 
-/** ⊞ on a closed region op opens it; ⊟ on an open region's box closes it. */
-function regionGlyph(node: GraphNode): string | undefined {
-  return node.region === 'closed' ? '⊞' : node.region === 'open' ? '⊟' : undefined;
+/** Room for the chevron before a region op's label. */
+function chevronRoom(node: GraphNode): number {
+  return node.region ? CHEVRON + CHEVRON_GAP : 0;
 }
 
-/** The width of a node's one line: label and region glyph. */
+/** The width of a node's one line: region chevron and label. */
 function lineWidth(node: GraphNode, metrics: Metrics): number {
-  const glyph = regionGlyph(node);
-  return metrics.measure(node.label) + (glyph ? GLYPH_GAP + metrics.measure(glyph) : 0);
+  return chevronRoom(node) + metrics.measure(node.label);
 }
 
 export function nodeSize(node: GraphNode, metrics: Metrics): { width: number; height: number } {
@@ -96,7 +97,7 @@ export function drawScene(
   const nodes = document.createElementNS(SVG_NS, 'g');
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
-    if (box && !layout.regions.has(node.id)) nodes.append(drawNode(node, box, metrics));
+    if (box && !layout.regions.has(node.id)) nodes.append(drawNode(node, box));
   }
   layer.replaceChildren(regions, edges, nodes);
 }
@@ -124,7 +125,7 @@ function drawRegion(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   const { header } = regionFrame(node, metrics);
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  g.append(base, tint, hit, ...lineOf(node, header, metrics), ...wayArrows(node, box));
+  g.append(base, tint, hit, ...lineOf(node, header), ...wayArrows(node, box));
   return g;
 }
 
@@ -162,21 +163,37 @@ function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
   });
 }
 
-/** A node's line: label, region glyph. */
-function lineOf(node: GraphNode, height: number, metrics: Metrics): SVGTextElement[] {
-  const label = text(PAD_X, height / 2, node.label);
+/** A node's line: region chevron, then label. */
+function lineOf(node: GraphNode, height: number): SVGElement[] {
+  const label = text(PAD_X + chevronRoom(node), height / 2, node.label);
   label.setAttribute('class', 'label');
-  const parts = [label];
-  const glyph = regionGlyph(node);
-  if (glyph) {
-    const toggle = text(PAD_X + metrics.measure(node.label) + GLYPH_GAP, height / 2, glyph);
-    toggle.setAttribute('class', 'region-toggle');
-    parts.push(toggle);
-  }
-  return parts;
+  return node.region ? [chevron(node.region, height), label] : [label];
 }
 
-function drawNode(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
+/**
+ * The fold chevron an editor shows: pointing right on a closed region op
+ * (a click opens it), down on an open one's box (a click closes it).
+ */
+function chevron(region: 'closed' | 'open', height: number): SVGGElement {
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('class', 'region-toggle');
+  const top = height / 2 - CHEVRON / 2;
+  const hit = rect(PAD_X - 3, top - 3, CHEVRON + 6, CHEVRON + 6);
+  hit.setAttribute('class', 'toggle-hit');
+  const path = document.createElementNS(SVG_NS, 'path');
+  const [x, y, s] = [PAD_X, top, CHEVRON];
+  path.setAttribute(
+    'd',
+    region === 'closed'
+      ? `M ${x + s * 0.35} ${y + s * 0.15} L ${x + s * 0.7} ${y + s * 0.5} L ${x + s * 0.35} ${y + s * 0.85}`
+      : `M ${x + s * 0.15} ${y + s * 0.35} L ${x + s * 0.5} ${y + s * 0.7} L ${x + s * 0.85} ${y + s * 0.35}`,
+  );
+  path.setAttribute('class', 'chevron');
+  g.append(hit, path);
+  return g;
+}
+
+function drawNode(node: GraphNode, box: Box): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
@@ -196,7 +213,7 @@ function drawNode(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  g.append(base, tint, ...lineOf(node, box.height, metrics), ...wayArrows(node, box));
+  g.append(base, tint, ...lineOf(node, box.height), ...wayArrows(node, box));
   return g;
 }
 

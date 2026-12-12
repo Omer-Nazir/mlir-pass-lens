@@ -58,6 +58,9 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
 #graph .region-toggle { cursor: pointer; }
+#graph .toggle-hit { fill: transparent; stroke: none; }
+#graph .chevron { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#graph .region-toggle:hover .chevron { stroke: var(--vscode-editor-foreground) !important; }
 #graph .way { cursor: pointer; }
 #graph .way-hit { fill: transparent; stroke: none; }
 #graph .way-arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; stroke-linejoin: round; }
