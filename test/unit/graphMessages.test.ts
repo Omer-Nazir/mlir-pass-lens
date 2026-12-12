@@ -10,6 +10,7 @@ const MODEL: GraphModel = {
       label: '%0 = arith.negf',
       role: 'focus',
       level: undefined,
+      steps: [],
       chainEnd: false,
       expanded: false,
       ways: ['producers'],

@@ -1,26 +1,11 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import { isExpanded } from './actions';
-import {
-  computeLevels,
-  computeRoles,
-  consumerNeighbours,
-  type Node,
-  nodeKey,
-  producerNeighbours,
-  type Role,
-  roleOf,
-} from './dataflow';
+import { consumerNeighbours, type Node, nodeKey, producerNeighbours, type Role } from './dataflow';
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
-import { enclosingOps } from './regions';
+import { nodeTint, type Tint, type TintRole } from './nodeTint';
 import type { RenderedView } from './render';
 import type { ViewLines } from './viewLines';
-
-/** A role and, for producers and consumers, its level (steps from the focus), which shades its colour. */
-export interface Tint {
-  role: Role;
-  level: number | undefined;
-}
 
 /** A badge's tint, and whether the way it points (▲ producers, ▼ consumers) leads nowhere. */
 export interface ChainTint extends Tint {
@@ -59,20 +44,6 @@ export interface LineStyles {
   argumentLabels: { line: number; column: number; text: string }[];
 }
 
-/**
- * A node's tint: its role relative to the focus and its level. A node with
- * no role, shown because its region was opened, takes the tint of the
- * nearest opened op around it.
- */
-export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
-  const role = roleOf(computeRoles(graph, state.focus.node), node);
-  if (role !== 'related') {
-    return { role, level: computeLevels(graph, state.focus.node).get(nodeKey(node)) };
-  }
-  const owner = enclosingOps(node).find((op) => state.opened.has(nodeKey({ kind: 'op', op })));
-  return owner ? nodeTint(graph, state, { kind: 'op', op: owner }) : { role, level: undefined };
-}
-
 export function lineStyles(
   graph: SsaGraph,
   state: NavState,
@@ -101,7 +72,8 @@ export function lineStyles(
     const tint = nodeTint(graph, state, node);
     const at = doc(line);
     if (at === undefined) continue;
-    if (node.kind === 'argument') continue;
+    // Off the data's path through an opened region: shown, but not marked.
+    if (node.kind === 'argument' || tint.role === 'plain') continue;
     styles.roleLines.set(at, tint);
     if (line === node.op.startLine) {
       const way =
@@ -120,6 +92,7 @@ export function lineStyles(
     const spanLine = doc(span.line);
     if (spanLine === undefined) continue;
     const tint = nodeTint(graph, state, node);
+    if (tint.role === 'plain') continue;
     const chainEnd = isChainEnd(graph, node, tint.role);
     styles.argumentBadges.push({
       line: spanLine,
@@ -153,6 +126,7 @@ export function lineStyles(
     const at = doc(site.line);
     if (at === undefined) continue;
     const { role } = nodeTint(graph, state, { kind: 'op', op: site.owner });
+    if (role === 'plain') continue;
     styles.useSites.push({ line: at, start: site.start, end: site.end, role });
   }
   const traced = traceOf(graph, state)?.nodes;
@@ -171,7 +145,7 @@ export function lineStyles(
 }
 
 /** Whether a producer has no producers at all, or a consumer no consumers, in the whole IR. */
-export function isChainEnd(graph: SsaGraph, node: Node, role: Role): boolean {
+export function isChainEnd(graph: SsaGraph, node: Node, role: TintRole): boolean {
   if (role === 'producer') return producerNeighbours(graph, node).length === 0;
   if (role === 'consumer') return consumerNeighbours(graph, node).length === 0;
   return false;

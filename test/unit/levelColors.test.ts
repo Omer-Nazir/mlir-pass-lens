@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { levelColors, SHADES, shadeOf } from '../../src/ui/nav/levelColors';
+import { badgeText } from '../../src/ui/nav/badgeText';
+import { levelColors, SHADES, shadeOf, tintShade } from '../../src/ui/nav/levelColors';
 
 const alpha = (color: string) => parseInt(color.slice(7), 16);
 
@@ -27,5 +28,23 @@ describe('levelColors', () => {
     expect(shadeOf(40)).toBe(SHADES);
     expect(shadeOf(undefined)).toBe(1);
     expect(levelColors('consumer', 40, 'light')).toEqual(levelColors('consumer', SHADES, 'light'));
+  });
+
+  it('fades steps into a region a little, never as far as the next level', () => {
+    expect(tintShade(1, undefined)).toBe(1);
+    expect(tintShade(1, [1])).toBeGreaterThan(1);
+    expect(tintShade(1, [2])).toBeGreaterThan(tintShade(1, [1]));
+    expect(tintShade(1, [9, 4])).toBe(tintShade(1, [3]));
+    expect(tintShade(1, [9])).toBeLessThan(2);
+  });
+});
+
+describe('badgeText', () => {
+  it('reads a level with its steps into regions, and leaves an unmarked node blank', () => {
+    expect(badgeText({ role: 'consumer', level: 1, steps: [2, 1], chainEnd: false })).toBe(
+      '▼1.2.1',
+    );
+    expect(badgeText({ role: 'producer', level: 2, chainEnd: false })).toBe('▲2');
+    expect(badgeText({ role: 'plain', level: undefined, chainEnd: false })).toBe('');
   });
 });

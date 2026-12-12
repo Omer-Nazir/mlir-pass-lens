@@ -62,7 +62,11 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   `dispatch.tensor.store` (or `scf.forall`'s `parallel_insert_slice`) to the
   dispatch's result, then on to its users. To look inside a region op, hover
   its name and click _Open region_ (or right-click → _Open Region_): its body
-  shows in the op's colour, with its own badges, until _Close Region_ or undo.
+  shows until _Close Region_ or undo. What carries the value through it is
+  numbered on from the op's level: in a consumer at ▼1, from where the value
+  comes in (▼1.1, ▼1.2, …); in a producer at ▲2, back from where the result
+  leaves (▲2.1, ▲2.2, …). A region opened inside it adds a step (▼1.3.1).
+  The rest of the body is left unmarked.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.

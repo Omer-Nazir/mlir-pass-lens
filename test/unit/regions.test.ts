@@ -12,7 +12,7 @@ import {
 } from '../../src/core/nav/actions';
 import { computeRoles, type Node, nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
-import { nodeTint } from '../../src/core/nav/lineStyles';
+import { nodeTint } from '../../src/core/nav/nodeTint';
 import {
   initialState,
   type NavState,
@@ -88,15 +88,47 @@ describe('entering regions', () => {
     ]);
   });
 
-  it('tints a body node with no role of its own like the opened op around it', () => {
+  const argAt = (name: string): Node => ({
+    kind: 'argument',
+    value: [...graph.blockArguments.values()].flat().find((v) => v.name === name)!,
+  });
+
+  it("numbers a consumer region's body from where the value comes in, nested regions too", () => {
     const open = openRegion(openRegion(start(1), on(2)), on(5));
-    const owner = nodeTint(graph, open, opAt(2));
-    expect(owner).toEqual({ role: 'consumer', level: 1 });
-    expect(nodeTint(graph, open, opAt(10))).toEqual(owner);
-    expect(nodeTint(graph, open, opAt(7))).toEqual(owner);
+    const tint = (node: Node) => nodeTint(graph, open, node);
+    expect(tint(opAt(2))).toEqual({ role: 'consumer', level: 1 });
+    expect(tint(argAt('%arg1'))).toEqual({ role: 'consumer', level: 1, steps: [1] });
+    expect(tint(opAt(4)).steps).toEqual([2]); // load
+    expect(tint(opAt(5)).steps).toEqual([3]); // generic
+    expect(tint(opAt(10)).steps).toEqual([4]); // store
+    expect(tint(argAt('%in')).steps).toEqual([3, 1]);
+    expect(tint(opAt(7)).steps).toEqual([3, 2]); // addf
+    expect(tint(opAt(8)).steps).toEqual([3, 3]); // yield
     const model = graphModel(graph, open);
     const store = model.nodes.find((n) => n.id === nodeKey(opAt(10)))!;
-    expect([store.role, store.level, store.parent]).toEqual(['consumer', 1, nodeKey(opAt(2))]);
+    expect([store.role, store.level, store.steps, store.parent]).toEqual([
+      'consumer',
+      1,
+      [4],
+      nodeKey(opAt(2)),
+    ]);
+  });
+
+  it('leaves body nodes off the path unmarked', () => {
+    const open = openRegion(start(1), on(2));
+    expect(nodeTint(graph, open, opAt(11)).role).toBe('plain'); // flow.return
+    expect(nodeTint(graph, open, argAt('%arg2')).role).toBe('plain'); // nothing flows in
+  });
+
+  it("numbers a producer region's body back from where its result leaves", () => {
+    const open = openRegion(start(13), on(2)); // %2: the dispatch is a producer
+    const tint = (node: Node) => nodeTint(graph, open, node);
+    expect(tint(opAt(2))).toEqual({ role: 'producer', level: 1 });
+    expect(tint(opAt(10))).toEqual({ role: 'producer', level: 1, steps: [1] }); // store
+    expect(tint(opAt(5)).steps).toEqual([2]); // generic
+    expect(tint(opAt(4)).steps).toEqual([3]); // load
+    expect(tint(argAt('%arg1')).steps).toEqual([4]);
+    expect(tint(opAt(11)).role).toBe('plain');
   });
 
   it('keeps a body node with a role of its own in that role', () => {

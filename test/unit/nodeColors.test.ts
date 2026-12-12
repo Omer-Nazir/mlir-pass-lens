@@ -19,6 +19,15 @@ describe('nodeColors', () => {
     });
   });
 
+  it('fades a step into a region from its level, and leaves an unmarked node in editor colours', () => {
+    expect(nodeColors({ role: 'consumer', level: 1, steps: [2] }, 'dark')).toEqual(
+      levelColors('consumer', 1.5, 'dark'),
+    );
+    expect(nodeColors({ role: 'plain', level: undefined }, 'dark').background).toBe(
+      'var(--vscode-editor-background)',
+    );
+  });
+
   it('reads the theme kind from the body classes', () => {
     expect(themeKind(['vscode-light'])).toBe('light');
     expect(themeKind(['vscode-high-contrast-light', 'vscode-high-contrast'])).toBe('light');

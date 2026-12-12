@@ -8,6 +8,7 @@ const NODE: GraphNode = {
   label: '%4 = linalg.generic',
   role: 'consumer',
   level: 2,
+  steps: [],
   chainEnd: false,
   expanded: false,
   ways: ['producers', 'consumers'],

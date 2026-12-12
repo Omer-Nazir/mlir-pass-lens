@@ -1,23 +1,33 @@
 import * as vscode from 'vscode';
-import type { Badge, ChainTint, LineStyles, Tint } from '../../core/nav/lineStyles';
+import type { Badge, ChainTint, LineStyles } from '../../core/nav/lineStyles';
+import type { Tint } from '../../core/nav/nodeTint';
 import { gapSummary } from '../../core/nav/render';
 import { tipColumn } from '../../core/nav/tipColumn';
 import { badgeText, hasLevel } from './badgeText';
-import { levelColors, SHADES, shadeOf } from './levelColors';
+import { levelColors, SHADES, SUB_SHADES, tintShade } from './levelColors';
 
 type Color = string | vscode.ThemeColor;
 
-/** Every tint there is a decoration for: focus, related, and each shade of producers and consumers. */
+/**
+ * Every tint there is a decoration for: focus, related, and each shade of
+ * producers and consumers, with the shades of steps into a region.
+ */
 const TINTS: Tint[] = [
   { role: 'focus', level: undefined },
   { role: 'related', level: undefined },
   ...(['producer', 'consumer'] as const).flatMap((role) =>
-    Array.from({ length: SHADES }, (_, i) => ({ role, level: i + 1 })),
+    Array.from({ length: SHADES }, (_, i) =>
+      Array.from({ length: SUB_SHADES + 1 }, (_, step) => ({
+        role,
+        level: i + 1,
+        ...(step > 0 ? { steps: [step] } : {}),
+      })),
+    ).flat(),
   ),
 ];
 
 function tintKey(tint: Tint): string {
-  return hasLevel(tint.role) ? `${tint.role}:${shadeOf(tint.level)}` : tint.role;
+  return hasLevel(tint.role) ? `${tint.role}:${tintShade(tint.level, tint.steps)}` : tint.role;
 }
 
 /**
@@ -31,7 +41,7 @@ function tinted<T extends vscode.ThemableDecorationRenderOptions>(
 ): T | { light: T; dark: T } {
   const { role } = tint;
   if (hasLevel(role)) {
-    const shade = shadeOf(tint.level);
+    const shade = tintShade(tint.level, tint.steps);
     const colors = (theme: 'light' | 'dark') => {
       const c = levelColors(role, shade, theme);
       return make(c.background, c.foreground);
