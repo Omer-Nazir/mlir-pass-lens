@@ -68,10 +68,10 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .way { cursor: pointer; opacity: 0; }
 #graph .node:hover .way, #graph .node.selected .way, #graph .node.inside .way { opacity: 1; }
 #graph .way-hit { fill: transparent; stroke: none; }
-#graph .way-arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; stroke-linejoin: round; }
-#graph .way.expanded .way-arrow { fill: var(--vscode-descriptionForeground); }
+#graph .way-arrow { fill: var(--vscode-descriptionForeground); stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; stroke-linejoin: round; }
+#graph .way.expanded .way-arrow { fill: none; }
 #graph .way:hover .way-arrow { stroke: var(--vscode-editor-foreground); }
-#graph .way.expanded:hover .way-arrow { fill: var(--vscode-editor-foreground); }
+#graph .way:not(.expanded):hover .way-arrow { fill: var(--vscode-editor-foreground); }
 #graph .frame { pointer-events: none; }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .head-tint { stroke: none !important; }

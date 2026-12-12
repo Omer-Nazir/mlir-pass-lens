@@ -236,7 +236,7 @@ function stripNames(
 
 /**
  * An arrow above a node to expand its producers and one below for its
- * consumers, filled while that way is expanded. They sit near the right
+ * consumers, hollow while that way is expanded (as the navigation view's badges). They sit near the right
  * end, clear of where edges usually meet the node.
  */
 function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
