@@ -3,5 +3,8 @@
 !dist/graph.js
 !package.json
 !README.md
+!LICENSE
+!NOTICE
+!THIRD_PARTY_NOTICES.md
 !language-configuration.json
 !media/**

@@ -6,3 +6,5 @@ node_modules/
 test/fixtures/
 scripts/models/
 package-lock.json
+# Third-party licence text, kept as its authors wrote it.
+THIRD_PARTY_NOTICES.md
