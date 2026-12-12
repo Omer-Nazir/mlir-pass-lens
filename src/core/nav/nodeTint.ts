@@ -9,11 +9,13 @@ import {
   type Node,
   nodeKey,
   nodeOfValue,
+  pointOwner,
+  pointTargets,
   producerNeighbours,
   type Role,
   roleOf,
 } from './dataflow';
-import type { NavState } from './navState';
+import { type NavState, visibleNodes } from './navState';
 import { enclosingOps } from './regions';
 
 /** A role, or `plain`: shown in an opened region but off the data's path through it, so unmarked. */
@@ -46,11 +48,30 @@ export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
   if (role !== 'related') {
     return { role, level: computeLevels(graph, focus).get(nodeKey(node)) };
   }
-  const inBody = regionTints(graph, state).get(nodeKey(node));
+  const key = nodeKey(node);
+  const inBody = regionTints(graph, state).get(key);
   if (inBody) return inBody;
+  // Expanding a body node's producers or consumers asks to see them marked.
+  if (expandedTargets(graph, state).has(key)) return { role, level: undefined };
   return enclosingOps(node).some((op) => state.opened.has(nodeKey({ kind: 'op', op })))
     ? PLAIN
     : { role, level: undefined };
+}
+
+const targetsByState = new WeakMap<NavState, Set<string>>();
+
+/** Keys of the nodes the state's expansion points reach from visible owners. */
+function expandedTargets(graph: SsaGraph, state: NavState): Set<string> {
+  const cached = targetsByState.get(state);
+  if (cached) return cached;
+  const visible = visibleNodes(graph, state);
+  const targets = new Set<string>();
+  for (const point of state.points.values()) {
+    if (!visible.has(nodeKey(pointOwner(point)))) continue;
+    for (const target of pointTargets(graph, point)) targets.add(nodeKey(target));
+  }
+  targetsByState.set(state, targets);
+  return targets;
 }
 
 const cache = new WeakMap<SsaGraph, WeakMap<NavState, Map<string, Tint>>>();

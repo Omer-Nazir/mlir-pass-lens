@@ -3,6 +3,7 @@ import {
   applicableActions,
   canOpenRegion,
   closeRegion,
+  expandProducers,
   focusHere,
   focusOfTarget,
   openRegion,
@@ -118,6 +119,16 @@ describe('entering regions', () => {
     const open = openRegion(start(1), on(2));
     expect(nodeTint(graph, open, opAt(11)).role).toBe('plain'); // flow.return
     expect(nodeTint(graph, open, argAt('%arg2')).role).toBe('plain'); // nothing flows in
+  });
+
+  it('marks a body node off the path once an expansion reaches it', () => {
+    const open = openRegion(start(1), on(2));
+    const expanded = expandProducers(graph, open, on(10)); // the store's producers
+    expect(nodeTint(graph, expanded, argAt('%arg2'))).toEqual({
+      role: 'related',
+      level: undefined,
+    });
+    expect(nodeTint(graph, expanded, opAt(11)).role).toBe('plain');
   });
 
   it("numbers a producer region's body back from where its result leaves", () => {
