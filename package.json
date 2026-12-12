@@ -5,6 +5,7 @@
   "version": "1.0.0",
   "publisher": "mlir-pass-lens",
   "license": "Apache-2.0",
+  "icon": "media/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/omernazir-10xe/mlir-pass-lens.git"
