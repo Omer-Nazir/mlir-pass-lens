@@ -44,11 +44,9 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);
   if (!node) {
-    // Empty space: back to the focus.
+    // Empty space: the focus is selected again; the view stays where the user put it.
     const focus = focusOf(shown?.model);
-    const box = focus === undefined ? undefined : shown?.layout.boxes.get(focus);
     select(focus);
-    if (box) panZoom.centre(centre(box));
     if (focus !== undefined) api.postMessage({ type: 'select', id: focus });
     return;
   }
