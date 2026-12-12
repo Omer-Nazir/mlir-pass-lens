@@ -71,21 +71,20 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   consumers below, in the same colours and badges. It follows every change in
   the view, including undo and source edits, and closes with the view. Dashed
   edges bind a region argument to its operand, or lead a value out of its
-  region to the owner's result; dotted edges lead a value into the region that
-  captures it. After a change, nodes that moved glide to their new place and
-  new ones fade in (up to 1,000 nodes, and not with reduced motion). Drag to
-  pan, scroll to zoom. Click a node to put the view's cursor on it and show
-  its code beside the graph (read-only, with the aliases it uses; a region
-  body over 40 lines is left out); hover it for its full text and types. Its ▲
-  / ▼ badge expands or collapses it as in the text view; right-click it for
+  region to the owner's result; dotted edges lead a value into the region
+  that captures it. After a change, nodes that moved glide to their new
+  place and new ones fade in (up to 1,000 nodes, and not with reduced
+  motion). Drag to pan, scroll to zoom. Click a node to put the view's
+  cursor on it; hover it for its full text and types. Its ▲ /
+  ▼ badge expands or collapses it as in the text view; right-click it for
   Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
-  Levels. An op with a region carries ⊞; clicking it opens the region as a box
-  around the op's body, its arguments along the top and values leaving through
-  the bottom; ⊟ closes it. Ctrl+Z / Ctrl+Y in the graph undo and redo the
-  view. _Export SVG…_ in the graph's title bar saves the whole graph, colours
-  included. Above 1,000 nodes the graph asks before drawing, since laying it
-  out takes a few seconds; a graph too large to show whole opens around the
-  focus.
+  Levels. An op with a region carries ⊞; clicking it opens the region as a
+  box around the op's body, its arguments along the top and values leaving
+  through the bottom; ⊟ closes it. Ctrl+Z / Ctrl+Y in the graph undo and
+  redo the view. _Export
+  SVG…_ in the graph's title bar saves the whole graph, colours included.
+  Above 1,000 nodes the graph asks before drawing, since laying it out takes
+  a few seconds; a graph too large to show whole opens around the focus.
 
 ## Limitation
 

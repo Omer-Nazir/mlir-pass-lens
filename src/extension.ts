@@ -12,7 +12,6 @@ export interface ExtensionApi {
   session: Session;
   passList: PassListView;
   navigation: Navigation;
-  graphs: GraphPanels;
 }
 
 export function activate(context: vscode.ExtensionContext): ExtensionApi {
@@ -33,7 +32,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     navigation,
     graphs,
   );
-  return { session, passList, navigation, graphs };
+  return { session, passList, navigation };
 }
 
 export function deactivate(): void {
