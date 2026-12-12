@@ -4,6 +4,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
 ## [1.0.0] - 2026-12-12
 
 First release.
@@ -31,4 +33,5 @@ First release.
   PNG export.
 - _Show Dump Flags_: a guide to the flags that make the best dumps.
 
+[Unreleased]: https://github.com/omernazir-10xe/mlir-pass-lens/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/omernazir-10xe/mlir-pass-lens/releases/tag/v1.0.0

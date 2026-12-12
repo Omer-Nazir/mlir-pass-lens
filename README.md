@@ -163,6 +163,15 @@ handles nested graphs well, which region bodies need. It is bundled
 into the graph webview's script (about 1.5 MB) and loaded only when a graph
 opens, never when the extension activates.
 
+## Known issues
+
+- A gap you unfolded by hand folds again after an action if it is off screen;
+  gaps on screen keep their state ([#1](https://github.com/omernazir-10xe/mlir-pass-lens/issues/1)).
+- Ctrl+click on a use whose definition is hidden does nothing; F12 reveals
+  the definition ([#2](https://github.com/omernazir-10xe/mlir-pass-lens/issues/2)).
+
+Report bugs and ask for features in [Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
+
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The graph
