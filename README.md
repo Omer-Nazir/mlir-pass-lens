@@ -5,6 +5,11 @@ any two, and follow a value through its producers and consumers. Works on plain
 text from `mlir-opt`, IREE, Triton, torch-mlir and the like; no MLIR toolchain
 needed.
 
+New here? The [tutorial](docs/tutorial.md) walks through every feature on a
+real IREE dump, with screenshots.
+
+![A navigation view focused on a dispatch region, with its graph beside it](docs/images/graph.png)
+
 ## Install
 
 Download `mlir-pass-lens.vsix` from the
