@@ -37,20 +37,21 @@ function tintKey(tint: Tint): string {
  */
 function tinted<T extends vscode.ThemableDecorationRenderOptions>(
   tint: Tint,
-  make: (background: Color, foreground: Color) => T,
+  make: (background: Color, foreground: Color, tint: Tint) => T,
 ): T | { light: T; dark: T } {
   const { role } = tint;
   if (hasLevel(role)) {
     const shade = tintShade(tint.level, tint.steps);
     const colors = (theme: 'light' | 'dark') => {
       const c = levelColors(role, shade, theme);
-      return make(c.background, c.foreground);
+      return make(c.background, c.foreground, tint);
     };
     return { light: colors('light'), dark: colors('dark') };
   }
   return make(
     new vscode.ThemeColor(`mlirPassLens.${role}Background`),
     new vscode.ThemeColor(`mlirPassLens.${role}Foreground`),
+    tint,
   );
 }
 
@@ -59,7 +60,11 @@ class TintTypes implements vscode.Disposable {
   private readonly types: Map<string, vscode.TextEditorDecorationType>;
 
   constructor(
-    make: (background: Color, foreground: Color) => vscode.ThemableDecorationRenderOptions,
+    make: (
+      background: Color,
+      foreground: Color,
+      tint: Tint,
+    ) => vscode.ThemableDecorationRenderOptions,
     fixed: vscode.DecorationRenderOptions = {},
   ) {
     this.types = new Map(
@@ -88,9 +93,14 @@ class TintTypes implements vscode.Disposable {
 
 /** The decoration types of navigation views. None of them is clickable. */
 export class NavDecorations implements vscode.Disposable {
-  private readonly line = new TintTypes((background) => ({ backgroundColor: background }), {
-    isWholeLine: true,
-  });
+  // The scrollbar shows where the focus, its producers and consumers sit in the dump.
+  private readonly line = new TintTypes(
+    (background, foreground, tint) => ({
+      backgroundColor: background,
+      ...(tint.role === 'related' ? {} : { overviewRulerColor: foreground }),
+    }),
+    { isWholeLine: true, overviewRulerLane: vscode.OverviewRulerLane.Center },
+  );
   private readonly argument = new TintTypes((background) => ({ backgroundColor: background }));
   private readonly regionBar = new TintTypes((_, foreground) => ({ borderColor: foreground }), {
     isWholeLine: true,
@@ -112,6 +122,9 @@ export class NavDecorations implements vscode.Disposable {
     isWholeLine: true,
     outline: '1px solid',
     outlineColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
+    // A lane of its own: the trace's ops are marked beside their roles.
+    overviewRulerColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
+    overviewRulerLane: vscode.OverviewRulerLane.Left,
   });
   private readonly useSiteName = vscode.window.createTextEditorDecorationType({
     textDecoration: 'underline',

@@ -61,6 +61,8 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   Collapse, Focus, Trace and Hide, which sends the op to a gap until an
   expansion reaches it again. On the focus, the hover also expands producers or
   consumers several levels at once: 1, 3, 5, All or a number you enter.
+  The scrollbar marks where the focus, its producers and consumers sit in the
+  dump, in their colours, and the trace's ops in a lane of their own.
 - **Regions**: walks never go into a region on their own, but they come out:
   from inside a `linalg.generic`, consumers lead through `linalg.yield` to the
   generic's result, and from inside a dispatch through
