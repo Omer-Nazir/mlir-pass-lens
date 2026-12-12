@@ -61,7 +61,12 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .toggle-hit { fill: transparent; stroke: none; }
 #graph .chevron { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 #graph .region-toggle:hover .chevron { stroke: var(--vscode-editor-foreground) !important; }
-#graph .way { cursor: pointer; }
+#graph .strip { fill: var(--vscode-editor-foreground); fill-opacity: 0.06; stroke: none; }
+#graph .arg-hit { fill: transparent; stroke: none; }
+#graph .arg-name { fill: var(--vscode-editor-foreground); }
+#graph .arg.unused .arg-name { fill: var(--vscode-descriptionForeground); }
+#graph .way { cursor: pointer; visibility: hidden; }
+#graph .node:hover .way, #graph .node.selected .way { visibility: visible; }
 #graph .way-hit { fill: transparent; stroke: none; }
 #graph .way-arrow { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; stroke-linejoin: round; }
 #graph .way.expanded .way-arrow { fill: var(--vscode-descriptionForeground); }

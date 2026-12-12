@@ -89,13 +89,15 @@ order. `--mlir-print-debuginfo` adds `loc(...)`, which diffs can strip.
   navigation view is visible beside the graph, its cursor goes to the node;
   otherwise a panel below the graph shows the node's code and the alias
   definitions it uses. Click empty space to select the focus again. Hover a
-  node for its full text and types. The small arrow above a node expands or
-  collapses its producers, the one below its consumers (filled while
-  expanded); right-click it for
+  node for its full text and types. On the hovered or selected node, the
+  small arrow above expands or collapses its producers and the one below its
+  consumers (filled while expanded); right-click a node for
   Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
   Levels. An op with a region carries a › chevron; clicking it opens the region as a
-  box around the op's body, its arguments along the top and values leaving
-  through the bottom; its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
+  box around the op's body, with a strip under its header naming each
+  argument beside the line that carries its value in (one line per value,
+  splitting below the strip to each use; unused arguments dimmed; click a
+  name to select it), and values leaving through the bottom; its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
   redo the view. _Export
   SVG…_ in the graph's title bar saves the whole graph, colours included.
   Above 1,000 nodes the graph asks before drawing, since laying it out takes

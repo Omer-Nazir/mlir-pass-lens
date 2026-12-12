@@ -1,5 +1,5 @@
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
-import type { Box, Layout, Point, RegionFrame } from './layout';
+import type { Box, Layout, Point, RegionFrame, StripName } from './layout';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -38,11 +38,38 @@ export function nodeSize(node: GraphNode, metrics: Metrics): { width: number; he
   };
 }
 
-/** A region box's header: the node's own line. */
-export function regionFrame(node: GraphNode, metrics: Metrics): RegionFrame {
+/**
+ * A region box's header (the node's own line) and, if it has arguments, the
+ * strip naming them, with the lines into the box far enough apart for the
+ * widest name to fit beside its line.
+ */
+export function regionFrame(
+  node: GraphNode,
+  metrics: Metrics,
+  args: readonly GraphNode[] = [],
+): RegionFrame {
   const { width, height } = nodeSize(node, metrics);
-  return { header: height, minWidth: width };
+  if (args.length === 0) return { header: height, minWidth: width, strip: 0, portGap: 0 };
+  const widest = Math.max(...args.map((a) => metrics.measure(a.label)));
+  return {
+    header: height,
+    minWidth: width,
+    strip: stripHeight(metrics),
+    portGap: Math.ceil(widest + 3 * NAME_GAP),
+  };
 }
+
+function stripHeight(metrics: Metrics): number {
+  return Math.ceil(metrics.lineHeight + 2 * PAD_Y);
+}
+
+/** Where a region's strip is: under its header. */
+function stripOf(node: GraphNode, metrics: Metrics): Pick<RegionFrame, 'header' | 'strip'> {
+  return { header: nodeSize(node, metrics).height, strip: stripHeight(metrics) };
+}
+
+/** Room between an argument's line and its name, and between names placed one after another. */
+const NAME_GAP = 5;
 
 /** An arrowhead edges share, by id; added once to the SVG's defs. */
 export function arrowMarker(id: string, headClass: string): SVGMarkerElement {
@@ -82,8 +109,12 @@ export function drawScene(
     .sort((a, b) => depth(model, a) - depth(model, b));
   for (const node of outerFirst) {
     const box = layout.boxes.get(node.id);
-    if (box) regions.append(drawRegion(node, box, metrics));
+    if (box) regions.append(drawRegion(node, box, metrics, layout.strips.has(node.id)));
   }
+  // A value bound to an argument used inside runs on through the strip: no arrowhead there.
+  const through = new Set(
+    [...layout.strips.values()].flat().flatMap((name) => (name.used ? [name.id] : [])),
+  );
   const edges = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
@@ -91,13 +122,19 @@ export function drawScene(
     path.dataset['index'] = String(index);
     path.setAttribute('d', pathOf(edge.points));
     path.setAttribute('class', `edge edge-${edge.kind}`);
-    path.setAttribute('marker-end', 'url(#arrow)');
+    if (through.has(edge.target)) path.dataset['through'] = '';
+    else path.setAttribute('marker-end', 'url(#arrow)');
     edges.append(path);
   });
   const nodes = document.createElementNS(SVG_NS, 'g');
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
     if (box && !layout.regions.has(node.id)) nodes.append(drawNode(node, box));
+  }
+  for (const [id, names] of layout.strips) {
+    const box = layout.boxes.get(id);
+    const owner = model.nodes.find((n) => n.id === id);
+    if (box && owner) nodes.append(...stripNames(names, box, stripOf(owner, metrics), metrics));
   }
   layer.replaceChildren(regions, edges, nodes);
 }
@@ -113,7 +150,7 @@ function depth(model: GraphModel, node: GraphNode): number {
  * A region op shown with its body: an outlined box, its own line as the
  * header. Only the header takes the pointer, so a drag inside the box pans.
  */
-function drawRegion(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
+function drawRegion(node: GraphNode, box: Box, metrics: Metrics, args: boolean): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'node region');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
@@ -122,11 +159,61 @@ function drawRegion(node: GraphNode, box: Box, metrics: Metrics): SVGGElement {
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
-  const { header } = regionFrame(node, metrics);
+  const { header, strip } = args
+    ? stripOf(node, metrics)
+    : { header: nodeSize(node, metrics).height, strip: 0 };
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
   g.append(base, tint, hit, ...lineOf(node, header), ...wayArrows(node, box));
+  if (strip > 0) {
+    const band = document.createElementNS(SVG_NS, 'rect');
+    for (const [name, value] of Object.entries({
+      x: 1,
+      y: header,
+      width: box.width - 2,
+      height: strip,
+    }))
+      band.setAttribute(name, String(value));
+    band.setAttribute('class', 'strip frame');
+    g.append(band);
+  }
   return g;
+}
+
+/**
+ * A region's arguments, named in its strip: each beside the line that
+ * carries its value, those without one after the rest. Each name stands for
+ * its argument's node: it can be clicked, hovered and coloured.
+ */
+function stripNames(
+  names: readonly StripName[],
+  box: Box,
+  frame: Pick<RegionFrame, 'header' | 'strip'>,
+  metrics: Metrics,
+): SVGGElement[] {
+  const y = box.y + frame.header + frame.strip / 2;
+  // Names with no line of their own start after the last name that has one.
+  let next = box.x + PAD_X;
+  for (const n of names)
+    if (n.x !== undefined) next = Math.max(next, n.x + metrics.measure(n.name) + 3 * NAME_GAP);
+  return names.map((n) => {
+    const width = metrics.measure(n.name);
+    let x: number;
+    if (n.x !== undefined) x = n.x + NAME_GAP;
+    else {
+      x = next;
+      next += width + 2 * NAME_GAP;
+    }
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('class', `node arg${n.used ? '' : ' unused'}`);
+    g.dataset['id'] = n.id;
+    const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
+    hit.setAttribute('class', 'arg-hit');
+    const label = text(x, y, n.name);
+    label.setAttribute('class', 'arg-name');
+    g.append(hit, label);
+    return g;
+  });
 }
 
 /**

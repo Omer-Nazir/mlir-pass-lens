@@ -63,7 +63,7 @@ describe('layoutGraph', () => {
     '}', // 15
   ];
 
-  it('draws opened regions as boxes around their bodies, arguments at the top', async () => {
+  it('draws opened regions as boxes around their bodies, their arguments named in a strip', async () => {
     const graph = buildGraph(DISPATCH.join('\n'));
     const op = (line: number): Node => ({
       kind: 'op',
@@ -78,7 +78,12 @@ describe('layoutGraph', () => {
       model,
       () => ({ width: 100, height: 24 }),
       new ELK(),
-      () => ({ header: 24, minWidth: 100 }),
+      (_, args) => ({
+        header: 24,
+        minWidth: 100,
+        strip: args.length > 0 ? 20 : 0,
+        portGap: args.length > 0 ? 60 : 0,
+      }),
     );
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
     const box = (label: string) => layout.boxes.get(id(label))!;
@@ -95,24 +100,38 @@ describe('layoutGraph', () => {
         a.y + a.height <= b.y + b.height
       );
     };
-    for (const label of ['%arg1', '%arg2', '%3 = dispatch.tensor.load', '%4 = linalg.generic'])
+    for (const label of ['%3 = dispatch.tensor.load', '%4 = linalg.generic'])
       expect(inside(label, dispatch)).toBe(true);
-    for (const label of ['%in', '%out', '%5 = arith.addf', 'linalg.yield'])
+    for (const label of ['%5 = arith.addf', 'linalg.yield'])
       expect(inside(label, generic)).toBe(true);
     expect(inside('%0 = arith.negf', dispatch)).toBe(false);
-    // Arguments head their box.
-    const top = (outer: string) =>
-      Math.min(
-        ...model.nodes.filter((n) => n.parent === outer).map((n) => layout.boxes.get(n.id)!.y),
-      );
-    expect(box('%arg1').y).toBe(top(dispatch));
-    expect(box('%arg2').y).toBe(top(dispatch));
-    expect(box('%in').y).toBe(top(generic));
-    // A binding comes in through the box's top and ends on the argument.
-    const binding = layout.edges.find((e) => e.kind === 'binding' && e.target === id('%arg1'))!;
+    // Arguments are not drawn: they are named in their box's strip, under its header.
+    for (const label of ['%arg1', '%arg2', '%in', '%out'])
+      expect(layout.boxes.has(id(label))).toBe(false);
+    expect(layout.strips.get(dispatch)!.map((n) => n.name)).toEqual(['%arg1', '%arg2']);
+    expect(layout.strips.get(generic)!.map((n) => n.name)).toEqual(['%in', '%out']);
+    // Lines into a box with a strip are far enough apart for the names beside them.
+    for (const names of layout.strips.values()) {
+      const xs = names.flatMap((n) => (n.x === undefined ? [] : [n.x])).sort((p, q) => p - q);
+      xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThanOrEqual(60));
+    }
+    // The last name fits inside its box.
+    for (const [owner, names] of layout.strips) {
+      const b = layout.boxes.get(owner)!;
+      for (const n of names)
+        if (n.x !== undefined) expect(n.x + 60).toBeLessThanOrEqual(b.x + b.width);
+    }
     const outer = layout.boxes.get(dispatch)!;
-    expect(binding.points.some((p) => p.y === outer.y)).toBe(true);
-    expect(binding.points.at(-1)!.y).toBe(box('%arg1').y);
+    for (const b of [box('%3 = dispatch.tensor.load'), box('%4 = linalg.generic')])
+      expect(b.y).toBeGreaterThanOrEqual(outer.y + 24 + 20);
+    // A binding ends on the box's top, where the argument's uses start, beside its name.
+    const binding = layout.edges.find((e) => e.kind === 'binding' && e.target === id('%arg1'))!;
+    const end = binding.points.at(-1)!;
+    expect(end.y).toBe(outer.y);
+    const name = layout.strips.get(dispatch)!.find((n) => n.id === id('%arg1'))!;
+    expect(name.x).toBe(end.x);
+    for (const use of layout.edges.filter((e) => e.source === id('%arg1')))
+      expect(use.points[0]).toEqual(end);
     // The way out ends on the box's bottom; its users are reached from there.
     const exit = layout.edges.find((e) => e.kind === 'exit' && e.target === dispatch)!;
     expect(exit.points.at(-1)!.y).toBe(outer.y + outer.height);
@@ -156,7 +175,12 @@ describe('layoutGraph', () => {
       model,
       () => ({ width: 100, height: 24 }),
       new ELK(),
-      () => ({ header: 24, minWidth: 100 }),
+      (_, args) => ({
+        header: 24,
+        minWidth: 100,
+        strip: args.length > 0 ? 20 : 0,
+        portGap: args.length > 0 ? 60 : 0,
+      }),
     );
     expect(layout.regions.size).toBe(3);
     const generic = model.nodes.find((n) => n.label === '%g = linalg.generic')!.id;
@@ -194,7 +218,12 @@ describe('layoutGraph', () => {
       model,
       () => ({ width: 100, height: 24 }),
       new ELK(),
-      () => ({ header: 24, minWidth: 100 }),
+      (_, args) => ({
+        header: 24,
+        minWidth: 100,
+        strip: args.length > 0 ? 20 : 0,
+        portGap: args.length > 0 ? 60 : 0,
+      }),
     );
     const matmul = model.nodes.find((n) => n.label === '%1 = linalg.matmul')!.id;
     const top = layout.boxes.get(
@@ -205,5 +234,45 @@ describe('layoutGraph', () => {
     // Where each crosses the box's top: never the same place for two of them.
     const crossings = into.map((e) => e.points.find((p) => p.y === top)!.x);
     expect(new Set(crossings).size).toBe(3);
+  });
+  it('brings a value used several times inside a box across its border once', async () => {
+    const text = [
+      'func.func @f(%a: tensor<4xf32>) -> tensor<4xf32> {', // 0
+      '  %0 = flow.dispatch.region -> (tensor<4xf32>) {', // 1
+      '    %1 = arith.addf %a, %a : tensor<4xf32>', // 2
+      '    %2 = arith.mulf %a, %1 : tensor<4xf32>', // 3
+      '    flow.return %2 : tensor<4xf32>', // 4
+      '  }', // 5
+      '  return %0 : tensor<4xf32>', // 6
+      '}', // 7
+    ];
+    const graph = buildGraph(text.join('\n'));
+    const on = (line: number) => ({
+      node: { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! } as const,
+      value: undefined,
+      operand: undefined,
+    });
+    let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
+    state = expandLevels(graph, openRegion(state, on(1)), state.focus!.node, 'consumers', 'all');
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(
+      model,
+      () => ({ width: 100, height: 24 }),
+      new ELK(),
+      (_, args) => ({
+        header: 24,
+        minWidth: 100,
+        strip: args.length > 0 ? 20 : 0,
+        portGap: args.length > 0 ? 60 : 0,
+      }),
+    );
+    const region = model.nodes.find((n) => n.label === '%0 = flow.dispatch.region')!.id;
+    const top = layout.boxes.get(region)!.y;
+    const into = layout.edges.filter(
+      (e) => e.source === model.nodes.find((n) => n.label === '%a')!.id && e.target !== region,
+    );
+    expect(into.length).toBeGreaterThanOrEqual(2);
+    const crossings = into.map((e) => e.points.find((p) => p.y === top)!.x);
+    expect(new Set(crossings).size).toBe(1);
   });
 });

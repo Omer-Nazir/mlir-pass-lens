@@ -15,10 +15,18 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     tint?.style.setProperty('fill', background);
     tint?.style.setProperty('stroke', foreground);
     node.querySelector<SVGPathElement>('.chevron')?.style.setProperty('stroke', foreground);
+    // An argument named in its region's strip shows its colour in its name.
+    const name = node.querySelector<SVGTextElement>('.arg-name');
+    if (name) {
+      if (mark) name.style.setProperty('fill', foreground);
+      else name.style.removeProperty('fill');
+    }
   }
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
     const linked = hood.edges.has(Number(edge.dataset['index']));
     edge.classList.toggle('linked', linked);
-    edge.setAttribute('marker-end', linked ? 'url(#arrow-linked)' : 'url(#arrow)');
+    // A line running on through a strip has no arrowhead there.
+    if (edge.dataset['through'] === undefined)
+      edge.setAttribute('marker-end', linked ? 'url(#arrow-linked)' : 'url(#arrow)');
   }
 }

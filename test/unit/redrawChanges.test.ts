@@ -16,6 +16,7 @@ const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout =>
   boxes: new Map(Object.entries(boxes)),
   regions: new Set(),
   edges,
+  strips: new Map(),
 });
 const still = { x: 0, y: 0, scale: 1 };
 

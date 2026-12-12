@@ -128,7 +128,7 @@ async function show(model: GraphModel): Promise<void> {
       model,
       (node) => nodeSize(node, metrics),
       elk,
-      (node) => regionFrame(node, metrics),
+      (node, args) => regionFrame(node, metrics, args),
     );
     if (request !== latest) return;
     const previous = shown;
