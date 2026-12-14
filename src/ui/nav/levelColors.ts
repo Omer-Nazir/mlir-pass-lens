@@ -1,13 +1,14 @@
-/** Producer and consumer colours step from vivid at level 1 to dull at this level and beyond. */
+/** Producer, consumer and loop colours step from vivid at level 1 to dull at this level and beyond. */
 export const SHADES = 5;
 
-type Direction = 'producer' | 'consumer';
+type Direction = 'producer' | 'consumer' | 'loop';
 type ThemeKind = 'dark' | 'light';
 
-/** Producers blue, consumers orange; light themes need darker hues to read. */
+/** Producers blue, consumers orange, loop nodes pink; light themes need darker hues to read. */
 const HUES: Record<Direction, Record<ThemeKind, string>> = {
   producer: { dark: '#3794ff', light: '#0066bf' },
   consumer: { dark: '#ff8c00', light: '#b35c00' },
+  loop: { dark: '#f2609e', light: '#b8226a' },
 };
 
 /** Alpha of the line background and of the badge, at the first and last shade. */

@@ -85,8 +85,9 @@ describe('scf.while', () => {
   it('walks producers from the do region back through the condition to the initial value', () => {
     const graph = buildGraph(WHILE.join('\n'));
     const roles = computeRoles(graph, opAt(graph, 6)); // %next
-    expect(roles.get(nodeKey(arg(graph, '%arg2')))).toBe('producer');
-    expect(roles.get(nodeKey(arg(graph, '%arg1')))).toBe('producer');
+    // %next is carried back into %arg1 and on into %arg2: both are on the loop with it.
+    expect(roles.get(nodeKey(arg(graph, '%arg2')))).toBe('loop');
+    expect(roles.get(nodeKey(arg(graph, '%arg1')))).toBe('loop');
     expect(roles.get(nodeKey(arg(graph, '%init')))).toBe('producer');
   });
 
@@ -96,10 +97,10 @@ describe('scf.while', () => {
     expect(roles.get(nodeKey(opAt(graph, 3)))).toBe('consumer'); // scf.condition
     expect(roles.get(nodeKey(opAt(graph, 1)))).toBe('consumer'); // %res
     expect(roles.get(nodeKey(opAt(graph, 9)))).toBe('consumer'); // %out
-    // From %arg1 the do region is reached as producers first (around the loop), and
-    // keeps that role, but the consumer walk still goes through it and out.
+    // From %arg1 the do region is reached both ways (around the loop), and the
+    // consumer walk goes on through it and out.
     const fromArg = computeRoles(graph, arg(graph, '%arg1'));
-    expect(fromArg.get(nodeKey(arg(graph, '%arg2')))).toBe('producer');
+    expect(fromArg.get(nodeKey(arg(graph, '%arg2')))).toBe('loop');
     expect(fromArg.get(nodeKey(opAt(graph, 7)))).toBe('consumer'); // scf.yield
     expect(fromArg.get(nodeKey(opAt(graph, 9)))).toBe('consumer'); // %out
   });

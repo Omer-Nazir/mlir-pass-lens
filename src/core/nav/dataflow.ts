@@ -242,12 +242,20 @@ export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
   ]);
 }
 
-export type Role = 'focus' | 'producer' | 'consumer' | 'related';
+/**
+ * A node's relation to the focus. `loop`: both a producer and a consumer,
+ * which only a value carried around a loop through the focus makes it.
+ */
+export type Role = 'focus' | 'producer' | 'consumer' | 'loop' | 'related';
 
 interface RoleMap {
   roles: Map<string, Role>;
-  /** Producers and consumers: the fewest data-flow steps from the focus. */
+  /** Producers, consumers and loop nodes: the fewest data-flow steps from the focus, either way. */
   levels: Map<string, number>;
+  /** The fewest steps up to each node the producer walk reaches; loop nodes are in both. */
+  producerLevels: Map<string, number>;
+  /** The fewest steps down to each node the consumer walk reaches. */
+  consumerLevels: Map<string, number>;
 }
 
 const rolesByGraph = new WeakMap<SsaGraph, Map<string, RoleMap>>();
@@ -272,19 +280,42 @@ export function nodeLine(node: Node): number {
 /**
  * Roles relative to the focus in the whole data-flow graph,
  * independent of how a node was revealed: producers are what the focus
- * depends on transitively, consumers what depends on it; anything else is
- * related.
+ * depends on transitively, consumers what depends on it, loop nodes both;
+ * anything else is related.
  */
 export function computeRoles(graph: SsaGraph, focus: Node): Map<string, Role> {
   return roleMap(graph, focus).roles;
 }
 
 /**
- * How far each producer and consumer is from the focus: the fewest
- * data-flow steps, so direct producers and consumers are level 1.
+ * How far each producer, consumer and loop node is from the focus: the
+ * fewest data-flow steps, so direct producers and consumers are level 1.
+ * A loop node's is the nearer of its producer and consumer levels.
  */
 export function computeLevels(graph: SsaGraph, focus: Node): Map<string, number> {
   return roleMap(graph, focus).levels;
+}
+
+/** Each way's own levels, where a loop node has one in each. */
+export function directionLevels(
+  graph: SsaGraph,
+  focus: Node,
+): { producers: Map<string, number>; consumers: Map<string, number> } {
+  const map = roleMap(graph, focus);
+  return { producers: map.producerLevels, consumers: map.consumerLevels };
+}
+
+/** A loop node's level each way (`↻1` for `%next` is producer 2, consumer 1); undefined for other nodes. */
+export function loopLevels(
+  graph: SsaGraph,
+  focus: Node,
+  node: Node,
+): { producer: number; consumer: number } | undefined {
+  const { producerLevels, consumerLevels } = roleMap(graph, focus);
+  const key = nodeKey(node);
+  const producer = producerLevels.get(key);
+  const consumer = consumerLevels.get(key);
+  return producer === undefined || consumer === undefined ? undefined : { producer, consumer };
 }
 
 function roleMap(graph: SsaGraph, focus: Node): RoleMap {
@@ -293,13 +324,9 @@ function roleMap(graph: SsaGraph, focus: Node): RoleMap {
   if (!byFocus) rolesByGraph.set(graph, (byFocus = new Map()));
   const cached = byFocus.get(nodeKey(focus));
   if (cached) return cached;
-  const map: RoleMap = { roles: new Map(), levels: new Map() };
-  byFocus.set(nodeKey(focus), map);
-  const { roles, levels } = map;
   // Breadth first, so a node's level is its shortest distance from the focus.
-  // Each walk goes through nodes the other reached first (around a loop, a
-  // node can be both), but the first role a node gets is the one it keeps.
-  const walk = (neighbours: (n: Node) => Node[], role: Role): void => {
+  const walk = (neighbours: (n: Node) => Node[]): Map<string, number> => {
+    const levels = new Map<string, number>();
     const seen = new Set([nodeKey(focus)]);
     let frontier = [focus];
     for (let level = 1; frontier.length > 0; level++) {
@@ -309,19 +336,31 @@ function roleMap(graph: SsaGraph, focus: Node): RoleMap {
           const key = nodeKey(neighbour);
           if (seen.has(key)) continue;
           seen.add(key);
-          if (!roles.has(key)) {
-            roles.set(key, role);
-            levels.set(key, level);
-          }
+          levels.set(key, level);
           next.push(neighbour);
         }
       }
       frontier = next;
     }
+    return levels;
   };
-  roles.set(nodeKey(focus), 'focus');
-  walk((n) => producerNeighbours(graph, n), 'producer');
-  walk((n) => consumerNeighbours(graph, n), 'consumer');
+  const producerLevels = walk((n) => producerNeighbours(graph, n));
+  const consumerLevels = walk((n) => consumerNeighbours(graph, n));
+  const roles = new Map<string, Role>([[nodeKey(focus), 'focus']]);
+  const levels = new Map<string, number>();
+  // Reached both ways, a node is on a cycle through the focus: a loop carries it round.
+  for (const [key, level] of producerLevels) {
+    const down = consumerLevels.get(key);
+    roles.set(key, down === undefined ? 'producer' : 'loop');
+    levels.set(key, down === undefined ? level : Math.min(level, down));
+  }
+  for (const [key, level] of consumerLevels) {
+    if (roles.has(key)) continue;
+    roles.set(key, 'consumer');
+    levels.set(key, level);
+  }
+  const map: RoleMap = { roles, levels, producerLevels, consumerLevels };
+  byFocus.set(nodeKey(focus), map);
   return map;
 }
 

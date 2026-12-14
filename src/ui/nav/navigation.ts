@@ -22,6 +22,7 @@ import {
   resetView,
   type Target,
   targetAt,
+  toggleLoop,
   toggleWay,
   type BadgeWay,
   type Levels,
@@ -312,8 +313,15 @@ export class Navigation implements vscode.Disposable {
     const from = { view: viewNumber(view.uri), line, character: start };
     const cursor = Math.max(start, 1);
     editor.selection = new vscode.Selection(line, cursor, line, cursor);
-    const way = badge.role === 'producer' ? 'producers' : 'consumers';
-    void this.runAction(view, (v, t) => toggleWay(v.graph, v.state, t.node, way), from);
+    const role = badge.role;
+    void this.runAction(
+      view,
+      (v, t) =>
+        role === 'loop'
+          ? toggleLoop(v.graph, v.state, t.node)
+          : toggleWay(v.graph, v.state, t.node, role === 'producer' ? 'producers' : 'consumers'),
+      from,
+    );
   }
 
   /** Trace to Focus on the value under the cursor, also inside an unfolded gap. */

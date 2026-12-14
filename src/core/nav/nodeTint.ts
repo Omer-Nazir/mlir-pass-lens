@@ -102,28 +102,35 @@ function regionTints(graph: SsaGraph, state: NavState): Map<string, Tint> {
     const owner = tintOf({ kind: 'op', op });
     // The focus's own body computes it: numbered like its producers, from level 0.
     const along: Tint | undefined = owner.role === 'focus' ? { role: 'producer', level: 0 } : owner;
-    if (along.role !== 'producer' && along.role !== 'consumer') continue;
-    const starts =
-      along.role === 'consumer' ? entries(graph, op, tintOf) : exits(graph, op, tintOf);
-    const neighbours = along.role === 'consumer' ? consumerNeighbours : producerNeighbours;
-    const seen = new Set(starts.map(nodeKey));
-    let frontier = starts;
-    for (let step = 1; frontier.length > 0; step++) {
-      const next: Node[] = [];
-      for (const node of frontier) {
-        tints.set(nodeKey(node), {
-          role: along.role,
-          level: along.level,
-          steps: [...(along.steps ?? []), step],
-        });
-        for (const neighbour of neighbours(graph, node)) {
-          const key = nodeKey(neighbour);
-          if (seen.has(key) || !directlyIn(neighbour, op)) continue;
-          seen.add(key);
-          next.push(neighbour);
+    const role = along.role;
+    if (role !== 'producer' && role !== 'consumer' && role !== 'loop') continue;
+    // Consumers follow the data in from where it enters, producers back from
+    // where it leaves; a loop node's region is on both paths, so both.
+    const walks: [Node[], typeof producerNeighbours][] = [];
+    if (role !== 'producer') walks.push([entries(graph, op, tintOf), consumerNeighbours]);
+    if (role !== 'consumer') walks.push([exits(graph, op, tintOf), producerNeighbours]);
+    const marked = new Set<string>();
+    for (const [starts, neighbours] of walks) {
+      const seen = new Set(starts.map(nodeKey));
+      let frontier = starts;
+      for (let step = 1; frontier.length > 0; step++) {
+        const next: Node[] = [];
+        for (const node of frontier) {
+          const key = nodeKey(node);
+          // Reached by both walks, a node keeps the steps of the first.
+          if (!marked.has(key)) {
+            marked.add(key);
+            tints.set(key, { role, level: along.level, steps: [...(along.steps ?? []), step] });
+          }
+          for (const neighbour of neighbours(graph, node)) {
+            const key = nodeKey(neighbour);
+            if (seen.has(key) || !directlyIn(neighbour, op)) continue;
+            seen.add(key);
+            next.push(neighbour);
+          }
         }
+        frontier = next;
       }
-      frontier = next;
     }
   }
   return tints;
@@ -142,9 +149,9 @@ function directChild(site: Op, owner: Op): Op | undefined {
 }
 
 /**
- * Where a consumer region receives the data: the arguments bound to values
- * coming from the focus's side, and the body ops naming such values
- * captured.
+ * Where a consumer (or loop) region receives the data: the arguments bound
+ * to values coming from the focus's side, and the body ops naming such
+ * values captured.
  */
 function entries(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] {
   const info = graph.info[op.id]!;
@@ -152,7 +159,7 @@ function entries(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] 
     [...info.operands, ...info.captures].filter((value): value is Value => {
       if (!value) return false;
       const { role } = tintOf(nodeOfValue(value));
-      return role === 'focus' || role === 'consumer';
+      return role === 'focus' || role === 'consumer' || role === 'loop';
     }),
   );
   const starts: Node[] = [];
@@ -175,7 +182,7 @@ function entries(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] 
 }
 
 /**
- * Where a producer region's result leaves: the body ops leading to the
+ * Where a producer (or loop) region's result leaves: the body ops leading to the
  * results its consumers toward the focus use, or to any result when none
  * of them does.
  */
@@ -191,7 +198,7 @@ function exits(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] {
   const towardFocus = (value: Value) =>
     value.uses.some((use) => {
       const { role } = tintOf({ kind: 'op', op: use.op });
-      return role === 'focus' || role === 'producer';
+      return role === 'focus' || role === 'producer' || role === 'loop';
     });
   const used = all.filter((exit) => exit.results.some(towardFocus));
   return (used.length > 0 ? used : all).map(({ inner }): Node => ({ kind: 'op', op: inner }));

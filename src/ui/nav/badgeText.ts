@@ -8,6 +8,7 @@ const BADGES: Record<TintRole, string> = {
   focus: '◆',
   producer: '▲',
   consumer: '▼',
+  loop: '↻',
   related: '◇',
   plain: '',
 };
@@ -16,13 +17,15 @@ const EXPANDED_BADGES: Partial<Record<TintRole, string>> = { producer: '△', co
 /** The top of a chain (no producers at all) and its bottom (no consumers). */
 const CHAIN_END_BADGES: Partial<Record<TintRole, string>> = { producer: '⊤', consumer: '⊥' };
 
-export function hasLevel(role: TintRole): role is 'producer' | 'consumer' {
-  return role === 'producer' || role === 'consumer';
+/** A loop node's badge has no hollow form: the hover says which ways are expanded. */
+export function hasLevel(role: TintRole): role is 'producer' | 'consumer' | 'loop' {
+  return role === 'producer' || role === 'consumer' || role === 'loop';
 }
 
 /**
  * `▲2` for a producer two steps from the focus, `▼1.2` two steps into an
- * opened region at consumer level 1; the focus and related ops have no level.
+ * opened region at consumer level 1, `↻1` for a node one step from the
+ * focus around a loop; the focus and related ops have no level.
  */
 export function badgeText(tint: ChainTint & Partial<Badge>): string {
   const glyph =

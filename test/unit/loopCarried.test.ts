@@ -54,23 +54,21 @@ describe('loop-carried values', () => {
     const graph = buildGraph(LOOP.join('\n'));
     const roles = computeRoles(graph, opAt(graph, 2)); // focus on %m
     // %m ← %acc ← %next ← %m: the walk goes around the loop and out to %init.
-    expect(roles.get(nodeKey({ kind: 'argument', value: valueNamed(graph, '%acc') }))).toBe(
-      'producer',
-    );
-    expect(roles.get(nodeKey(opAt(graph, 3)))).toBe('producer');
+    expect(roles.get(nodeKey({ kind: 'argument', value: valueNamed(graph, '%acc') }))).toBe('loop');
+    expect(roles.get(nodeKey(opAt(graph, 3)))).toBe('loop');
     expect(roles.get(nodeKey({ kind: 'argument', value: valueNamed(graph, '%init') }))).toBe(
       'producer',
     );
   });
 
-  it('walks consumers on through a node that is a producer too, out of the loop', () => {
+  it('walks consumers on through a loop node, out of the loop', () => {
     const graph = buildGraph(LOOP.join('\n'));
     const focus = opAt(graph, 2); // %m
     const roles = computeRoles(graph, focus);
     const levels = computeLevels(graph, focus);
-    // %next is a producer (around the loop) and keeps that role, but the consumer
-    // walk still goes through it: the yield, the loop and what follows are consumers.
-    expect(roles.get(nodeKey(opAt(graph, 3)))).toBe('producer');
+    // %next is a producer (around the loop) and a consumer, and the consumer walk
+    // goes on through it: the yield, the loop and what follows are consumers.
+    expect(roles.get(nodeKey(opAt(graph, 3)))).toBe('loop');
     for (const [line, level] of [
       [4, 2],
       [1, 3],
@@ -92,8 +90,8 @@ describe('loop-carried values', () => {
     const graph = buildGraph(LOOP.join('\n'));
     const roles = computeRoles(graph, opAt(graph, 3)); // focus on %next
     const acc = nodeKey({ kind: 'argument', value: valueNamed(graph, '%acc') });
-    // %next is computed from %m, which comes from %acc: those are producers first.
-    expect(roles.get(acc)).toBe('producer');
+    // %next is computed from %m, which comes from %acc, which %next is carried into.
+    expect(roles.get(acc)).toBe('loop');
     expect(roles.get(nodeKey(opAt(graph, 6)))).toBe('consumer'); // %out, after the loop
     // A value from outside the loop that it yields is used by the loop, not carried into it.
     const outside = buildGraph(
