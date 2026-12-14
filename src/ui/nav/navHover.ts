@@ -52,6 +52,7 @@ const COMMANDS = [
   'mlirPassLens.collapseProducers',
   'mlirPassLens.collapseConsumers',
   'mlirPassLens.focusHere',
+  'mlirPassLens.openInGraph',
   'mlirPassLens.hide',
   'mlirPassLens.openRegion',
   'mlirPassLens.closeRegion',
@@ -124,11 +125,14 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     } else if (!visible.has(nodeKey(target.node))) {
       // A value not in the view (in a gap, hidden, inside a folded body)
       // can still become the focus or be traced to it.
-      // Before there is a focus, there is nothing to trace to.
+      // Before there is a focus, there is nothing to trace to, but the
+      // value can open as the focus of a graph.
       md.appendMarkdown(
         [
           link('Focus', 'mlirPassLens.focusHere', at),
-          ...(view.state.focus ? [link('Trace', 'mlirPassLens.traceToFocus', at)] : []),
+          view.state.focus
+            ? link('Trace', 'mlirPassLens.traceToFocus', at)
+            : link('Graph', 'mlirPassLens.openInGraph', at),
         ].join(' · '),
       );
     }
@@ -168,7 +172,8 @@ function appendMemory(md: vscode.MarkdownString, view: NavView, node: Node): voi
  * How the op was reached from the focus, then `▲ Expand · ▼ Collapse ·
  * Focus · Trace · Hide`: the producers of the op, the consumers of this
  * result, each offered as whichever of expand and collapse applies. The
- * focus itself has only the first two.
+ * focus itself has only the first two. Before there is a focus, Graph
+ * takes Trace's place.
  */
 function appendMenu(
   md: vscode.MarkdownString,
@@ -206,7 +211,8 @@ function appendMenu(
     links.push(link('▼ Expand', 'mlirPassLens.expandConsumers', at));
   if (applicable.notFocus) {
     links.push(link('Focus', 'mlirPassLens.focusHere', at));
-    links.push(link('Trace', 'mlirPassLens.traceToFocus', at));
+    if (focus) links.push(link('Trace', 'mlirPassLens.traceToFocus', at));
+    else links.push(link('Graph', 'mlirPassLens.openInGraph', at));
     links.push(link('Hide', 'mlirPassLens.hide', at));
   }
   const region = regionLink(view, target.node, at);

@@ -13,9 +13,16 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   operand from the previous iteration, that operand's consumers include the
   argument, and the graph draws the edge
   ([#3](https://github.com/omernazir-10xe/mlir-pass-lens/issues/3)).
+- _Open in Graph_ in the right-click menu of any `.mlir` editor or
+  navigation view: focuses the op under the cursor and shows its graph. In a
+  navigation view with no focus, the hover offers it as _Graph_. Without a
+  focus before, the graph opens as a tab of its own, not beside the view
+  ([#16](https://github.com/omernazir-10xe/mlir-pass-lens/issues/16)).
 
 ### Changed
 
+- _View as Graph_ moved from the navigation view's title bar into its `…`
+  menu.
 - In the graph, an open op with several regions shows each as a section of
   its own, named and with its own arguments: an `scf.while`'s `before` above
   its `do`, an `scf.if`'s `then` and `else`.

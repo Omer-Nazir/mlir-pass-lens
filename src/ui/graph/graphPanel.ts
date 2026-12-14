@@ -22,6 +22,12 @@ const EXPORT_TIMEOUT_MS = 15_000;
  */
 export const NODE_LIMIT = 1000;
 
+/**
+ * Where a graph opens: beside its view, which keeps the keyboard, or as a
+ * tab of its own in the view's group, in front of it.
+ */
+export type GraphPlacement = 'beside' | 'tab';
+
 /** The graph webview of one navigation view: it draws what the view shows. */
 export class GraphPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
@@ -41,14 +47,17 @@ export class GraphPanel implements vscode.Disposable {
     private readonly navigation: Navigation,
     extensionUri: vscode.Uri,
     onClosed: () => void,
+    placement: GraphPlacement = 'beside',
   ) {
     const dist = vscode.Uri.joinPath(extensionUri, 'dist');
     this.panel = vscode.window.createWebviewPanel(
       'mlirPassLens.graph',
       // The view's own tab label.
       `Graph · ${basename(view.uri.path)}`,
-      // Beside the view, which keeps the keyboard: the graph is a companion to it.
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      // Beside, the graph is a companion to the view; as a tab, it is what you look at.
+      placement === 'beside'
+        ? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
+        : { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
       { enableScripts: true, localResourceRoots: [dist] },
     );
     const webview = this.panel.webview;
@@ -151,8 +160,9 @@ export class GraphPanel implements vscode.Disposable {
     });
   }
 
-  reveal(): void {
-    this.panel.reveal(undefined, true);
+  /** Shows the panel where it is; it takes the keyboard only if asked. */
+  reveal(takeFocus = false): void {
+    this.panel.reveal(undefined, !takeFocus);
   }
 
   /** The view changed: draw it again. */
