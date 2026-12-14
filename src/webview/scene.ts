@@ -1,5 +1,5 @@
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
-import type { Box, Layout, Point, RegionFrame, StripName } from './layout';
+import type { Box, Junction, Layout, Point, RegionFrame, Section, StripName } from './layout';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -43,21 +43,37 @@ export function nodeSize(node: GraphNode, metrics: Metrics): { width: number; he
 /**
  * A region box's header (the node's own line) and, if it has arguments, the
  * strip naming them, with the lines into the box far enough apart for the
- * widest name to fit beside its line.
+ * widest name to fit beside its line. A section's header is its name, kept
+ * clear of the lines into it; without a name it has none.
  */
 export function regionFrame(
-  node: GraphNode,
+  node: GraphNode | Section,
   metrics: Metrics,
   args: readonly GraphNode[] = [],
 ): RegionFrame {
-  const { width, height } = nodeSize(node, metrics);
-  if (args.length === 0) return { header: height, minWidth: width, strip: 0, portGap: 0 };
+  const { width, height } = headerSize(node, metrics);
+  const label = 'owner' in node && width > 0 ? width : 0;
+  if (args.length === 0) return { header: height, label, minWidth: width, strip: 0, portGap: 0 };
   const widest = Math.max(...args.map((a) => metrics.measure(a.label)));
   return {
     header: height,
+    label,
     minWidth: width,
     strip: stripHeight(metrics),
     portGap: Math.ceil(widest + 3 * NAME_GAP),
+  };
+}
+
+/** A region box's header: its node's line; a section's: its name, if it has one. */
+function headerSize(
+  node: GraphNode | Section,
+  metrics: Metrics,
+): { width: number; height: number } {
+  if (!('owner' in node)) return nodeSize(node, metrics);
+  if (node.name === '') return { width: 0, height: 0 };
+  return {
+    width: Math.ceil(metrics.measure(node.name) + 2 * PAD_X),
+    height: Math.ceil(metrics.lineHeight + 2 * PAD_Y),
   };
 }
 
@@ -65,9 +81,12 @@ function stripHeight(metrics: Metrics): number {
   return Math.ceil(metrics.lineHeight + 2 * PAD_Y);
 }
 
-/** Where a region's strip is: under its header. */
-function stripOf(node: GraphNode, metrics: Metrics): Pick<RegionFrame, 'header' | 'strip'> {
-  return { header: nodeSize(node, metrics).height, strip: stripHeight(metrics) };
+/** Where a region's (or section's) strip is: under its header. */
+function stripOf(
+  node: GraphNode | Section,
+  metrics: Metrics,
+): Pick<RegionFrame, 'header' | 'strip'> {
+  return { header: headerSize(node, metrics).height, strip: stripHeight(metrics) };
 }
 
 /** Room between an argument's line and its name, and between names placed one after another. */
@@ -116,6 +135,14 @@ export function drawScene(
     const { body, head } = drawRegion(node, box, metrics, layout.strips.has(node.id));
     regions.append(body);
     heads.append(head);
+    // Its sections over it, under any box inside them.
+    for (const [id, section] of layout.sections) {
+      const at = layout.boxes.get(id);
+      if (section.owner !== node.id || !at) continue;
+      const parts = drawSection(id, section, at, metrics, layout.strips.has(id));
+      regions.append(parts.body);
+      if (parts.head) heads.append(parts.head);
+    }
   }
   // A value bound to an argument used inside runs on through the strip: no arrowhead there.
   const through = new Set(
@@ -138,6 +165,7 @@ export function drawScene(
     else path.setAttribute('marker-end', 'url(#arrow)');
     edges.append(path);
   });
+  for (const junction of layout.junctions) edges.append(...drawJunction(junction));
   const nodes = document.createElementNS(SVG_NS, 'g');
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
@@ -145,7 +173,7 @@ export function drawScene(
   }
   for (const [id, names] of layout.strips) {
     const box = layout.boxes.get(id);
-    const owner = model.nodes.find((n) => n.id === id);
+    const owner = layout.sections.get(id) ?? model.nodes.find((n) => n.id === id);
     if (box && owner) nodes.append(...stripNames(names, box, stripOf(owner, metrics), metrics));
   }
   layer.replaceChildren(regions, edges, heads, nodes);
@@ -202,6 +230,83 @@ function drawRegion(
   hit.setAttribute('class', 'header');
   head.append(cover, coverTint, hit, ...lineOf(node, header), ...wayArrows(node, box));
   return { body, head };
+}
+
+/**
+ * One region of an open region op with several: an outline inside its box,
+ * with the strip naming its arguments, and its name at the top left over
+ * the edges. Neither takes the pointer: a click or drag there is on the box.
+ */
+function drawSection(
+  id: string,
+  section: Section,
+  box: Box,
+  metrics: Metrics,
+  args: boolean,
+): { body: SVGGElement; head: SVGGElement | undefined } {
+  const part = (): SVGGElement => {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('class', 'section');
+    g.setAttribute('transform', `translate(${box.x} ${box.y})`);
+    g.dataset['section'] = id;
+    g.dataset['owner'] = section.owner;
+    return g;
+  };
+  const { header, strip } = args
+    ? stripOf(section, metrics)
+    : { header: headerSize(section, metrics).height, strip: 0 };
+  const body = part();
+  const outline = rect(0, 0, box.width, box.height);
+  outline.setAttribute('class', 'section-outline frame');
+  body.append(outline);
+  if (strip > 0) {
+    const band = rect(1, header, box.width - 2, strip);
+    band.setAttribute('class', 'strip frame');
+    body.append(band);
+  }
+  if (section.name === '') return { body, head: undefined };
+  // Over the edges, as the box's own header: lines into the section pass under its name.
+  const head = part();
+  const cover = rect(1, 1, box.width - 2, header - 1);
+  cover.setAttribute('class', 'node-base frame');
+  const coverTint = rect(1, 1, box.width - 2, header - 1);
+  coverTint.setAttribute('class', 'tint region-tint head-tint frame');
+  const name = text(PAD_X, header / 2, section.name);
+  name.setAttribute('class', 'section-name frame');
+  head.append(cover, coverTint, name);
+  return { body, head };
+}
+
+/** A junction's dot is this wide; it sits over its edges. */
+const JUNCTION_RADIUS = 3.5;
+
+/**
+ * Where a value a terminator passes two ways splits: a dot, and the value's
+ * name beside the one line from the terminator to it, where the layout kept
+ * room for it. Both are coloured with their edges.
+ */
+function drawJunction(junction: Junction): SVGElement[] {
+  const edges = junction.edges.join(' ');
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', String(junction.at.x));
+  dot.setAttribute('cy', String(junction.at.y));
+  dot.setAttribute('r', String(JUNCTION_RADIUS));
+  dot.setAttribute('class', 'junction');
+  dot.dataset['edges'] = edges;
+  const at = junction.name;
+  if (!at) return [dot];
+  const name = text(at.x + NAME_GAP, at.y + at.height / 2, junction.operand);
+  name.setAttribute('class', 'junction-name');
+  name.dataset['edges'] = edges;
+  return [dot, name];
+}
+
+/** The room a junction's value name takes beside its line. */
+export function junctionNameSize(
+  name: string,
+  metrics: Metrics,
+): { width: number; height: number } {
+  return { width: Math.ceil(metrics.measure(name) + 2 * NAME_GAP), height: metrics.lineHeight };
 }
 
 /**

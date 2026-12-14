@@ -2,7 +2,7 @@ import { stripLocations } from '../dump/locations';
 import { type BadgeWay, canOpenRegion, isExpanded } from '../nav/actions';
 import {
   boundValue,
-  carriedValue,
+  carriedFrom,
   consumerPoints,
   type Node,
   nodeKey,
@@ -15,9 +15,9 @@ import {
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
-import { regionExit } from '../ssa/regionExit';
+import { regionExit, whileLoop } from '../ssa/regionExit';
 import { shortOpName } from './shortOpName';
-import type { Op } from '../ssa/structure';
+import type { Op, Region } from '../ssa/structure';
 
 /** A value a node defines, with its type as printed (for the tooltip). */
 export interface TypedName {
@@ -46,12 +46,21 @@ export interface GraphNode {
   line: number;
   /** The nearest enclosing region op that is also visible. */
   parent: string | undefined;
+  /** Which of the parent's regions it is in, when the parent has several. */
+  section: number | undefined;
+  /**
+   * A region op with several regions: a name for each (`before`, `do`;
+   * `then`, `else`; `case 2`), empty where the text gives none.
+   */
+  sections: string[] | undefined;
 }
 
 /**
  * `use`: an operand. `binding`: a region argument standing for an operand
- * (`ins`/`outs`, a dispatch's operands, `iter_args`), or for `iter_args`
- * the value the loop's terminator carries back into it. `capture`: a value
+ * (`ins`/`outs`, a dispatch's operands, `iter_args`), or for a loop's
+ * argument the value carried into it (by `scf.yield` for the next iteration,
+ * by `scf.condition` into an `scf.while`'s `do` region; drawn from that
+ * terminator when it is shown). `capture`: a value
  * used inside an op's region but defined outside it. `exit`: a terminator
  * handing a value out of its region to the owner's result. `memory`: an op
  * reading a buffer another op wrote before it (`value` names the buffer).
@@ -65,6 +74,12 @@ export interface GraphEdge {
   kind: EdgeKind;
   /** The value that flows. */
   value: string;
+  /**
+   * For an edge from a terminator: the operand it passes on. A value passed
+   * two ways (out to the result, and back round the loop) is drawn once out
+   * of the terminator, then split.
+   */
+  operand: string | undefined;
 }
 
 export interface GraphModel {
@@ -81,6 +96,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
+    const parent = enclosingVisible(visible, node);
     const ways: BadgeWay[] = [
       ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
       ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
@@ -97,18 +113,26 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       summary: summary(graph, node),
       types: definedTyped(graph, node),
       line: nodeLine(node),
-      parent: enclosingVisible(visible, node),
+      parent,
+      section: parent === undefined ? undefined : sectionIn(visible.get(parent)!, node),
+      sections: node.kind === 'op' ? regionNames(graph, node.op) : undefined,
     };
   });
 
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
-  const link = (source: string, target: string, kind: EdgeKind, value: Value): void => {
+  const link = (
+    source: string,
+    target: string,
+    kind: EdgeKind,
+    value: Value,
+    operand?: Value,
+  ): void => {
     // One edge per value and user: `%a` used twice by one op is one arrow.
     const key = `${source}>${target}:${value.id}`;
     if (!visible.has(source) || !visible.has(target) || seen.has(key)) return;
     seen.add(key);
-    edges.push({ source, target, kind, value: value.name });
+    edges.push({ source, target, kind, value: value.name, operand: operand?.name });
   };
   const add = (from: Value, target: string, kind: EdgeKind): void =>
     link(nodeKey(nodeOfValue(from)), target, kind, from);
@@ -117,8 +141,14 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     if (node.kind === 'argument') {
       const bound = boundValue(graph, node.value);
       if (bound) add(bound, id, 'binding');
-      const carried = carriedValue(graph, node.value);
-      if (carried) add(carried, id, 'binding');
+      const carried = carriedFrom(graph, node.value);
+      if (carried) {
+        // Drawn from the terminator passing it, when shown: the yield carrying it back
+        // round the loop, the condition passing it on into a while loop's body.
+        const from = nodeKey({ kind: 'op', op: carried.terminator });
+        if (visible.has(from)) link(from, id, 'binding', carried.value, carried.value);
+        else add(carried.value, id, 'binding');
+      }
       continue;
     }
     const info = graph.info[node.op.id]!;
@@ -129,8 +159,9 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       link(nodeKey({ kind: 'op', op: dep.op }), id, 'memory', dep.buffer);
     const exit = regionExit(graph, node.op);
     // Named after the result it becomes, one arrow per result.
-    for (const result of exit?.results ?? [])
-      link(id, nodeKey(nodeOfValue(result)), 'exit', result);
+    exit?.results.forEach((result, i) =>
+      link(id, nodeKey(nodeOfValue(result)), 'exit', result, exit.operands?.[i]),
+    );
   }
   return { nodes, edges };
 }
@@ -181,4 +212,37 @@ function enclosingVisible(visible: Map<string, Node>, node: Node): string | unde
     if (visible.has(key)) return key;
   }
   return undefined;
+}
+
+/** The region a node sits in directly: an op's block's, or an argument's. */
+function regionOf(node: Node): Region {
+  return node.kind === 'op' ? node.op.block.region : node.value.region;
+}
+
+/** Which of its parent's regions a node is in, when the parent has several. */
+function sectionIn(parent: Node, node: Node): number | undefined {
+  if (parent.kind !== 'op' || parent.op.regions.length < 2) return undefined;
+  for (let region: Region | undefined = regionOf(node); region;) {
+    if (region.owner === parent.op) return region.index;
+    region = region.owner?.block.region;
+  }
+  return undefined;
+}
+
+/**
+ * A name for each region of an op with several: the keyword opening it
+ * (`} do {`, `} else {`, `} case 2 {`), and for the first, which no keyword
+ * opens, `before` in a while loop and `then` before an `else`.
+ */
+function regionNames(graph: SsaGraph, op: Op): string[] | undefined {
+  if (op.regions.length < 2) return undefined;
+  const { lines } = graph.structure.scanned;
+  const names = op.regions.map((region) => {
+    if (!region.opener) return '';
+    const text = stripLocations(lines.slice(region.opener.start, region.opener.end + 1).join(' '));
+    return /^\s*\}\s*([\w.]+(?:\s+-?\d+)?)/.exec(text)?.[1] ?? '';
+  });
+  if (names[0] === '')
+    names[0] = whileLoop(graph, op) ? 'before' : names[1] === 'else' ? 'then' : '';
+  return names;
 }

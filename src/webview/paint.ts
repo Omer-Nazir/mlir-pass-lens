@@ -22,6 +22,19 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
       else name.style.removeProperty('fill');
     }
   }
+  // A section's header shows its box's colour, as the box's own header does.
+  for (const section of layer.querySelectorAll<SVGGElement>('.section')) {
+    const { background } = nodeColors(hood.marks.get(section.dataset['owner'] ?? ''), theme);
+    section.querySelector<SVGRectElement>('.tint')?.style.setProperty('fill', background);
+  }
+  // A junction and its value's name light up with any of its edges.
+  for (const part of layer.querySelectorAll<SVGElement>('.junction, .junction-name')) {
+    const indices = (part.dataset['edges'] ?? '').split(' ').map(Number);
+    part.classList.toggle(
+      'linked',
+      indices.some((i) => hood.edges.has(i)),
+    );
+  }
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
     const linked = hood.edges.has(Number(edge.dataset['index']));
     edge.classList.toggle('linked', linked);

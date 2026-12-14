@@ -74,6 +74,11 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .way:hover .way-arrow { stroke: var(--vscode-editor-foreground); }
 #graph .way:not(.expanded):hover .way-arrow { fill: var(--vscode-editor-foreground); }
 #graph .frame { pointer-events: none; }
+#graph .section-outline { fill: none; stroke: var(--vscode-descriptionForeground); stroke-opacity: 0.6; stroke-dasharray: 4 3; }
+#graph .section-name { fill: var(--vscode-descriptionForeground); font-style: italic; }
+#graph .junction { fill: var(--vscode-descriptionForeground); pointer-events: none; }
+#graph .junction-name { fill: var(--vscode-descriptionForeground); font-style: italic; pointer-events: none; }
+#graph .junction.linked, #graph .junction-name.linked { fill: var(--vscode-editor-foreground); }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .head-tint { stroke: none !important; }
 #graph .header { fill: transparent; }

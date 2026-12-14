@@ -14,8 +14,9 @@ export function animate(layer: SVGGElement, layout: Layout, change: Changes): vo
   if (layout.boxes.size > MAX_ANIMATED_NODES) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const timing = { duration: DURATION, easing: 'ease-out' };
-  for (const element of layer.querySelectorAll<SVGGElement>('.node')) {
-    const id = element.dataset['id'];
+  // Sections move with their box: their own boxes are in the layout too.
+  for (const element of layer.querySelectorAll<SVGGElement>('.node, .section')) {
+    const id = element.dataset['id'] ?? element.dataset['section'];
     const box = id === undefined ? undefined : layout.boxes.get(id);
     if (id === undefined || !box) continue;
     const start = change.moved.get(id);
@@ -32,7 +33,7 @@ export function animate(layer: SVGGElement, layout: Layout, change: Changes): vo
       element.animate([{ opacity: 0 }, { opacity: 1 }], timing);
     }
   }
-  const edges = layer.querySelectorAll<SVGPathElement>('.edge');
+  const edges = layer.querySelectorAll<SVGElement>('.edge, .junction, .junction-name');
   if (change.moved.size > 0) {
     // Hidden until the nodes are nearly in place.
     const late = [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }];

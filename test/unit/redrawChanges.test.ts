@@ -8,6 +8,7 @@ const edge = (source: string, target: string): PlacedEdge => ({
   target,
   kind: 'use',
   value: '%0',
+  operand: undefined,
   points: [],
 });
 const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout => ({
@@ -17,6 +18,8 @@ const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout =>
   regions: new Set(),
   edges,
   strips: new Map(),
+  sections: new Map(),
+  junctions: [],
 });
 const still = { x: 0, y: 0, scale: 1 };
 

@@ -38,7 +38,9 @@ describe('layoutGraph', () => {
   it('drops edges to nodes the model does not have', async () => {
     const model = {
       nodes: [],
-      edges: [{ source: 'op:1', target: 'op:2', kind: 'use' as const, value: '%0' }],
+      edges: [
+        { source: 'op:1', target: 'op:2', kind: 'use' as const, value: '%0', operand: undefined },
+      ],
     };
     const layout = await layoutGraph(model, () => ({ width: 1, height: 1 }), new ELK());
     expect(layout.edges).toEqual([]);
@@ -308,11 +310,212 @@ describe('layoutGraph', () => {
     );
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
     const box = layout.boxes.get(id('%r = scf.for'))!;
-    const carried = layout.edges.find((e) => e.source === id('%next = arith.addf'))!;
-    expect(carried).toMatchObject({ target: id('%acc'), kind: 'binding', value: '%next' });
+    // From the yield carrying it back.
+    const carried = layout.edges.find((e) => e.target === id('%acc') && e.value === '%next')!;
+    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'binding' });
     const ys = carried.points.map((p) => p.y);
     // Out through the box's bottom, round, and in at the argument's port on its top.
     expect(Math.max(...ys)).toBeGreaterThanOrEqual(box.y + box.height);
     expect(ys[ys.length - 1]).toBeCloseTo(box.y, 0);
   });
+
+  it('lays out an open scf.while in two sections, before above do', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%init: f32, %lim: f32) -> f32 {', // 0
+        '  %res = scf.while (%arg1 = %init) : (f32) -> f32 {', // 1
+        '    %c = arith.cmpf olt, %arg1, %lim : f32', // 2
+        '    scf.condition(%c) %arg1 : f32', // 3
+        '  } do {', // 4
+        '  ^bb0(%arg2: f32):', // 5
+        '    %next = arith.addf %arg2, %arg2 : f32', // 6
+        '    scf.yield %next : f32', // 7
+        '  }', // 8
+        '  %out = arith.negf %res : f32', // 9
+        '  return %out : f32', // 10
+        '}', // 11
+      ].join('\n'),
+    );
+    const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
+    let state = initialState(graph, focusAt(graph, 6, 5)!); // %next
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
+    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(
+      model,
+      () => ({ width: 100, height: 24 }),
+      new ELK(),
+      (n, args) => ({
+        header: 24,
+        label: 'owner' in n ? 60 : 0,
+        minWidth: 100,
+        strip: args.length > 0 ? 20 : 0,
+        portGap: args.length > 0 ? 60 : 0,
+      }),
+    );
+    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
+    const sections = [...layout.sections].map(([key, s]) => ({
+      ...s,
+      box: layout.boxes.get(key)!,
+    }));
+    expect(sections.map((s) => [s.owner, s.index, s.name])).toEqual([
+      [id('%res = scf.while'), 0, 'before'],
+      [id('%res = scf.while'), 1, 'do'],
+    ]);
+    const [before, after] = sections.map((s) => s.box);
+    // before stands above do, both inside the loop's box.
+    expect(before!.y + before!.height).toBeLessThan(after!.y);
+    const box = layout.boxes.get(id('%res = scf.while'))!;
+    for (const s of [before!, after!]) {
+      expect(s.x).toBeGreaterThanOrEqual(box.x);
+      expect(s.y + s.height).toBeLessThanOrEqual(box.y + box.height);
+    }
+    // Each region's argument is named in its own section's strip.
+    expect([...layout.strips.keys()]).toEqual([...layout.sections.keys()]);
+    const edge = (source: string, target: string) =>
+      layout.edges.find((e) => e.source === id(source) && e.target === id(target))!;
+    const last = (e: { points: { x: number; y: number }[] }) => e.points[e.points.length - 1]!;
+    // The condition passes %arg1 down into do, and its other edge leaves the loop.
+    const into = edge('scf.condition', '%arg2');
+    expect(into).toMatchObject({ kind: 'binding', value: '%arg1' });
+    expect(last(into).y).toBeCloseTo(after!.y, 0);
+    // The yield carries %next back into before, out of do's bottom and round.
+    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'binding', value: '%next' });
+    expect(last(edge('scf.yield', '%arg1')).y).toBeCloseTo(before!.y, 0);
+    // The exit ends where the line to the result's user starts.
+    const exit = edge('scf.condition', '%res = scf.while');
+    const use = edge('%res = scf.while', '%out = arith.negf');
+    expect(exit.kind).toBe('exit');
+    expect(last(exit)).toEqual(use.points[0]);
+    expect(layout.edges.some((e) => e.source === id('scf.yield') && e.kind === 'exit')).toBe(false);
+  });
+
+  it('lays out an open scf.if in then and else sections', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%c: i1, %p: f32, %q: f32) -> f32 {', // 0
+        '  %r = scf.if %c -> (f32) {', // 1
+        '    %a = arith.addf %p, %q : f32', // 2
+        '    scf.yield %a : f32', // 3
+        '  } else {', // 4
+        '    %b = arith.mulf %p, %q : f32', // 5
+        '    scf.yield %b : f32', // 6
+        '  }', // 7
+        '  %out = arith.negf %r : f32', // 8
+        '  return %out : f32', // 9
+        '}', // 10
+      ].join('\n'),
+    );
+    const branch: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
+    let state = initialState(graph, focusAt(graph, 8, 3)!);
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
+    state = openRegion(state, { node: branch, value: undefined, operand: undefined });
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(model, () => ({ width: 100, height: 24 }), new ELK());
+    expect([...layout.sections.values()].map((s) => s.name)).toEqual(['then', 'else']);
+    // Both yields leave through the one port of %r, where its user's line starts.
+    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
+    const ends = layout.edges
+      .filter((e) => e.kind === 'exit')
+      .map((e) => e.points[e.points.length - 1]);
+    const start = layout.edges.find((e) => e.source === id('%r = scf.if'))!.points[0];
+    expect(ends).toEqual([start, start]);
+  });
+
+  it('sends a value a terminator passes two ways out once, splitting at a junction', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%init: f32, %x: f32, %lb: index, %ub: index, %st: index) -> f32 {', // 0
+        '  %zero = arith.constant 0.0 : f32', // 1
+        '  %r:2 = scf.for %i = %lb to %ub step %st iter_args(%acc = %init, %sum = %zero) -> (f32, f32) {', // 2
+        '    %next = arith.addf %acc, %x : f32', // 3
+        '    %s = arith.addf %sum, %next : f32', // 4
+        '    scf.yield %next, %s : f32, f32', // 5
+        '  }', // 6
+        '  %out = arith.addf %r#0, %r#1 : f32', // 7
+        '  return %out : f32', // 8
+        '}', // 9
+      ].join('\n'),
+    );
+    const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 2)! };
+    let state = initialState(graph, focusAt(graph, 5, 4)!); // scf.yield
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
+    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(
+      model,
+      () => ({ width: 100, height: 24 }),
+      new ELK(),
+      undefined,
+      (name) => ({ width: name.length * 8, height: 16 }),
+    );
+    const yieldId = model.nodes.find((n) => n.label === 'scf.yield')!.id;
+    const yieldBox = layout.boxes.get(yieldId)!;
+    // One junction per value: each goes out to its result and back to its argument.
+    expect(layout.junctions.map((j) => j.operand)).toEqual(['%next', '%s']);
+    for (const junction of layout.junctions) {
+      expect(junction.source).toBe(yieldId);
+      const edges = junction.edges.map((i) => layout.edges[i]!);
+      expect(edges.map((e) => e.kind).sort()).toEqual(['binding', 'exit']);
+      // They leave the yield's bottom together, from the one point, and pass the dot.
+      expect(junction.start.y).toBeCloseTo(yieldBox.y + yieldBox.height, 0);
+      for (const edge of edges) {
+        expect(edge.points[0]).toEqual(junction.start);
+        expect(onPath(edge.points, junction.at)).toBe(true);
+      }
+      // The dot is below the yield, with room kept there for the value's name.
+      expect(junction.at.y).toBeGreaterThan(junction.start.y);
+      expect(junction.name).toMatchObject({ width: junction.operand.length * 8, height: 16 });
+      expect(junction.name!.y).toBeGreaterThanOrEqual(yieldBox.y + yieldBox.height - 0.5);
+    }
+  });
+
+  it('splits the value scf.condition passes between the do region and the loop result', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%init: f32, %lim: f32) -> f32 {', // 0
+        '  %res = scf.while (%arg1 = %init) : (f32) -> f32 {', // 1
+        '    %c = arith.cmpf olt, %arg1, %lim : f32', // 2
+        '    scf.condition(%c) %arg1 : f32', // 3
+        '  } do {', // 4
+        '  ^bb0(%arg2: f32):', // 5
+        '    %next = arith.addf %arg2, %arg2 : f32', // 6
+        '    scf.yield %next : f32', // 7
+        '  }', // 8
+        '  return %res : f32', // 9
+        '}', // 10
+      ].join('\n'),
+    );
+    const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
+    let state = initialState(graph, focusAt(graph, 3, 4)!);
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
+    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(model, () => ({ width: 100, height: 24 }), new ELK());
+    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
+    // The yield passes %next one way only, back round the loop: no junction.
+    expect(layout.junctions).toHaveLength(1);
+    const [junction] = layout.junctions;
+    expect(junction).toMatchObject({ source: id('scf.condition'), operand: '%arg1' });
+    const targets = junction!.edges.map((i) => layout.edges[i]!.target).sort();
+    expect(targets).toEqual([id('%arg2'), id('%res = scf.while')].sort());
+  });
 });
+
+/** Whether a point lies on a path of horizontal and vertical segments. */
+function onPath(points: { x: number; y: number }[], p: { x: number; y: number }): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  const between = (v: number, a: number, b: number) =>
+    v >= Math.min(a, b) - 0.5 && v <= Math.max(a, b) + 0.5;
+  return points.some((a, i) => {
+    const b = points[i + 1];
+    if (!b) return false;
+    return (
+      (near(a.x, b.x) && near(p.x, a.x) && between(p.y, a.y, b.y)) ||
+      (near(a.y, b.y) && near(p.y, a.y) && between(p.x, a.x, b.x))
+    );
+  });
+}

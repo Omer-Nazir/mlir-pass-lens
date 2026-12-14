@@ -12,7 +12,15 @@ import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
 import { regionAt } from './regionAt';
-import { arrowMarker, drawScene, type Metrics, nodeSize, regionFrame, SVG_NS } from './scene';
+import {
+  arrowMarker,
+  drawScene,
+  junctionNameSize,
+  type Metrics,
+  nodeSize,
+  regionFrame,
+  SVG_NS,
+} from './scene';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
@@ -129,6 +137,7 @@ async function show(model: GraphModel): Promise<void> {
       (node) => nodeSize(node, metrics),
       elk,
       (node, args) => regionFrame(node, metrics, args),
+      (name) => junctionNameSize(name, metrics),
     );
     if (request !== latest) return;
     const previous = shown;

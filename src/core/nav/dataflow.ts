@@ -1,6 +1,6 @@
 import { producersOf, type SsaGraph, type Value } from '../ssa/graph';
 import { type MemoryDep, memoryFlow } from '../ssa/memory';
-import { regionExit } from '../ssa/regionExit';
+import { regionExit, whileLoop } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 
 /**
@@ -23,9 +23,9 @@ export function nodeOfValue(value: Value): Node {
 /**
  * An expansion point. Producer points are an op (all its
  * operands and captures), one operand slot, or a bound block argument (walk
- * through to its operand, and for a loop's `iter_args` also to the value the
- * terminator carries back). Consumer points are values (results, or a block
- * argument; also on to the `iter_args` a loop carries them back into), an op
+ * through to its operand, and for a loop's argument also to the value the
+ * loop carries into it). Consumer points are values (results, or a block
+ * argument; also on to the loop arguments they are carried into), an op
  * whose values leave its region (on to the region's owner), or an op whose
  * writes to memory others read.
  */
@@ -92,45 +92,69 @@ export function boundValue(graph: SsaGraph, value: Value): Value | undefined {
 }
 
 /**
- * The value a loop's terminator carries back into an `iter_args` argument
+ * The value a loop's terminator carries into one of its region's arguments
  * for the next iteration: `%next` for `%acc` in
- * `scf.for ... iter_args(%acc = %init)` ending in `scf.yield %next`.
- * Matched by position among the `iter_args`; none when the terminator's
- * operands don't match them one to one, or it yields the argument itself.
+ * `scf.for ... iter_args(%acc = %init)` ending in `scf.yield %next`. In a
+ * while loop, `scf.yield` carries its operands back into the `before`
+ * region's arguments, and `scf.condition` passes those after the condition on
+ * to the `do` region's. Matched by position; none when the terminator's
+ * operands don't match the arguments one to one, or it passes the argument
+ * itself.
  */
 export function carriedValue(graph: SsaGraph, value: Value): Value | undefined {
+  return carriedFrom(graph, value)?.value;
+}
+
+/** What `carriedValue` gives, and the terminator passing it (`scf.yield`, `scf.condition`). */
+export function carriedFrom(
+  graph: SsaGraph,
+  value: Value,
+): { value: Value; terminator: Op } | undefined {
   if (value.def.kind !== 'argument') return undefined;
   const { block, declaration, binding } = value.def;
   const owner = block.region.owner;
-  if (declaration.group !== 'iter_args' || binding?.kind !== 'binding' || binding.op !== owner)
-    return undefined;
-  const terminator = block.ops[block.ops.length - 1];
-  if (!terminator || regionExit(graph, terminator)?.owner !== owner) return undefined;
-  const carried = (graph.blockArguments.get(block) ?? []).filter(
-    (v) => v.def.kind === 'argument' && v.def.declaration.group === 'iter_args',
-  );
-  const operands = graph.info[terminator.id]!.operands;
-  if (operands.length !== carried.length) return undefined;
-  const next = operands[carried.indexOf(value)];
-  return next === value ? undefined : next;
+  if (!owner) return undefined;
+  let args: Value[];
+  let operands: (Value | undefined)[];
+  let terminator: Op | undefined;
+  const loop = whileLoop(graph, owner);
+  if (loop) {
+    if (block !== loop.before && block !== loop.after) return undefined;
+    terminator = block === loop.before ? loop.yield : loop.condition;
+    args = graph.blockArguments.get(block) ?? [];
+    operands = graph.info[terminator.id]!.operands.slice(terminator === loop.condition ? 1 : 0);
+  } else {
+    if (declaration.group !== 'iter_args' || binding?.kind !== 'binding' || binding.op !== owner)
+      return undefined;
+    terminator = block.ops[block.ops.length - 1];
+    if (!terminator || regionExit(graph, terminator)?.owner !== owner) return undefined;
+    args = (graph.blockArguments.get(block) ?? []).filter(
+      (v) => v.def.kind === 'argument' && v.def.declaration.group === 'iter_args',
+    );
+    operands = graph.info[terminator.id]!.operands;
+  }
+  if (operands.length !== args.length) return undefined;
+  const next = operands[args.indexOf(value)];
+  return next && next !== value ? { value: next, terminator } : undefined;
 }
 
 /**
- * The `iter_args` arguments a value is carried back into: the reverse of
- * `carriedValue`. Only from inside the loop: a value from outside that the
- * loop yields is used by the loop, as its operands are.
+ * The arguments a value is carried into: the reverse of `carriedValue`. Only
+ * from inside the loop: a value from outside that the loop yields is used
+ * by the loop, as its operands are.
  */
 export function carriedInto(graph: SsaGraph, value: Value): Value[] {
   const args: Value[] = [];
   for (const use of value.uses) {
     if (use.captured) continue;
-    for (const arg of graph.blockArguments.get(use.site.block) ?? [])
-      if (!args.includes(arg) && carriedValue(graph, arg) === value) args.push(arg);
+    for (const region of use.site.block.region.owner?.regions ?? [])
+      for (const arg of graph.blockArguments.get(region.blocks[0]!) ?? [])
+        if (!args.includes(arg) && carriedValue(graph, arg) === value) args.push(arg);
   }
   return args;
 }
 
-/** What a bound block argument stands for: its operand, then what a loop carries back into it. */
+/** What a block argument stands for: its operand, then what a loop carries into it. */
 function argumentSources(graph: SsaGraph, value: Value): Value[] {
   return [boundValue(graph, value), carriedValue(graph, value)].filter(
     (v): v is Value => v !== undefined,
@@ -198,8 +222,8 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
 }
 
 /**
- * Consumer edges: users of the node's values, the `iter_args` a loop carries
- * them back into, the region owner its values leave to, and readers of what
+ * Consumer edges: users of the node's values, the loop arguments they are
+ * carried into, the region owner its values leave to, and readers of what
  * it wrote to memory. Never into a region: a value bound to a region argument
  * (`outs(%5)` to `%out`) is used by the region op, and its body is shown
  * only when opened.

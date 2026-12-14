@@ -17,9 +17,11 @@ const MODEL: GraphModel = {
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
       parent: undefined,
+      section: undefined,
+      sections: undefined,
     },
   ],
-  edges: [{ source: 'arg:0', target: 'op:1', kind: 'use', value: '%a' }],
+  edges: [{ source: 'arg:0', target: 'op:1', kind: 'use', value: '%a', operand: undefined }],
 };
 
 describe('graph messages', () => {
