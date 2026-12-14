@@ -119,8 +119,8 @@ _Close Region_ in the hover, or undo, closes it again.
 
 ## 8. See it as a graph
 
-Click _View as Graph_ in the navigation view's title bar. The graph draws
-what the view shows, producers above and consumers below, and follows every
+Choose _View as Graph_ from the `…` menu in the navigation view's title bar.
+The graph opens beside the view and draws what the view shows, producers above and consumers below, and follows every
 change in the view. The open region is a box around its body.
 
 ![The graph beside the navigation view, with the dispatch region open as a box](images/graph.png)

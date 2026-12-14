@@ -542,6 +542,43 @@ export async function run(): Promise<void> {
     await rm(longFile, { force: true });
   }
 
+  // Open in Graph in a plain editor: a new view focused on the value, its graph a tab in front.
+  const plain = await vscode.window.showTextDocument(source);
+  plain.selection = new vscode.Selection(4, 3, 4, 3); // %1
+  await vscode.commands.executeCommand('mlirPassLens.openInGraph');
+  await settle();
+  const tabsByGroup = () =>
+    vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => [t.label, t.isActive]));
+  assert.deepEqual(tabsByGroup(), [
+    [
+      ['chain.mlir', false],
+      ['%1 · chain.mlir', false],
+      ['Graph · %1 · chain.mlir', true],
+    ],
+  ]);
+  // In a view with a focus, Open in Graph on another op focuses it and opens the graph beside.
+  await vscode.window.tabGroups.close(graphTabs());
+  await settle();
+  const focused = vscode.window.activeTextEditor!;
+  const subf = focused.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('%2 = arith.subf'));
+  focused.selection = new vscode.Selection(subf, 3, subf, 3);
+  await vscode.commands.executeCommand('mlirPassLens.openInGraph');
+  await settle();
+  assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%2');
+  assert.deepEqual(tabsByGroup(), [
+    [
+      ['chain.mlir', false],
+      ['%1 · chain.mlir', true],
+    ],
+    [['Graph · %1 · chain.mlir', true]],
+  ]);
+  assert.equal(vscode.window.activeTextEditor?.document, focused.document, 'the view keeps keys');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await settle();
+
   // Navigation View on a raw dump replaces it with a view with no focus; Raw Dump goes back.
   const raw = await vscode.window.showTextDocument(source);
   raw.selection = new vscode.Selection(4, 3, 4, 3); // %1
@@ -580,6 +617,29 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.undo');
   await settle();
   assert.equal(focusName(), undefined, 'undo goes back to no focus');
+  // With no focus, the hover's Graph focuses the value and opens the graph as a tab in the
+  // view's group, in front of it; closing the graph leaves the view.
+  const graphInGroup = () =>
+    group.tabs.filter(
+      (t) =>
+        t.input instanceof vscode.TabInputWebview &&
+        t.input.viewType.endsWith('mlirPassLens.graph'),
+    );
+  await click(offer, 'Graph');
+  await settle();
+  // The graph is the active tab, so the view is read directly.
+  const unfocusedView = api.navigation.documents.get(unfocused.document.uri)!;
+  assert.equal(unfocusedView.state.focus?.value?.name, '%1');
+  assert.deepEqual(
+    graphInGroup().map((t) => [t.label, t.isActive]),
+    [['Graph · Navigation · chain.mlir', true]],
+  );
+  assert.equal(vscode.window.tabGroups.all.length, 1, 'not beside');
+  await vscode.window.tabGroups.close(graphInGroup());
+  await settle();
+  assert.equal(vscode.window.activeTextEditor?.document, unfocused.document);
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
   await vscode.commands.executeCommand('mlirPassLens.showRawDump');
   await settle();
   assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, source.uri.fsPath);

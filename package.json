@@ -398,6 +398,11 @@
         "icon": "$(type-hierarchy)"
       },
       {
+        "command": "mlirPassLens.openInGraph",
+        "title": "Open in Graph",
+        "category": "MLIR Pass Lens"
+      },
+      {
         "command": "mlirPassLens.exportGraphSvg",
         "title": "Export SVG…",
         "category": "MLIR Pass Lens",
@@ -626,6 +631,10 @@
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus"
         },
         {
+          "command": "mlirPassLens.openInGraph",
+          "when": "editorLangId == mlir || resourceExtname == .mlir"
+        },
+        {
           "command": "mlirPassLens.exportGraphSvg",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
         },
@@ -823,7 +832,7 @@
         {
           "command": "mlirPassLens.viewAsGraph",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus",
-          "group": "navigation@4"
+          "group": "3_graph@1"
         },
         {
           "command": "mlirPassLens.exportGraphSvg",
@@ -850,9 +859,14 @@
           "group": "1_navigate@1"
         },
         {
+          "command": "mlirPassLens.openInGraph",
+          "when": "resourceScheme != mlir-pass-lens-nav",
+          "group": "1_navigate@2"
+        },
+        {
           "command": "mlirPassLens.openAsDumpFile",
           "when": "resourceScheme == file && mlirPassLens.editorIsOtherDump",
-          "group": "1_navigate@2"
+          "group": "1_navigate@3"
         },
         {
           "command": "mlirPassLens.expandProducers",
@@ -900,19 +914,24 @@
           "group": "3_focus@1"
         },
         {
+          "command": "mlirPassLens.openInGraph",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.onNode",
+          "group": "3_focus@2"
+        },
+        {
           "command": "mlirPassLens.hide",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus",
-          "group": "3_focus@2"
+          "group": "3_focus@3"
         },
         {
           "command": "mlirPassLens.openInNewView",
           "when": "resourceScheme == mlir-pass-lens-nav",
-          "group": "3_focus@3"
+          "group": "3_focus@4"
         },
         {
           "command": "mlirPassLens.resetView",
           "when": "resourceScheme == mlir-pass-lens-nav",
-          "group": "3_focus@4"
+          "group": "3_focus@5"
         },
         {
           "command": "mlirPassLens.collapseIr",

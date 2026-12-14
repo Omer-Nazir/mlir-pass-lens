@@ -4,8 +4,9 @@ import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
 import type { ExportFormat } from '../../core/graph/graphMessages';
 import { errorText } from '../session';
+import type { HoverPosition } from '../nav/navHover';
 import type { NavView } from '../nav/navView';
-import { GraphPanel } from './graphPanel';
+import { GraphPanel, type GraphPlacement } from './graphPanel';
 
 /** View as Graph: at most one graph panel per navigation view, closing with it. */
 export class GraphPanels implements vscode.Disposable {
@@ -20,6 +21,10 @@ export class GraphPanels implements vscode.Disposable {
       // From the editor title the view's URI comes along; from the palette, the active view.
       vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
         this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
+      ),
+      // Right-click or a hover's Graph link: the op becomes the focus, then the graph shows.
+      vscode.commands.registerCommand('mlirPassLens.openInGraph', (from?: HoverPosition) =>
+        this.openInGraph(from),
       ),
       vscode.commands.registerCommand('mlirPassLens.exportGraphSvg', () =>
         this.exportActive('svg'),
@@ -39,18 +44,35 @@ export class GraphPanels implements vscode.Disposable {
     ];
   }
 
-  private open(from: NavView | undefined): void {
+  private open(from: NavView | undefined, placement: GraphPlacement = 'beside'): void {
     const view = from ?? this.navigation.activeView();
     if (!view) return;
     const existing = this.panels.get(view);
     if (existing) {
-      existing.reveal();
+      existing.reveal(placement === 'tab');
       return;
     }
     this.panels.set(
       view,
-      new GraphPanel(view, this.navigation, this.extensionUri, () => this.panels.delete(view)),
+      new GraphPanel(
+        view,
+        this.navigation,
+        this.extensionUri,
+        () => this.panels.delete(view),
+        placement,
+      ),
     );
+  }
+
+  /**
+   * Open in Graph: focuses the op, then shows its view's graph. A view that
+   * had no focus (or a plain editor, which gets a new view) shows nothing
+   * worth a companion yet, so the graph opens as a tab of its own; with a
+   * focus, it opens beside the view as View as Graph does.
+   */
+  private async openInGraph(from?: HoverPosition): Promise<void> {
+    const focused = await this.navigation.focusForGraph(from);
+    if (focused) this.open(focused.view, focused.hadFocus ? 'beside' : 'tab');
   }
 
   private activePanel(): GraphPanel | undefined {

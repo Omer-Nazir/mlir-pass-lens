@@ -66,6 +66,7 @@ const EXPECTED_COMMANDS = [
   'Compare with Selected',
   'Strip Locations',
   'View as Graph',
+  'Open in Graph',
   'Export SVG…',
 ];
 

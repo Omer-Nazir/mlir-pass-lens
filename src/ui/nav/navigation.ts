@@ -73,6 +73,9 @@ const QUESTIONS = {
 /** A view action on the op or value it was asked for on. */
 type Action = (view: NavView, target: Target) => NavState | undefined;
 
+/** Focus Here; Open in Graph runs it too. */
+const focusAction: Action = (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t));
+
 /** The view actions, each applied to a target: the one under the cursor, a hover link's or a graph node's. */
 const actions: Record<string, Action> = {
   expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
@@ -81,7 +84,7 @@ const actions: Record<string, Action> = {
   collapseProducers: (v, t) => collapseProducers(v.state, t),
   collapseOperand: (v, t) => collapseOperand(v.state, t),
   collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
-  focusHere: (v, t) => focusHere(v.graph, v.state, focusOfTarget(v.graph, t)),
+  focusHere: focusAction,
   hide: (v, t) => hideNode(v.state, t),
   openRegion: (v, t) => openRegion(v.state, t),
   closeRegion: (v, t) => closeRegion(v.state, t),
@@ -175,9 +178,9 @@ export class Navigation implements vscode.Disposable {
         this.documents.remove(doc.uri);
       }),
       vscode.workspace.onDidChangeTextDocument((e) => this.sourceChanged(e.document)),
-      vscode.commands.registerCommand('mlirPassLens.navigateValue', () =>
-        this.navigateFromEditor(),
-      ),
+      vscode.commands.registerCommand('mlirPassLens.navigateValue', async () => {
+        await this.navigateFromEditor();
+      }),
       vscode.commands.registerCommand('mlirPassLens.openNavigationView', () =>
         this.openUnfocused(),
       ),
@@ -486,6 +489,8 @@ export class Navigation implements vscode.Disposable {
       view && target ? applicableActions(view.graph, view.state, target) : undefined;
     for (const key of CURSOR_KEYS)
       void setContext(`mlirPassLens.cursor.${key}`, applicable?.[key] ?? false);
+    // Open in Graph: on any op or value.
+    void setContext('mlirPassLens.cursor.onNode', applicable !== undefined);
   }
 
   /**
@@ -589,10 +594,36 @@ export class Navigation implements vscode.Disposable {
     if (view) await action(view);
   }
 
+  /**
+   * Open in Graph, before the graph opens: focuses the op or value at `from`
+   * (a hover link's position, else the cursor) in its navigation view, or in
+   * a plain editor opens a new view focused on it, as Navigate Value does.
+   * Says whether the view had a focus before; undefined if nothing is focused.
+   */
+  async focusForGraph(
+    from?: HoverPosition,
+  ): Promise<{ view: NavView; hadFocus: boolean } | undefined> {
+    const view = this.viewAt(from);
+    if (view) {
+      const hadFocus = view.state.focus !== undefined;
+      if (!this.targetIn(view, from)) {
+        void vscode.window.showInformationMessage('Put the cursor on an SSA value or an op first.');
+        return undefined;
+      }
+      await this.fromHover(from, () => this.runAction(view, focusAction, from));
+      return { view, hadFocus };
+    }
+    // A hover link of a view that has closed since.
+    if (from || vscode.window.activeTextEditor?.document.uri.scheme === NAV_SCHEME)
+      return undefined;
+    const opened = await this.navigateFromEditor();
+    return opened && { view: opened, hadFocus: false };
+  }
+
   /** Navigate Value: a new view focused on the value or op under the cursor. */
-  private async navigateFromEditor(): Promise<void> {
+  private async navigateFromEditor(): Promise<NavView | undefined> {
     const editor = vscode.window.activeTextEditor;
-    if (!editor) return;
+    if (!editor) return undefined;
     const doc = editor.document;
     const lines = doc.getText().split(/\r?\n/);
     const cursor = editor.selection.active;
@@ -607,10 +638,12 @@ export class Navigation implements vscode.Disposable {
       void vscode.window.showInformationMessage(
         'Put the cursor on an SSA value or an op line first.',
       );
-      return;
+      return undefined;
     }
     const label = this.sourceLabel(doc, lines, range.start);
-    await this.open(this.createView({ uri: doc.uri, startLine: range.start, label }, cache, focus));
+    const view = this.createView({ uri: doc.uri, startLine: range.start, label }, cache, focus);
+    await this.open(view);
+    return view;
   }
 
   /**
