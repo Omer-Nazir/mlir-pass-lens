@@ -2,6 +2,7 @@ import { stripLocations } from '../dump/locations';
 import { type BadgeWay, canOpenRegion, isExpanded } from '../nav/actions';
 import {
   boundValue,
+  carriedValue,
   consumerPoints,
   type Node,
   nodeKey,
@@ -49,7 +50,8 @@ export interface GraphNode {
 
 /**
  * `use`: an operand. `binding`: a region argument standing for an operand
- * (`ins`/`outs`, a dispatch's operands, `iter_args`). `capture`: a value
+ * (`ins`/`outs`, a dispatch's operands, `iter_args`), or for `iter_args`
+ * the value the loop's terminator carries back into it. `capture`: a value
  * used inside an op's region but defined outside it. `exit`: a terminator
  * handing a value out of its region to the owner's result. `memory`: an op
  * reading a buffer another op wrote before it (`value` names the buffer).
@@ -115,6 +117,8 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     if (node.kind === 'argument') {
       const bound = boundValue(graph, node.value);
       if (bound) add(bound, id, 'binding');
+      const carried = carriedValue(graph, node.value);
+      if (carried) add(carried, id, 'binding');
       continue;
     }
     const info = graph.info[node.op.id]!;

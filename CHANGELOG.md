@@ -6,6 +6,14 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Walks follow a loop-carried value around the loop: an `iter_args`
+  argument's producers are its initial value and the matching `scf.yield`
+  operand from the previous iteration, that operand's consumers include the
+  argument, and the graph draws the edge
+  ([#3](https://github.com/omernazir-10xe/mlir-pass-lens/issues/3)).
+
 ### Changed
 
 - Region argument labels (`%in: f32 ← %3`) are inlay hints now: Ctrl+click
