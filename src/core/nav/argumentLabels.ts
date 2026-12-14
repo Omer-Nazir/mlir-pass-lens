@@ -5,6 +5,8 @@ interface ArgumentLabel {
   line: number;
   /** Where the argument's type ends: the label goes there. */
   column: number;
+  /** Where the argument's name starts: clicking the label goes to definition from there. */
+  argument: number;
   text: string;
 }
 
@@ -27,10 +29,11 @@ export function argumentLabels(graph: SsaGraph): ArgumentLabel[] {
     if (def.kind !== 'argument' || !def.binding || def.binding.kind === 'binding') continue;
     const slot = graph.info[def.binding.op.id]!.header.operands[def.binding.operand];
     if (!slot) continue;
-    const { line, end } = argument.span;
+    const { line, start, end } = argument.span;
     labels.push({
       line,
       column: typeEnd(clean[line] ?? '', end),
+      argument: start,
       text: `← ${slot.name}${def.binding.kind === 'outs' ? ' (out)' : ''}`,
     });
   }

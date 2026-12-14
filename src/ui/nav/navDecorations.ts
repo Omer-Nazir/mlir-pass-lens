@@ -91,7 +91,7 @@ class TintTypes implements vscode.Disposable {
   }
 }
 
-/** The decoration types of navigation views. None of them is clickable. */
+/** The decoration types of navigation views. None of them is clickable (argument labels are inlay hints). */
 export class NavDecorations implements vscode.Disposable {
   // The scrollbar shows where the focus, its producers and consumers sit in the dump.
   private readonly line = new TintTypes(
@@ -111,9 +111,8 @@ export class NavDecorations implements vscode.Disposable {
   private readonly useSiteMarker = new TintTypes((_, foreground) => ({
     before: { contentText: '↳', color: foreground, width: '2ch', margin: '0 0 0 -2ch' },
   }));
-  /** Badges and labels carry their text, so each decoration carries its colours too. */
+  /** Badges carry their text, so each decoration carries its colours too. */
   private readonly badge = vscode.window.createTextEditorDecorationType({});
-  private readonly label = vscode.window.createTextEditorDecorationType({});
   /** The arguments a line declares, badge and name, inline. */
   private readonly tip = vscode.window.createTextEditorDecorationType({});
   /** The empty badge slot on lines without a badge. */
@@ -217,16 +216,6 @@ export class NavDecorations implements vscode.Disposable {
     }
     editor.setDecorations(this.tip, tips);
     editor.setDecorations(
-      this.label,
-      // Labels are text beside the IR, not part of it: copying gives the original text.
-      styles.argumentLabels.map((l) => ({
-        range: new vscode.Range(l.line, l.column, l.line, l.column),
-        renderOptions: {
-          before: { contentText: ` ${l.text}`, color: neutral, fontStyle: 'italic' },
-        },
-      })),
-    );
-    editor.setDecorations(
       this.useSiteName,
       styles.useSites.map((u) => new vscode.Range(u.line, u.start, u.line, u.end)),
     );
@@ -265,7 +254,6 @@ export class NavDecorations implements vscode.Disposable {
     for (const type of [
       this.badge,
       this.tip,
-      this.label,
       this.trace,
       this.useSiteName,
       this.context,

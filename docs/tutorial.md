@@ -110,7 +110,8 @@ region, hover the op name and click _Open region_ (or right-click → _Open
 Region_). The body shows, and what carries the data through it is numbered
 on from the op: `▲0.1` is the `flow.return` that hands out the result, `▲0.2`
 the `linalg.generic` before it, `▲0.3` the `linalg.matmul`. Region arguments
-show the operand they stand for (`%in: f32 ← %23`).
+show the operand they stand for (`%in: f32 ← %23`): Ctrl+click the label to
+go to `%23`.
 
 ![The dispatch region opened, its body numbered from the region's result](images/open-region.png)
 

@@ -40,8 +40,8 @@ export interface LineStyles {
   useSites: (Span & { role: Role })[];
   /** Lines of traced ops: they get the trace outline. */
   traceLines: Set<number>;
-  /** Region argument labels (`← %3`), all in one neutral colour. */
-  argumentLabels: { line: number; column: number; text: string }[];
+  /** Region argument labels (`← %3`): `argument` is the column of the argument's name. */
+  argumentLabels: { line: number; column: number; argument: number; text: string }[];
 }
 
 export function lineStyles(
@@ -138,8 +138,7 @@ export function lineStyles(
   }
   for (const label of argumentLabels(graph)) {
     const at = doc(label.line);
-    if (at !== undefined)
-      styles.argumentLabels.push({ line: at, column: label.column, text: label.text });
+    if (at !== undefined) styles.argumentLabels.push({ ...label, line: at });
   }
   return styles;
 }

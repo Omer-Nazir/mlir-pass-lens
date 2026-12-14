@@ -47,6 +47,7 @@ import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
+import { ArgumentHints } from './argumentHints';
 import { Flash } from './flash';
 import { GapFolds } from './gapFolds';
 import { clickable, NavDecorations } from './navDecorations';
@@ -124,6 +125,7 @@ export class Navigation implements vscode.Disposable {
   private hiddenDefinition: HiddenDefinition | undefined;
 
   private readonly decorations = new NavDecorations();
+  private readonly argumentHints = new ArgumentHints(this.documents);
   private readonly flash = new Flash();
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   private readonly updated = new vscode.EventEmitter<NavView>();
@@ -138,6 +140,8 @@ export class Navigation implements vscode.Disposable {
       this.documents,
       this.updated,
       this.decorations,
+      this.argumentHints,
+      vscode.languages.registerInlayHintsProvider({ scheme: NAV_SCHEME }, this.argumentHints),
       this.flash,
       this.status,
       vscode.window.onDidChangeActiveTextEditor((editor) => {
@@ -950,6 +954,7 @@ export class Navigation implements vscode.Disposable {
     const view = this.viewOf(editor);
     if (view?.shows(editor.document)) {
       this.decorations.apply(editor, view.styles, view.folds.closed(view.foldedGaps));
+      this.argumentHints.refresh();
     }
   }
 

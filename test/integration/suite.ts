@@ -412,6 +412,30 @@ export async function run(): Promise<void> {
       shownLines().some((l) => l.startsWith('%s = arith.addf')),
       'body shown once opened',
     );
+
+    // Region argument labels are inlay hints; Ctrl+click on one goes to its operand.
+    const regionDoc = regionView.document;
+    const hints = await vscode.commands.executeCommand<vscode.InlayHint[]>(
+      'vscode.executeInlayHintProvider',
+      regionDoc.uri,
+      new vscode.Range(0, 0, regionDoc.lineCount, 0),
+    );
+    const parts = hints.flatMap((h) => (typeof h.label === 'string' ? [] : h.label));
+    assert.deepEqual(
+      parts.map((p) => p.value),
+      ['← %x', '← %b (out)'],
+    );
+    const negf = regionDoc
+      .getText()
+      .split('\n')
+      .findIndex((l) => l.includes('%x = arith.negf'));
+    regionView.selection = new vscode.Selection(genericLine, 0, genericLine, 0);
+    const command = parts[0]!.command!;
+    await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
+    await settle();
+    const x = regionDoc.lineAt(negf).text.indexOf('%x');
+    assert.ok(regionView.selection.isEqual(new vscode.Range(negf, x, negf, x + 2)), '%x selected');
+
     await vscode.commands.executeCommand('mlirPassLens.undo');
     await settle();
     assert.deepEqual(shownLines(), closed);
