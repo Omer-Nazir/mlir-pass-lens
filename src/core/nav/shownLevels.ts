@@ -1,5 +1,5 @@
 import type { SsaGraph } from '../ssa/graph';
-import { computeLevels, computeRoles } from './dataflow';
+import { directionLevels } from './dataflow';
 import { type NavState, visibleNodes } from './navState';
 
 /**
@@ -13,13 +13,11 @@ export function shownLevels(
   const shown = { producers: 0, consumers: 0 };
   const focus = state.focus;
   if (!focus) return shown;
-  const roles = computeRoles(graph, focus.node);
-  const levels = computeLevels(graph, focus.node);
+  // A loop node counts both ways, each at its own level.
+  const { producers, consumers } = directionLevels(graph, focus.node);
   for (const key of visibleNodes(graph, state).keys()) {
-    const level = levels.get(key) ?? 0;
-    const role = roles.get(key);
-    if (role === 'producer') shown.producers = Math.max(shown.producers, level);
-    else if (role === 'consumer') shown.consumers = Math.max(shown.consumers, level);
+    shown.producers = Math.max(shown.producers, producers.get(key) ?? 0);
+    shown.consumers = Math.max(shown.consumers, consumers.get(key) ?? 0);
   }
   return shown;
 }

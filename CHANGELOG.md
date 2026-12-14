@@ -21,6 +21,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- A node that is both a producer and a consumer of the focus, because a loop
+  carries a value around through it, is a loop node: badge `↻` in pink, at
+  the nearer of its two levels, marked in pink in the scrollbar. Clicking
+  the badge expands both ways (or collapses both once both are expanded),
+  and the hover gives the level each way. Before, the first walk to reach
+  it decided, so it showed only as a producer
+  ([#8](https://github.com/omernazir-10xe/mlir-pass-lens/issues/8)).
 - In the graph, an open op with several regions shows each as a section of
   its own, named and with its own arguments: an `scf.while`'s `before` above
   its `do`, an `scf.if`'s `then` and `else`.

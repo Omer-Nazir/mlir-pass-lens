@@ -1,5 +1,5 @@
 import type { SsaGraph, Value } from '../ssa/graph';
-import { isExpanded } from './actions';
+import { type BadgeWay, isExpanded } from './actions';
 import { consumerNeighbours, type Node, nodeKey, producerNeighbours, type Role } from './dataflow';
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
@@ -76,9 +76,16 @@ export function lineStyles(
     if (node.kind === 'argument' || tint.role === 'plain') continue;
     styles.roleLines.set(at, tint);
     if (line === node.op.startLine) {
-      const way =
-        tint.role === 'producer' ? 'producers' : tint.role === 'consumer' ? 'consumers' : undefined;
-      const expanded = way !== undefined && isExpanded(state, node, way);
+      // A loop node's badge expands both ways, so it counts as expanded once both are.
+      const ways: BadgeWay[] =
+        tint.role === 'producer'
+          ? ['producers']
+          : tint.role === 'consumer'
+            ? ['consumers']
+            : tint.role === 'loop'
+              ? ['producers', 'consumers']
+              : [];
+      const expanded = ways.length > 0 && ways.every((way) => isExpanded(state, node, way));
       styles.badges.set(at, { ...tint, expanded, chainEnd: isChainEnd(graph, node, tint.role) });
     }
     if (!seen.has(key)) {
@@ -147,6 +154,7 @@ export function lineStyles(
 export function isChainEnd(graph: SsaGraph, node: Node, role: TintRole): boolean {
   if (role === 'producer') return producerNeighbours(graph, node).length === 0;
   if (role === 'consumer') return consumerNeighbours(graph, node).length === 0;
+  // A loop node has both, being on a cycle through the focus.
   return false;
 }
 

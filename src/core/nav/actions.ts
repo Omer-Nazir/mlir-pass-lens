@@ -186,6 +186,18 @@ export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: Bad
     : expandConsumers(graph, state, whole);
 }
 
+/**
+ * A click on a loop node's badge: a loop node is a producer and a consumer,
+ * so the click collapses both ways when both are expanded, else expands both.
+ */
+export function toggleLoop(graph: SsaGraph, state: NavState, node: Node): NavState {
+  const whole: Target = { node, value: undefined, operand: undefined };
+  if (isExpanded(state, node, 'producers') && isExpanded(state, node, 'consumers')) {
+    return collapseConsumers(graph, collapseProducers(state, whole), whole);
+  }
+  return expandConsumers(graph, expandProducers(graph, state, whole), whole);
+}
+
 /** How deep Expand Levels goes: a number of steps, or until nothing new is reached. */
 export type Levels = number | 'all';
 
@@ -330,7 +342,7 @@ export function traceOptions(
   if (!focus) return { kind: 'none' };
   const role = computeRoles(graph, focus).get(nodeKey(target));
   if (role === 'focus') return { kind: 'none' };
-  if (role === 'producer' || role === 'consumer') {
+  if (role === 'producer' || role === 'consumer' || role === 'loop') {
     return { kind: 'directed', state: { ...state, trace: { kind: 'directed', target } } };
   }
   const options = (['source', 'meeting'] as const).flatMap((question) => {

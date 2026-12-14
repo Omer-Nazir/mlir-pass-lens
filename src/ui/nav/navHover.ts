@@ -10,6 +10,7 @@ import {
 } from '../../core/nav/actions';
 import {
   consumerPoints,
+  loopLevels,
   memoryReaders,
   memoryWriters,
   type Node,
@@ -197,6 +198,12 @@ function appendMenu(
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
+  }
+  const loop = focus && loopLevels(view.graph, focus.node, target.node);
+  if (loop) {
+    md.appendMarkdown(
+      `↻ On a loop through the focus: producer at level ${loop.producer}, consumer at level ${loop.consumer}\n\n`,
+    );
   }
   appendMemory(md, view, target.node);
   const applicable = applicableActions(view.graph, view.state, target);

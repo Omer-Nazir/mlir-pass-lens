@@ -10,12 +10,12 @@ type Color = string | vscode.ThemeColor;
 
 /**
  * Every tint there is a decoration for: focus, related, and each shade of
- * producers and consumers, with the shades of steps into a region.
+ * producers, consumers and loop nodes, with the shades of steps into a region.
  */
 const TINTS: Tint[] = [
   { role: 'focus', level: undefined },
   { role: 'related', level: undefined },
-  ...(['producer', 'consumer'] as const).flatMap((role) =>
+  ...(['producer', 'consumer', 'loop'] as const).flatMap((role) =>
     Array.from({ length: SHADES }, (_, i) =>
       Array.from({ length: SUB_SHADES + 1 }, (_, step) => ({
         role,
@@ -32,7 +32,7 @@ function tintKey(tint: Tint): string {
 
 /**
  * Options in a tint's colours. Focus and related use theme colours;
- * producers and consumers dull with their level, which theme colours
+ * producers, consumers and loop nodes dull with their level, which theme colours
  * can't express, so they get a light and a dark variant.
  */
 function tinted<T extends vscode.ThemableDecorationRenderOptions>(
@@ -264,9 +264,9 @@ export class NavDecorations implements vscode.Disposable {
   }
 }
 
-/** Whether clicking a badge expands or collapses its op: a producer or consumer with somewhere to go. */
+/** Whether clicking a badge expands or collapses its op: a producer, consumer or loop node with somewhere to go. */
 export function clickable(badge: ChainTint): boolean {
-  return (badge.role === 'producer' || badge.role === 'consumer') && !badge.chainEnd;
+  return hasLevel(badge.role) && !badge.chainEnd;
 }
 
 /** Lines per blank-slot decoration type: an update sets again only the chunks it changes. */
