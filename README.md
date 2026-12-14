@@ -96,6 +96,12 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   leaves (▲2.1, ▲2.2, …). A region opened inside it adds a step (▼1.3.1).
   The rest of the body is left unmarked. Region arguments show the operand
   they stand for (`%in: f32 ← %3`); Ctrl+click the label to go to it.
+  Inside a loop, an `iter_args` argument's producers are its initial value
+  and the value `scf.yield` (or `affine.yield`) carries back from the
+  previous iteration, and that value's consumers include the argument, so
+  walks follow a loop-carried value around the body. In the graph, with
+  the loop open, that edge leaves the loop's box at the bottom and comes
+  back in at the argument.
 - **Next Pass / Previous Pass** (← → in a navigation view's title bar):
   the same view on the neighbouring dump of the same op (or of the module
   holding it, or a function in it), skipping passes that changed nothing,

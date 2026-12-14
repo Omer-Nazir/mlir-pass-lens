@@ -275,4 +275,44 @@ describe('layoutGraph', () => {
     const crossings = into.map((e) => e.points.find((p) => p.y === top)!.x);
     expect(new Set(crossings).size).toBe(1);
   });
+
+  it('draws a loop-carried value out of the loop box and back in at its argument', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%init: f32, %x: f32, %lb: index, %ub: index, %s: index) -> f32 {', // 0
+        '  %r = scf.for %i = %lb to %ub step %s iter_args(%acc = %init) -> (f32) {', // 1
+        '    %m = arith.mulf %acc, %x : f32', // 2
+        '    %next = arith.addf %m, %x : f32', // 3
+        '    scf.yield %next : f32', // 4
+        '  }', // 5
+        '  %out = arith.negf %r : f32', // 6
+        '  return %out : f32', // 7
+        '}', // 8
+      ].join('\n'),
+    );
+    const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
+    let state = initialState(graph, focusAt(graph, 6, 3)!);
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
+    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    const model = graphModel(graph, state);
+    const layout = await layoutGraph(
+      model,
+      () => ({ width: 100, height: 24 }),
+      new ELK(),
+      (_, args) => ({
+        header: 24,
+        minWidth: 100,
+        strip: args.length > 0 ? 20 : 0,
+        portGap: args.length > 0 ? 60 : 0,
+      }),
+    );
+    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
+    const box = layout.boxes.get(id('%r = scf.for'))!;
+    const carried = layout.edges.find((e) => e.source === id('%next = arith.addf'))!;
+    expect(carried).toMatchObject({ target: id('%acc'), kind: 'binding', value: '%next' });
+    const ys = carried.points.map((p) => p.y);
+    // Out through the box's bottom, round, and in at the argument's port on its top.
+    expect(Math.max(...ys)).toBeGreaterThanOrEqual(box.y + box.height);
+    expect(ys[ys.length - 1]).toBeCloseTo(box.y, 0);
+  });
 });

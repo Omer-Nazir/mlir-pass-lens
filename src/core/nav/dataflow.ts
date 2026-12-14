@@ -23,9 +23,11 @@ export function nodeOfValue(value: Value): Node {
 /**
  * An expansion point. Producer points are an op (all its
  * operands and captures), one operand slot, or a bound block argument (walk
- * through to its operand). Consumer points are values (results, or a block
- * argument), an op whose values leave its region (on to the region's owner),
- * or an op whose writes to memory others read.
+ * through to its operand, and for a loop's `iter_args` also to the value the
+ * terminator carries back). Consumer points are values (results, or a block
+ * argument; also on to the `iter_args` a loop carries them back into), an op
+ * whose values leave its region (on to the region's owner), or an op whose
+ * writes to memory others read.
  */
 export type Point =
   | { kind: 'producers'; op: Op }
@@ -89,6 +91,52 @@ export function boundValue(graph: SsaGraph, value: Value): Value | undefined {
   return graph.info[op.id]!.operands[operand];
 }
 
+/**
+ * The value a loop's terminator carries back into an `iter_args` argument
+ * for the next iteration: `%next` for `%acc` in
+ * `scf.for ... iter_args(%acc = %init)` ending in `scf.yield %next`.
+ * Matched by position among the `iter_args`; none when the terminator's
+ * operands don't match them one to one, or it yields the argument itself.
+ */
+export function carriedValue(graph: SsaGraph, value: Value): Value | undefined {
+  if (value.def.kind !== 'argument') return undefined;
+  const { block, declaration, binding } = value.def;
+  const owner = block.region.owner;
+  if (declaration.group !== 'iter_args' || binding?.kind !== 'binding' || binding.op !== owner)
+    return undefined;
+  const terminator = block.ops[block.ops.length - 1];
+  if (!terminator || regionExit(graph, terminator)?.owner !== owner) return undefined;
+  const carried = (graph.blockArguments.get(block) ?? []).filter(
+    (v) => v.def.kind === 'argument' && v.def.declaration.group === 'iter_args',
+  );
+  const operands = graph.info[terminator.id]!.operands;
+  if (operands.length !== carried.length) return undefined;
+  const next = operands[carried.indexOf(value)];
+  return next === value ? undefined : next;
+}
+
+/**
+ * The `iter_args` arguments a value is carried back into: the reverse of
+ * `carriedValue`. Only from inside the loop: a value from outside that the
+ * loop yields is used by the loop, as its operands are.
+ */
+export function carriedInto(graph: SsaGraph, value: Value): Value[] {
+  const args: Value[] = [];
+  for (const use of value.uses) {
+    if (use.captured) continue;
+    for (const arg of graph.blockArguments.get(use.site.block) ?? [])
+      if (!args.includes(arg) && carriedValue(graph, arg) === value) args.push(arg);
+  }
+  return args;
+}
+
+/** What a bound block argument stands for: its operand, then what a loop carries back into it. */
+function argumentSources(graph: SsaGraph, value: Value): Value[] {
+  return [boundValue(graph, value), carriedValue(graph, value)].filter(
+    (v): v is Value => v !== undefined,
+  );
+}
+
 /** The nodes one step away along an expansion point's edges. */
 export function pointTargets(graph: SsaGraph, point: Point): Node[] {
   switch (point.kind) {
@@ -101,12 +149,13 @@ export function pointTargets(graph: SsaGraph, point: Point): Node[] {
       const value = graph.info[point.op.id]!.operands[point.slot];
       return value ? [nodeOfValue(value)] : [];
     }
-    case 'argumentProducer': {
-      const value = boundValue(graph, point.value);
-      return value ? [nodeOfValue(value)] : [];
-    }
+    case 'argumentProducer':
+      return uniqueNodes(argumentSources(graph, point.value).map(nodeOfValue));
     case 'consumers':
-      return uniqueNodes(point.value.uses.map((u) => ({ kind: 'op', op: u.op })));
+      return uniqueNodes([
+        ...point.value.uses.map((u): Node => ({ kind: 'op', op: u.op })),
+        ...carriedInto(graph, point.value).map((value): Node => ({ kind: 'argument', value })),
+      ]);
     case 'exit': {
       const exit = regionExit(graph, point.op);
       return exit ? [{ kind: 'op', op: exit.owner }] : [];
@@ -122,7 +171,9 @@ export function producerPoints(graph: SsaGraph, node: Node): Point[] {
     return producersOf(graph, node.op).length > 0 || memoryWriters(graph, node.op).length > 0
       ? [{ kind: 'producers', op: node.op }]
       : [];
-  return boundValue(graph, node.value) ? [{ kind: 'argumentProducer', value: node.value }] : [];
+  return argumentSources(graph, node.value).length > 0
+    ? [{ kind: 'argumentProducer', value: node.value }]
+    : [];
 }
 
 /** The values a node defines: an op's results, or the argument. */
@@ -147,17 +198,19 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
 }
 
 /**
- * Consumer edges: users of the node's values, the region owner its values
- * leave to, and readers of what it wrote to memory. Never into a region: a value bound to a region argument
+ * Consumer edges: users of the node's values, the `iter_args` a loop carries
+ * them back into, the region owner its values leave to, and readers of what
+ * it wrote to memory. Never into a region: a value bound to a region argument
  * (`outs(%5)` to `%out`) is used by the region op, and its body is shown
  * only when opened.
  */
 export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
   const exit = node.kind === 'op' ? regionExit(graph, node.op) : undefined;
   return uniqueNodes([
-    ...definedValues(graph, node).flatMap((v) =>
-      v.uses.map((u): Node => ({ kind: 'op', op: u.op })),
-    ),
+    ...definedValues(graph, node).flatMap((v) => [
+      ...v.uses.map((u): Node => ({ kind: 'op', op: u.op })),
+      ...carriedInto(graph, v).map((value): Node => ({ kind: 'argument', value })),
+    ]),
     ...(exit ? [{ kind: 'op', op: exit.owner } satisfies Node] : []),
     ...(node.kind === 'op'
       ? memoryReaders(graph, node.op).map((d): Node => ({ kind: 'op', op: d.op }))
@@ -220,16 +273,22 @@ function roleMap(graph: SsaGraph, focus: Node): RoleMap {
   byFocus.set(nodeKey(focus), map);
   const { roles, levels } = map;
   // Breadth first, so a node's level is its shortest distance from the focus.
+  // Each walk goes through nodes the other reached first (around a loop, a
+  // node can be both), but the first role a node gets is the one it keeps.
   const walk = (neighbours: (n: Node) => Node[], role: Role): void => {
+    const seen = new Set([nodeKey(focus)]);
     let frontier = [focus];
     for (let level = 1; frontier.length > 0; level++) {
       const next: Node[] = [];
       for (const node of frontier) {
         for (const neighbour of neighbours(node)) {
           const key = nodeKey(neighbour);
-          if (roles.has(key)) continue;
-          roles.set(key, role);
-          levels.set(key, level);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          if (!roles.has(key)) {
+            roles.set(key, role);
+            levels.set(key, level);
+          }
           next.push(neighbour);
         }
       }
