@@ -250,18 +250,33 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
 }
 
 /**
- * Focus Here: expansion points still reachable from the new
- * focus stay, the rest are dropped, and the new focus is expanded both ways.
+ * Focus Here: the new focus is expanded both ways. On a shown node the view
+ * keeps everything it showed: the old focus and the traced nodes become
+ * anchors, which walks start from too. On a node not shown, only expansion
+ * points reachable from it stay. Either way, points no longer reached are dropped.
  */
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
+  const focusKey = nodeKey(focus.node);
   // Reachability counts the new focus's own expansion in both directions.
   const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
   // The new focus is always shown.
-  const hidden = new Map([...state.hidden].filter(([k]) => k !== nodeKey(focus.node)));
-  const reachable = visibleNodes(graph, { ...state, focus, points, hidden, trace: undefined });
+  const hidden = new Map([...state.hidden].filter(([k]) => k !== focusKey));
+  const next: NavState = { ...state, focus, points, hidden, trace: undefined, anchors: new Map() };
+  const anchors = new Map<string, Node>();
+  if (state.focus && visibleNodes(graph, state).has(focusKey)) {
+    const kept = [
+      ...state.anchors.values(),
+      state.focus.node,
+      ...(traceOf(graph, state)?.nodes.values() ?? []),
+    ];
+    // An anchor the new focus's own walk reaches adds nothing.
+    const own = visibleNodes(graph, next);
+    for (const node of kept) if (!own.has(nodeKey(node))) anchors.set(nodeKey(node), node);
+  }
+  const reachable = visibleNodes(graph, { ...next, anchors });
   for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
   const opened = new Map([...state.opened].filter(([key]) => reachable.has(key)));
-  return { ...state, focus, points, hidden, opened, trace: undefined };
+  return { ...next, opened, anchors };
 }
 
 /** Reset View: the current focus back in its initial state. */
@@ -273,6 +288,7 @@ export function resetView(graph: SsaGraph, state: NavState): NavState {
     trace: undefined,
     hidden: new Map(),
     opened: new Map(),
+    anchors: new Map(),
   };
 }
 

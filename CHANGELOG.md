@@ -47,6 +47,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- _Focus Here_ on a node already shown (from the graph, or Enter in the
+  view) keeps everything shown: the old focus and any traced nodes stay
+  starting points of the walk, so what was reached through them stays. Before,
+  only what the new focus's own walk reached stayed, and the rest collapsed.
+  Focus Here on a node not shown, and _Reset View_, start afresh
+  ([#21](https://github.com/omernazir-10xe/mlir-pass-lens/issues/21)).
 - _View as Graph_ stays a button in the navigation view's title bar, next to
   the ← → arrows, instead of dropping into the `…` menu when other buttons
   fill the bar
