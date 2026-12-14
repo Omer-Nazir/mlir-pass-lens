@@ -1,18 +1,19 @@
 import * as vscode from 'vscode';
+import { fadeLayers } from '../../core/nav/flash';
 
 const PEAK = 0.32;
-const STEP_COUNT = 20;
-/** Opacity of each step of the fade, falling evenly from the peak; the first is held longer. */
-const STEPS = Array.from({ length: STEP_COUNT }, (_, i) => PEAK * (1 - i / STEP_COUNT));
+const LAYER_COUNT = 20;
 const HOLD_MS = 250;
 const STEP_MS = 25;
 
 /**
  * Highlights lines briefly, fading out. Decorations can't animate, so the
- * fade is a few decoration types of falling opacity, swapped on a timer.
+ * highlight is a stack of translucent layers, one decoration type each,
+ * taken off one at a time on a timer: each step is one change, so the fade
+ * never blinks.
  */
 export class Flash implements vscode.Disposable {
-  private readonly types = STEPS.map((alpha) =>
+  private readonly layers = fadeLayers(PEAK, LAYER_COUNT).map((alpha) =>
     vscode.window.createTextEditorDecorationType({
       isWholeLine: true,
       dark: { backgroundColor: `rgba(255, 255, 255, ${alpha})` },
@@ -20,35 +21,37 @@ export class Flash implements vscode.Disposable {
     }),
   );
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private shown: { editor: vscode.TextEditor; step: number } | undefined;
+  /** The editor flashing and how many layers it shows, from the first. */
+  private shown: { editor: vscode.TextEditor; count: number } | undefined;
 
   /** Flashes `lines` in the editor; a flash still fading is cut short. */
   show(editor: vscode.TextEditor, lines: readonly number[]): void {
     this.stop();
     if (lines.length === 0) return;
     const ranges = lines.map((line) => new vscode.Range(line, 0, line, 0));
-    const step = (index: number): void => {
-      if (this.shown) this.shown.editor.setDecorations(this.types[this.shown.step]!, []);
-      const type = this.types[index];
-      if (!type) {
-        this.shown = undefined;
-        return;
-      }
-      editor.setDecorations(type, ranges);
-      this.shown = { editor, step: index };
-      this.timer = setTimeout(() => step(index + 1), index === 0 ? HOLD_MS : STEP_MS);
+    for (const layer of this.layers) editor.setDecorations(layer, ranges);
+    const shown = { editor, count: this.layers.length };
+    this.shown = shown;
+    const step = (): void => {
+      shown.count--;
+      editor.setDecorations(this.layers[shown.count]!, []);
+      if (shown.count === 0) this.shown = undefined;
+      else this.timer = setTimeout(step, STEP_MS);
     };
-    step(0);
+    this.timer = setTimeout(step, HOLD_MS);
   }
 
   private stop(): void {
     clearTimeout(this.timer);
-    if (this.shown) this.shown.editor.setDecorations(this.types[this.shown.step]!, []);
+    if (this.shown) {
+      const { editor, count } = this.shown;
+      for (const layer of this.layers.slice(0, count)) editor.setDecorations(layer, []);
+    }
     this.shown = undefined;
   }
 
   dispose(): void {
     clearTimeout(this.timer);
-    for (const type of this.types) type.dispose();
+    for (const layer of this.layers) layer.dispose();
   }
 }
