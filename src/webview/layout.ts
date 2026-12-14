@@ -1,5 +1,5 @@
 import type { ELK, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
-import type { EdgeKind, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
 
 export interface Point {
   x: number;
