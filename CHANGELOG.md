@@ -6,6 +6,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Region argument labels (`%in: f32 ← %3`) are inlay hints now: Ctrl+click
+  on one goes to the operand, revealing it if hidden
+  ([#4](https://github.com/omernazir-10xe/mlir-pass-lens/issues/4)). They
+  follow the `editor.inlayHints.enabled` setting.
+
 ### Fixed
 
 - Ctrl+click on a use whose definition is hidden now shows the definition, as

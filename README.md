@@ -94,7 +94,8 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   numbered on from the op's level: in a consumer at ▼1, from where the value
   comes in (▼1.1, ▼1.2, …); in a producer at ▲2, back from where the result
   leaves (▲2.1, ▲2.2, …). A region opened inside it adds a step (▼1.3.1).
-  The rest of the body is left unmarked.
+  The rest of the body is left unmarked. Region arguments show the operand
+  they stand for (`%in: f32 ← %3`); Ctrl+click the label to go to it.
 - **Next Pass / Previous Pass** (← → in a navigation view's title bar):
   the same view on the neighbouring dump of the same op (or of the module
   holding it, or a function in it), skipping passes that changed nothing,

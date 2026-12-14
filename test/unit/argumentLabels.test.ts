@@ -16,6 +16,14 @@ describe('argumentLabels', () => {
     ]);
   });
 
+  it('gives each label the column of its argument', () => {
+    const label = '^bb0(%in: f32, %out: f32):';
+    const labels = argumentLabels(
+      buildGraph(['%g = linalg.generic ins(%3 : f32) outs(%4 : f32) {', label, '}'].join('\n')),
+    );
+    expect(labels.map((l) => l.argument)).toEqual([label.indexOf('%in'), label.indexOf('%out')]);
+  });
+
   it('finds the end of types that contain commas', () => {
     const label = '^bb0(%in: tensor<4x8xf32, #enc>, %out: memref<?xf32, strided<[1]>>):';
     const labels = labelsOf(
