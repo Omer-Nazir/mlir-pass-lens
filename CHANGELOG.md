@@ -21,8 +21,6 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
-- _View as Graph_ moved from the navigation view's title bar into its `…`
-  menu.
 - In the graph, an open op with several regions shows each as a section of
   its own, named and with its own arguments: an `scf.while`'s `before` above
   its `do`, an `scf.if`'s `then` and `else`.
@@ -42,6 +40,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- _View as Graph_ stays a button in the navigation view's title bar, next to
+  the ← → arrows, instead of dropping into the `…` menu when other buttons
+  fill the bar
+  ([#18](https://github.com/omernazir-10xe/mlir-pass-lens/issues/18)).
 - Ctrl+click on a use whose definition is hidden now shows the definition, as
   F12 does ([#2](https://github.com/omernazir-10xe/mlir-pass-lens/issues/2)).
 - `scf.while`: walks follow data between its regions and out of the loop.

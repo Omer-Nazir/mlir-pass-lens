@@ -164,6 +164,22 @@ describe('package.json contributions', () => {
     );
   });
 
+  it('keeps View as Graph among the first title-bar buttons of a navigation view', () => {
+    // VS Code shows at most 9 title-bar buttons and moves the rest, the last in
+    // order first, into the … menu; other extensions add buttons at order 0.
+    const order = (m: Contribution & { group?: string }) =>
+      Number(/^navigation@(-?[\d.]+)$/.exec(m.group ?? '')?.[1]);
+    const navButtons = (menus['editor/title'] as (Contribution & { group?: string })[]).filter(
+      (m) =>
+        m.when?.startsWith('resourceScheme == mlir-pass-lens-nav') &&
+        m.group?.startsWith('navigation'),
+    );
+    const graph = navButtons.find((m) => m.command === 'mlirPassLens.viewAsGraph')!;
+    expect(order(graph)).toBeLessThan(0);
+    const before = navButtons.filter((m) => order(m) < order(graph)).map((m) => m.command);
+    expect(before.sort()).toEqual(['mlirPassLens.nextPass', 'mlirPassLens.previousPass']);
+  });
+
   it('uses the mlirPassLens prefix for views', () => {
     for (const view of Object.values(views).flat()) expect(view.id).toMatch(/^mlirPassLens\./);
   });

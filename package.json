@@ -832,7 +832,7 @@
         {
           "command": "mlirPassLens.viewAsGraph",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus",
-          "group": "3_graph@1"
+          "group": "navigation@-0.5"
         },
         {
           "command": "mlirPassLens.exportGraphSvg",
