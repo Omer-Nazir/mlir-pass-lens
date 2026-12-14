@@ -1245,7 +1245,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:integration": "npm run build && tsc -p test/integration && node out/test/integration/runTests.js",
+    "test:integration": "npm run build && tsc -p test/integration && if command -v xvfb-run >/dev/null; then xvfb-run -a --server-args='-screen 0 1280x1024x24' node out/test/integration/runTests.js; else node out/test/integration/runTests.js; fi",
     "package": "npm run build -- --production && vsce package --no-dependencies --out mlir-pass-lens.vsix",
     "vscode:prepublish": "echo prepublish handled by npm run package"
   },
