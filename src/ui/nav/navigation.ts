@@ -103,12 +103,25 @@ function graphOptions(): GraphOptions {
   return { memory: readSetting('navigation.memoryFlow', true) };
 }
 
+/** How long after the definition provider answers a cursor landing on a hidden definition counts as Ctrl+click. */
+const HIDDEN_DEFINITION_MS = 5000;
+
+/** A hidden definition the definition provider gave for the use at `position`. */
+interface HiddenDefinition {
+  view: NavView;
+  location: vscode.Location;
+  position: vscode.Position;
+  at: number;
+}
+
 /** Opens navigation views and keeps them in step with their state and source. */
 export class Navigation implements vscode.Disposable {
   readonly documents = new NavDocumentProvider();
   private readonly disposables: vscode.Disposable[] = [];
   private nextId = 1;
   private readonly pending = new WeakMap<NavView, Promise<void>>();
+  /** A hidden definition the definition provider pointed at; revealed if the cursor goes there. */
+  private hiddenDefinition: HiddenDefinition | undefined;
 
   private readonly decorations = new NavDecorations();
   private readonly flash = new Flash();
@@ -144,6 +157,7 @@ export class Navigation implements vscode.Disposable {
       vscode.window.onDidChangeTextEditorSelection((e) => {
         if (e.textEditor === vscode.window.activeTextEditor) this.updateCursorContext();
         if (e.kind === vscode.TextEditorSelectionChangeKind.Mouse) this.badgeClicked(e);
+        this.revealHiddenDefinition(e);
       }),
       vscode.window.onDidChangeTextEditorVisibleRanges((e) => this.foldsSeen(e.textEditor)),
       vscode.commands.registerCommand('mlirPassLens.viewActions', () => this.pickViewAction()),
@@ -221,7 +235,8 @@ export class Navigation implements vscode.Disposable {
           if (view && target) await this.openNewView(view, focusOfTarget(view.graph, target));
         },
       ),
-      // Side-effect free: VS Code also asks on Ctrl+hover and for Peek.
+      // Changes no state: VS Code also asks on Ctrl+hover and for Peek. A hidden
+      // definition is revealed only once the cursor lands on it (Ctrl+click).
       vscode.languages.registerDefinitionProvider(
         { scheme: NAV_SCHEME },
         { provideDefinition: (doc, position) => this.shownDefinition(doc, position) },
@@ -334,7 +349,48 @@ export class Navigation implements vscode.Disposable {
   ): vscode.Location | undefined {
     const view = this.documents.get(doc.uri);
     const found = view && this.definitionIn(view, position);
-    return found && !found.state ? this.locationOf(view, found.value) : undefined;
+    if (!found) return undefined;
+    if (!found.state) return this.locationOf(view, found.value);
+    // Hidden: its line is in the document, folded into a gap. Point there; if
+    // the cursor follows (Ctrl+click), the view expands to show it, as F12 does.
+    const location = this.locationOf(view, found.value, true);
+    if (location) {
+      this.hiddenDefinition = { view, location, position, at: Date.now() };
+    }
+    return location;
+  }
+
+  /**
+   * Ctrl+click on a use whose definition is hidden: the editor moved the
+   * cursor to the start of the definition the provider gave (with the IR
+   * collapsed, a folded line nothing else puts it on). Expand that operand,
+   * the same change F12 makes (undoable).
+   */
+  private revealHiddenDefinition(e: vscode.TextEditorSelectionChangeEvent): void {
+    const pending = this.hiddenDefinition;
+    if (!pending) return;
+    const { view, location, position, at } = pending;
+    if (Date.now() - at > HIDDEN_DEFINITION_MS) {
+      this.hiddenDefinition = undefined;
+      return;
+    }
+    const [selection] = e.selections;
+    if (
+      e.textEditor.document.uri.toString() !== location.uri.toString() ||
+      e.selections.length !== 1 ||
+      !selection?.isEmpty ||
+      !selection.active.isEqual(location.range.start)
+    ) {
+      return;
+    }
+    this.hiddenDefinition = undefined;
+    const builds = view.cache.builds;
+    void this.run(view, () => {
+      // Read again when the change's turn comes; a source rebuild meanwhile makes it stale.
+      if (view.cache.builds !== builds) return undefined;
+      const found = this.definitionIn(view, position);
+      return found?.state && { state: found.state };
+    });
   }
 
   /**
@@ -365,9 +421,12 @@ export class Navigation implements vscode.Disposable {
     return definitionAt(view.graph, view.state, line, position.character, isShown);
   }
 
-  private locationOf(view: NavView, value: Value): vscode.Location | undefined {
+  /** Where a value is defined in the view's document: only if shown, unless `hidden` allows a folded line. */
+  private locationOf(view: NavView, value: Value, hidden = false): vscode.Location | undefined {
     const def = value.span;
-    const at = shownDocLine(view.rendered, def.line);
+    const at = hidden
+      ? view.rendered.docLineOf.get(def.line)
+      : shownDocLine(view.rendered, def.line);
     return at === undefined
       ? undefined
       : new vscode.Location(view.uri, new vscode.Range(at, def.start, at, def.end));

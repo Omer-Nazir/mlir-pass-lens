@@ -424,6 +424,100 @@ export async function run(): Promise<void> {
     await rm(regionFile, { force: true });
   }
 
+  // A long function: a gap of unused constants above the focus, then a screen
+  // and more of its consumers, then %2, with a second gap between.
+  const longFile = join(tmpdir(), `mlir-pass-lens-long-${process.pid}.mlir`);
+  const constants = (name: string) =>
+    Array.from({ length: 120 }, (_, i) => `  %${name}${i} = arith.constant ${i}.0 : f32`);
+  await writeFile(
+    longFile,
+    [
+      'func.func @h(%a: f32) -> f32 {',
+      '  %0 = arith.addf %a, %a : f32',
+      ...constants('u'),
+      '  %1 = arith.mulf %0, %0 : f32',
+      ...Array.from({ length: 80 }, (_, i) => `  %k${i} = arith.negf %1 : f32`),
+      ...constants('w'),
+      '  %2 = arith.subf %1, %0 : f32',
+      '  return %2 : f32',
+      '}',
+    ].join('\n'),
+  );
+  try {
+    const longEditor = await vscode.window.showTextDocument(vscode.Uri.file(longFile));
+    longEditor.selection = new vscode.Selection(122, 3, 122, 3); // %1
+    await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+    await vscode.commands.executeCommand('mlirPassLens.collapseIr');
+    await settle();
+    const longView = vscode.window.activeTextEditor!;
+    const doc = longView.document;
+    const lineOf = (text: string) =>
+      doc
+        .getText()
+        .split('\n')
+        .findIndex((l) => l.includes(text));
+    const onScreen = (line: number) =>
+      longView.visibleRanges.some((r) => r.start.line <= line && line <= r.end.line);
+    const top = () =>
+      longView.revealRange(new vscode.Range(0, 0, 0, 0), vscode.TextEditorRevealType.AtTop);
+    top();
+    await settle();
+    assert.ok(!onScreen(lineOf('%u5 =')), 'gap of constants folded');
+
+    // Unfold that gap by hand, scroll it off screen, act elsewhere: it stays open.
+    await vscode.commands.executeCommand('editor.unfold', { selectionLines: [lineOf('%0 =')] });
+    await settle();
+    // The editor scrolls to keep the cursor (on %1) in view: look just above it.
+    const lastUnused = lineOf('%u119 =');
+    assert.ok(onScreen(lastUnused), 'gap opened by hand');
+    const subf = lineOf('%2 = arith.subf');
+    longView.selection = new vscode.Selection(subf, 3, subf, 3);
+    longView.revealRange(new vscode.Range(subf, 0, subf, 0), vscode.TextEditorRevealType.AtTop);
+    await settle();
+    assert.ok(!onScreen(lastUnused), 'opened gap off screen');
+    await vscode.commands.executeCommand('mlirPassLens.hide');
+    await settle();
+    const mulf = lineOf('%1 = arith.mulf');
+    longView.revealRange(new vscode.Range(mulf, 0, mulf, 0), vscode.TextEditorRevealType.InCenter);
+    await settle();
+    assert.ok(onScreen(lastUnused), 'gap off screen stays open after an action');
+
+    // Ctrl+click on a use whose definition is hidden reveals it, as F12 does.
+    // Hide %0 (collapse %1's producers), then follow %0's use in %1 the way
+    // Ctrl+click does: the definition provider, then the editor moves there.
+    const addf = lineOf('%0 = arith.addf');
+    const shown = () => api.navigation.activeView()!.rendered.lines[addf]?.kind === 'source';
+    longView.selection = new vscode.Selection(mulf, 3, mulf, 3);
+    await vscode.commands.executeCommand('mlirPassLens.collapseProducers');
+    await settle();
+    assert.ok(!shown(), '%0 hidden');
+    const use = new vscode.Position(mulf, doc.lineAt(mulf).text.indexOf('%0'));
+    // Asking alone (Ctrl+hover, Peek) changes nothing.
+    const defs = await vscode.commands.executeCommand<vscode.Location[]>(
+      'vscode.executeDefinitionProvider',
+      doc.uri,
+      use,
+    );
+    assert.deepEqual(
+      defs.map((d) => d.range.start.line),
+      [addf],
+    );
+    await settle();
+    assert.ok(!shown(), 'still hidden after the provider alone');
+    longView.selection = new vscode.Selection(use, use);
+    await vscode.commands.executeCommand('editor.action.revealDefinition');
+    await settle();
+    assert.ok(shown(), 'definition shown');
+    assert.equal(longView.selection.active.line, addf, 'cursor on the definition');
+    assert.ok(onScreen(addf), 'definition on screen');
+    await vscode.commands.executeCommand('mlirPassLens.undo');
+    await settle();
+    assert.ok(!shown(), 'undo hides it again');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  } finally {
+    await rm(longFile, { force: true });
+  }
+
   // Navigation View on a raw dump replaces it with a view with no focus; Raw Dump goes back.
   const raw = await vscode.window.showTextDocument(source);
   raw.selection = new vscode.Selection(4, 3, 4, 3); // %1

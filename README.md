@@ -78,7 +78,7 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   _Show All IR_ unfolds them. Each badge shows the level, the fewest
   steps from the focus (`▲2`), and the colour fades with it. Expand one step at
   a time (Alt+Up / Alt+Down), collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z
-  / Ctrl+Y), and F12 inside the view. Hover a result name for ▲ / ▼ Expand or
+  / Ctrl+Y), and F12 or Ctrl+click inside the view. Hover a result name for ▲ / ▼ Expand or
   Collapse, Focus, Trace and Hide, which sends the op to a gap until an
   expansion reaches it again. On the focus, the hover also expands producers or
   consumers several levels at once: 1, 3, 5, All or a number you enter.
@@ -168,12 +168,7 @@ handles nested graphs well, which region bodies need. It is bundled
 into the graph webview's script (about 1.5 MB) and loaded only when a graph
 opens, never when the extension activates.
 
-## Known issues
-
-- A gap you unfolded by hand folds again after an action if it is off screen;
-  gaps on screen keep their state ([#1](https://github.com/omernazir-10xe/mlir-pass-lens/issues/1)).
-- Ctrl+click on a use whose definition is hidden does nothing; F12 reveals
-  the definition ([#2](https://github.com/omernazir-10xe/mlir-pass-lens/issues/2)).
+## Issues
 
 Report bugs and ask for features in [Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
 

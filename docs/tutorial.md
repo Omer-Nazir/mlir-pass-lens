@@ -87,7 +87,7 @@ Keys in a navigation view:
 | Alt+Shift+Up / Alt+Shift+Down | Collapse them again                                  |
 | Enter                         | _Focus Here_: make the op at the cursor the focus    |
 | Ctrl+Z / Ctrl+Y               | Undo / redo                                          |
-| F12                           | Go to the definition, showing it if it is hidden     |
+| F12 / Ctrl+click              | Go to the definition, showing it if it is hidden     |
 
 _Show All IR_ in the title bar unfolds the gaps; _Raw Dump_ turns the view
 back into the plain file.

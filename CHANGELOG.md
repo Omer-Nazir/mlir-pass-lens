@@ -6,6 +6,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Ctrl+click on a use whose definition is hidden now shows the definition, as
+  F12 does ([#2](https://github.com/omernazir-10xe/mlir-pass-lens/issues/2)).
+
 ## [1.0.0] - 2026-12-12
 
 First release.
