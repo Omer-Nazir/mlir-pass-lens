@@ -99,9 +99,13 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   Inside a loop, an `iter_args` argument's producers are its initial value
   and the value `scf.yield` (or `affine.yield`) carries back from the
   previous iteration, and that value's consumers include the argument, so
-  walks follow a loop-carried value around the body. In the graph, with
-  the loop open, that edge leaves the loop's box at the bottom and comes
-  back in at the argument.
+  walks follow a loop-carried value around the body. In an `scf.while`,
+  `scf.condition` passes its values to the `do` region's arguments (and out
+  to the loop's results), and `scf.yield` carries its values back to the
+  `before` region's arguments. In the graph such an edge starts at the
+  terminator passing the value, when it is shown: with the loop open, the
+  yield's leaves the loop's box at the bottom and comes back in at the
+  argument.
 - **Next Pass / Previous Pass** (← → in a navigation view's title bar):
   the same view on the neighbouring dump of the same op (or of the module
   holding it, or a function in it), skipping passes that changed nothing,
@@ -137,7 +141,14 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   box around the op's body, with a strip under its header naming each
   argument beside the line that carries its value in (one line per value,
   splitting below the strip to each use; unused arguments dimmed; click a
-  name to select it), and values leaving through the bottom; its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
+  name to select it), and values leaving through the bottom, each result
+  from the one point its terminator hands it out at. A value a terminator
+  passes two ways (`scf.yield %next` out to the loop's result and back
+  round the loop, `scf.condition`'s value into the `do` region or out) leaves
+  it as one line, named beside it, and splits at a dot. An op with several
+  regions shows each as a section of its own inside the box, named and with
+  its own arguments' strip: an `scf.while`'s `before` above its `do`, an
+  `scf.if`'s `then` and `else`. Its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
   redo the view. _Export
   SVG…_ and _Export PNG…_ in the graph's title bar save the whole graph,
   colours included (the PNG at twice the size, less for a graph too large

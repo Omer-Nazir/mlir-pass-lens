@@ -1,10 +1,12 @@
 import type { SsaGraph, Value } from './graph';
-import type { Op } from './structure';
+import type { Block, Op } from './structure';
 
 /** Where values leave a region: the op owning it, and which of its results they become. */
 export interface RegionExit {
   owner: Op;
   results: Value[];
+  /** For a terminator: the operand that becomes each result. */
+  operands?: (Value | undefined)[];
 }
 
 /**
@@ -20,17 +22,70 @@ export function regionExit(graph: SsaGraph, op: Op): RegionExit | undefined {
  * `linalg.yield %7` becomes `%6 = linalg.generic`. Recognised by structure,
  * not by name: the last op of a region's only block, without results of its
  * own and with as many operands as the owner has results. A region of several
- * blocks ends its blocks in branches between them, so it never counts.
+ * blocks ends its blocks in branches between them, so it never counts. In a
+ * while loop only the condition leaves, its operands after the condition
+ * becoming the results; the `do` region's terminator goes back to `before`.
  */
 function terminatorExit(graph: SsaGraph, op: Op): RegionExit | undefined {
-  const { region, ops } = op.block;
-  const owner = region.owner;
-  if (!owner || region.blocks.length !== 1 || ops[ops.length - 1] !== op) return undefined;
-  const info = graph.info[op.id]!;
+  const owner = op.block.region.owner;
+  if (!owner || terminatorOf(op.block) !== op) return undefined;
   const results = graph.info[owner.id]!.results;
-  if (info.results.length > 0 || results.length === 0) return undefined;
-  if (info.operands.length !== results.length) return undefined;
-  return { owner, results };
+  if (results.length === 0) return undefined;
+  const info = graph.info[op.id]!;
+  const loop = whileLoop(graph, owner);
+  if (loop)
+    return op === loop.condition ? { owner, results, operands: info.operands.slice(1) } : undefined;
+  if (info.results.length > 0 || info.operands.length !== results.length) return undefined;
+  return { owner, results, operands: info.operands };
+}
+
+/** The last op of a region's only block. */
+function terminatorOf(block: Block): Op | undefined {
+  return block.region.blocks.length === 1 ? block.ops[block.ops.length - 1] : undefined;
+}
+
+/**
+ * The regions of a while loop. `before` ends in a condition passing its
+ * operands after the first on to `after`'s arguments, or out to the loop's
+ * results once it is false; `after` ends in a terminator carrying its
+ * operands back to `before`'s arguments for the next iteration:
+ *
+ *     %res = scf.while (%arg1 = %init) : (f32) -> f32 {
+ *       scf.condition(%c) %arg1 : f32
+ *     } do {
+ *     ^bb0(%arg2: f32):
+ *       scf.yield %next : f32
+ *     }
+ */
+export interface WhileLoop {
+  before: Block;
+  after: Block;
+  condition: Op;
+  yield: Op;
+}
+
+/**
+ * Recognised by structure, not by name: two regions of one block each, both
+ * ending in an op without results. The first's has one operand more than
+ * `after` has arguments (the condition) and the loop has results; the
+ * second's has one operand per argument of `before`. An `scf.if` with an
+ * `else` has two regions too, but its terminators match the results one to
+ * one.
+ */
+export function whileLoop(graph: SsaGraph, owner: Op): WhileLoop | undefined {
+  const [before, after] = owner.regions.map((r) => r.blocks[0]);
+  if (owner.regions.length !== 2 || !before || !after) return undefined;
+  const condition = terminatorOf(before);
+  const yieldOp = terminatorOf(after);
+  if (!condition || !yieldOp) return undefined;
+  const c = graph.info[condition.id]!;
+  const y = graph.info[yieldOp.id]!;
+  const args = (block: Block) => (graph.blockArguments.get(block) ?? []).length;
+  const results = graph.info[owner.id]!.results.length;
+  if (c.results.length > 0 || y.results.length > 0) return undefined;
+  if (c.operands.length !== results + 1 || args(after) !== results) return undefined;
+  if (y.operands.length !== args(before)) return undefined;
+  return { before, after, condition, yield: yieldOp };
 }
 
 /**

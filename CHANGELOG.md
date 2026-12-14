@@ -16,6 +16,18 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- In the graph, an open op with several regions shows each as a section of
+  its own, named and with its own arguments: an `scf.while`'s `before` above
+  its `do`, an `scf.if`'s `then` and `else`.
+- In the graph, a loop-carried value's edge into its argument starts at the
+  terminator passing it (`scf.yield`, or `scf.condition` into an
+  `scf.while`'s `do` region) when that is shown.
+- In the graph, a terminator's exit and the lines to its users meet at one
+  point on the region box's bottom, instead of leaving from separate points.
+- In the graph, a value a terminator passes two ways (out to the loop's
+  result, and back round the loop or on into an `scf.while`'s `do` region)
+  leaves it as one line, named beside it, and splits at a dot: the lines out
+  of a terminator are as many as the values it passes.
 - Region argument labels (`%in: f32 ← %3`) are inlay hints now: Ctrl+click
   on one goes to the operand, revealing it if hidden
   ([#4](https://github.com/omernazir-10xe/mlir-pass-lens/issues/4)). They
@@ -25,6 +37,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 - Ctrl+click on a use whose definition is hidden now shows the definition, as
   F12 does ([#2](https://github.com/omernazir-10xe/mlir-pass-lens/issues/2)).
+- `scf.while`: walks follow data between its regions and out of the loop.
+  `scf.condition` passes its values on to the `do` region's arguments and
+  out to the loop's results, and `scf.yield` carries its values back into
+  the `before` region's arguments instead of to the results. Opening the
+  loop as a producer numbers its body back from `scf.condition`
+  ([#9](https://github.com/omernazir-10xe/mlir-pass-lens/issues/9)).
 
 ## [1.0.0] - 2026-12-12
 

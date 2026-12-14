@@ -1,5 +1,5 @@
 import type { ELK, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
-import type { EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { EdgeKind, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
 
 export interface Point {
   x: number;
@@ -16,6 +16,7 @@ export interface PlacedEdge {
   target: string;
   kind: EdgeKind;
   value: string;
+  operand: string | undefined;
   /** From the source's border to the target's, bends in between. */
   points: Point[];
 }
@@ -28,8 +29,47 @@ export interface Layout {
   /** Region ops drawn as boxes around the nodes of their body. */
   regions: Set<string>;
   edges: PlacedEdge[];
-  /** Each open region's arguments, named in a strip under its header, by box. */
+  /** Each open region's arguments, named in a strip under its header, by box or section. */
   strips: Map<string, StripName[]>;
+  /** The sections of open region boxes, by id; their boxes are in `boxes`. */
+  sections: Map<string, Section>;
+  /** Where a value a terminator passes two ways splits. */
+  junctions: Junction[];
+}
+
+/**
+ * A value a terminator passes two ways or more, as `scf.yield %next` does
+ * (out to the loop's result, and back round the loop): drawn once out of
+ * the terminator, named, down to a dot where it splits. Its edges' points
+ * all start with that one line.
+ */
+export interface Junction {
+  /** The terminator. */
+  source: string;
+  /** The value it passes, named beside the line. */
+  operand: string;
+  /** Where the line leaves the terminator. */
+  start: Point;
+  /** The dot. */
+  at: Point;
+  /** Where the value's name goes, ELK keeping room for it; none without a size for it. */
+  name: Box | undefined;
+  /** The edges it splits into, as indices into `edges`. */
+  edges: number[];
+}
+
+/**
+ * One region of an open region op with several (an `scf.while`'s `before`
+ * and `do`, an `scf.if`'s `then` and `else`), drawn as a box inside its box
+ * around the nodes of that region, its arguments named in its own strip.
+ */
+export interface Section {
+  /** The region op's box. */
+  owner: string;
+  /** Which of its regions. */
+  index: number;
+  /** Shown at its top left; empty for none. */
+  name: string;
 }
 
 /**
@@ -45,9 +85,11 @@ export interface StripName {
   used: boolean;
 }
 
-/** A region box's header and the room around its body. */
+/** A region box's (or section's) header and the room around its body. */
 export interface RegionFrame {
   header: number;
+  /** Room on the header's left that lines into the box keep clear of: a section's name. */
+  label?: number;
   /** The header's width: the box is never narrower. */
   minWidth: number;
   /** The strip naming the region's arguments, under the header; 0 without arguments. */
@@ -80,13 +122,19 @@ const REGION_PAD = 12;
 /**
  * A region box's ports. Values come in at the top, one port per value, so
  * a value used several times inside crosses the border once and then
- * splits, and two values never share a line. Results leave at the bottom,
- * one port per edge. Each argument has a port of its own at the top: the
- * value bound to it ends there, and its uses inside start there.
+ * splits, and two values never share a line. Values leave at the bottom,
+ * one port per edge; the box's own results one port each, where the
+ * terminator handing it out ends and its users' lines start. Each argument
+ * has a port of its own at the top: the value bound to it ends there, and
+ * its uses inside start there.
  */
 const inPort = (id: string, value: string) => `${id}:in:${value}`;
 const outPort = (id: string, edge: number) => `${id}:out:${edge}`;
+const resultPort = (id: string, value: string) => `${id}:result:${value}`;
 const argPort = (id: string, argument: string) => `${id}:arg:${argument}`;
+const sectionId = (box: string, index: number) => `${box}#${index}`;
+/** A value a terminator passes two ways leaves through a port of its own on the terminator's bottom. */
+const passPort = (id: string, operand: string) => `${id}:pass:${operand}`;
 
 /**
  * Places the model's nodes with ELK; `size` gives each node's box. A node
@@ -98,27 +146,48 @@ export async function layoutGraph(
   model: GraphModel,
   size: (node: GraphNode) => { width: number; height: number },
   elk: Pick<ELK, 'layout'>,
-  frame: (node: GraphNode, args: readonly GraphNode[]) => RegionFrame = (node) => ({
+  frame: (node: GraphNode | Section, args: readonly GraphNode[]) => RegionFrame = (node) => ({
     header: 0,
-    minWidth: size(node).width,
+    minWidth: 'owner' in node ? 0 : size(node).width,
     strip: 0,
     portGap: 0,
   }),
+  /** A junction's value name: ELK keeps room for it beside its line. */
+  nameSize: (name: string) => { width: number; height: number } = () => ({ width: 0, height: 0 }),
 ): Promise<Layout> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
-  const children = new Map<string | undefined, GraphNode[]>();
+  /** The box (or section) holding each node, and the box holding each section. */
+  const parents = new Map<string, string | undefined>();
+  const sections = new Map<string, Section>();
   for (const node of model.nodes) {
     // A parent that isn't shown leaves the node at the top level.
-    const parent = node.parent !== undefined && byId.has(node.parent) ? node.parent : undefined;
-    const list = children.get(parent);
-    if (list) list.push(node);
-    else children.set(parent, [node]);
+    let parent = node.parent !== undefined && byId.has(node.parent) ? node.parent : undefined;
+    const names = parent === undefined ? undefined : byId.get(parent)!.sections;
+    if (parent !== undefined && names && node.section !== undefined) {
+      const id = sectionId(parent, node.section);
+      if (!sections.has(id)) {
+        sections.set(id, { owner: parent, index: node.section, name: names[node.section] ?? '' });
+        parents.set(id, parent);
+      }
+      parent = id;
+    }
+    parents.set(node.id, parent);
   }
-  const regions = new Set([...children.keys()].filter((k): k is string => k !== undefined));
-  const parentOf = (id: string): string | undefined => {
-    const parent = byId.get(id)?.parent;
-    return parent !== undefined && byId.has(parent) ? parent : undefined;
-  };
+  /** What each box and section holds: nodes, and a box's sections in region order. */
+  const children = new Map<string | undefined, string[]>();
+  const ids = [
+    ...[...sections.keys()].sort((a, b) => sections.get(a)!.index - sections.get(b)!.index),
+    ...model.nodes.map((n) => n.id),
+  ];
+  for (const id of ids) {
+    const parent = parents.get(id);
+    const list = children.get(parent);
+    if (list) list.push(id);
+    else children.set(parent, [id]);
+  }
+  const containers = new Set([...children.keys()].filter((k): k is string => k !== undefined));
+  const regions = new Set([...containers].filter((id) => byId.has(id)));
+  const parentOf = (id: string): string | undefined => parents.get(id);
   /** The node and its enclosing region boxes, innermost first. */
   const chain = (id: string): string[] => {
     const ids: string[] = [];
@@ -128,11 +197,14 @@ export async function layoutGraph(
   const within = (id: string, region: string) => chain(id).includes(region);
   /** The boxes around a node, innermost first. */
   const enclosing = (id: string) => chain(id).slice(1);
-  /** The box whose argument a node is: arguments of open regions are named in its strip, not drawn. */
+  /**
+   * The box (or section) whose argument a node is: arguments of open regions
+   * are named in its strip, not drawn.
+   */
   const argBox = (id: string): string | undefined => {
     const node = byId.get(id);
     const parent = parentOf(id);
-    return node?.kind === 'argument' && parent !== undefined && regions.has(parent)
+    return node?.kind === 'argument' && parent !== undefined && containers.has(parent)
       ? parent
       : undefined;
   };
@@ -150,11 +222,34 @@ export async function layoutGraph(
         )
       ),
   );
+  // A terminator passing one value two ways (out to the result, and back round the loop
+  // or on into a while loop's body) sends it out through one port: ELK runs its edges
+  // together from there, and says where they split.
+  const byOperand = new Map<string, number[]>();
+  edges.forEach((e, i) => {
+    if (e.operand === undefined) return;
+    const key = `${e.source}>${e.operand}`;
+    byOperand.set(key, [...(byOperand.get(key) ?? []), i]);
+  });
+  const forks = [...byOperand.values()]
+    .filter((list) => list.length > 1)
+    .map((list) => {
+      const { source, operand } = edges[list[0]!]!;
+      return { source, operand: operand!, port: passPort(source, operand!), edges: list };
+    });
+  const forkOf = new Map(forks.flatMap((f) => f.edges.map((i) => [i, f] as const)));
+  /** The pass ports on each terminator's bottom, in operand order, with the value's name. */
+  const passPorts = new Map<string, { id: string; name: string }[]>();
+  for (const f of forks)
+    passPorts.set(f.source, [...(passPorts.get(f.source) ?? []), { id: f.port, name: f.operand }]);
   /** Ports on a box's top for edges entering it, and on its bottom for edges leaving. */
   const entryPorts = new Map<string, Set<string>>();
   const exitPorts = new Map<string, Set<string>>();
+  /** The box (or section) each port is on. */
+  const portBox = new Map<string, string>();
   const port = (ports: Map<string, Set<string>>, box: string, id: string): string => {
     ports.set(box, (ports.get(box) ?? new Set()).add(id));
+    portBox.set(id, box);
     return id;
   };
   /** ELK edges by the box holding both their ends (ELK wants them there). */
@@ -176,13 +271,13 @@ export async function layoutGraph(
       sourceBox !== undefined
         ? port(entryPorts, sourceBox, argPort(sourceBox, e.source))
         : fromBox
-          ? port(exitPorts, e.source, outPort(e.source, i))
-          : e.source;
+          ? port(exitPorts, e.source, resultPort(e.source, e.value))
+          : (forkOf.get(i)?.port ?? e.source);
     const target =
       targetBox !== undefined
         ? port(entryPorts, targetBox, argPort(targetBox, e.target))
         : leaving
-          ? port(exitPorts, e.target, outPort(e.target, i))
+          ? port(exitPorts, e.target, resultPort(e.target, e.value))
           : intoBox
             ? port(entryPorts, e.target, inPort(e.target, e.source))
             : e.target;
@@ -214,12 +309,48 @@ export async function layoutGraph(
     return ids;
   });
 
-  const elkNode = (node: GraphNode): ElkNode => {
-    if (!regions.has(node.id)) return { id: node.id, ...size(node) };
-    const args = (children.get(node.id) ?? []).filter((c) => argBox(c.id) !== undefined);
-    const { header, minWidth, strip, portGap } = frame(node, args);
+  // Regions can feed each other, as a while loop's `before` and `do` do: an edge from one
+  // section on to a later one points down, so the sections stand in region order.
+  const sectionOf = (end: string): Section | undefined => {
+    const box = portBox.get(end);
+    return box === undefined ? undefined : sections.get(box);
+  };
+  for (const list of edgesIn.values())
+    for (const edge of list) {
+      const from = sectionOf(edge.sources[0]!);
+      const to = sectionOf(edge.targets[0]!);
+      if (from && to && from.owner === to.owner && from.index < to.index)
+        edge.layoutOptions = { 'elk.layered.priority.direction': '10' };
+    }
+  const elkNode = (id: string): ElkNode => {
+    const node = byId.get(id);
+    const passing = passPorts.get(id);
+    if (node && !regions.has(id))
+      return {
+        id,
+        ...size(node),
+        ...(passing
+          ? {
+              layoutOptions: {
+                'elk.portConstraints': 'FIXED_ORDER',
+                'elk.portLabels.placement': 'OUTSIDE',
+              },
+              ports: passing.map((port) => ({
+                id: port.id,
+                labels: [{ id: `${port.id}:name`, text: port.name, ...nameSize(port.name) }],
+                layoutOptions: { 'elk.port.side': 'SOUTH' },
+              })),
+            }
+          : {}),
+      };
+    const inside = children.get(id) ?? [];
+    const args = inside.flatMap((c) => {
+      const child = byId.get(c);
+      return child && argBox(c) !== undefined ? [child] : [];
+    });
+    const { header, label = 0, minWidth, strip, portGap } = frame(node ?? sections.get(id)!, args);
     return {
-      id: node.id,
+      id,
       layoutOptions: {
         ...OPTIONS,
         'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap)}]`,
@@ -227,22 +358,23 @@ export async function layoutGraph(
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minWidth}, ${header})`,
         ...(portGap > 0 ? { 'elk.spacing.portPort': String(portGap) } : {}),
+        ...(label > 0
+          ? { 'elk.spacing.portsSurrounding': `[top=0,left=${label},bottom=0,right=0]` }
+          : {}),
       },
       // Only ports some edge uses: ELK can fail on a box with ports nothing uses.
       ports: [
-        ...[...(entryPorts.get(node.id) ?? [])].map((id) => ({
-          id,
+        ...[...(entryPorts.get(id) ?? [])].map((port) => ({
+          id: port,
           layoutOptions: { 'elk.port.side': 'NORTH' },
         })),
-        ...[...(exitPorts.get(node.id) ?? [])].map((id) => ({
-          id,
+        ...[...(exitPorts.get(id) ?? [])].map((port) => ({
+          id: port,
           layoutOptions: { 'elk.port.side': 'SOUTH' },
         })),
       ],
-      children: (children.get(node.id) ?? [])
-        .filter((c) => argBox(c.id) === undefined)
-        .map(elkNode),
-      edges: edgesIn.get(node.id) ?? [],
+      children: inside.filter((c) => argBox(c) === undefined).map(elkNode),
+      edges: edgesIn.get(id) ?? [],
     };
   };
   const graph: ElkNode = {
@@ -253,11 +385,25 @@ export async function layoutGraph(
   };
   const placed = await elk.layout(graph);
   const boxes = new Map<string, Box>();
-  const sections = new Map<string, Point[]>();
+  const routes = new Map<string, Point[]>();
+  /** Where ELK put each pass port's name. */
+  const names = new Map<string, Box>();
+  /** Where ELK splits edges sharing a port, by ELK edge. */
+  const splits = new Map<string, Point[]>();
   /** Where each port is, by id: an argument's name goes beside its port. */
   const ports = new Map<string, Point>();
   const collect = (node: ElkNode): void => {
-    for (const p of node.ports ?? []) ports.set(p.id, { x: p.x ?? 0, y: p.y ?? 0 });
+    for (const p of node.ports ?? []) {
+      ports.set(p.id, { x: p.x ?? 0, y: p.y ?? 0 });
+      const label = p.labels?.[0];
+      if (label)
+        names.set(p.id, {
+          x: label.x ?? 0,
+          y: label.y ?? 0,
+          width: label.width ?? 0,
+          height: label.height ?? 0,
+        });
+    }
     for (const child of node.children ?? []) {
       boxes.set(child.id, {
         x: child.x ?? 0,
@@ -267,7 +413,10 @@ export async function layoutGraph(
       });
       collect(child);
     }
-    for (const edge of node.edges ?? []) sections.set(edge.id, sectionPoints(edge));
+    for (const edge of node.edges ?? []) {
+      routes.set(edge.id, sectionPoints(edge));
+      if (edge.junctionPoints?.length) splits.set(edge.id, edge.junctionPoints);
+    }
   };
   collect(placed);
   const strips = new Map<string, StripName[]>();
@@ -284,17 +433,36 @@ export async function layoutGraph(
     });
     strips.set(box, names);
   }
+  // An edge through ports is several ELK edges, drawn as one.
+  const pointsOf = (i: number): Point[] =>
+    (pieces[i] ?? []).flatMap((id, k) => (routes.get(id) ?? []).slice(k === 0 ? 0 : 1));
+  const junctions = forks.map((f): Junction => {
+    const start = ports.get(f.port) ?? pointsOf(f.edges[0]!)[0] ?? { x: 0, y: 0 };
+    // Where the edges part: the split ELK reports nearest the port, else the port itself.
+    const candidates = f.edges.flatMap((i) => splits.get(pieces[i]?.[0] ?? '') ?? []);
+    const distance = (p: Point) => Math.abs(p.x - start.x) + Math.abs(p.y - start.y);
+    const at = candidates.reduce<Point>(
+      (best, p) => (best === start || distance(p) < distance(best) ? { x: p.x, y: p.y } : best),
+      start,
+    );
+    return {
+      source: f.source,
+      operand: f.operand,
+      start,
+      at,
+      name: names.get(f.port),
+      edges: f.edges,
+    };
+  });
   return {
     width: placed.width ?? 0,
     height: placed.height ?? 0,
     boxes,
     regions,
     strips,
-    // An edge through ports is several ELK edges, drawn as one.
-    edges: edges.map((e, i) => ({
-      ...e,
-      points: (pieces[i] ?? []).flatMap((id, k) => (sections.get(id) ?? []).slice(k === 0 ? 0 : 1)),
-    })),
+    sections,
+    junctions,
+    edges: edges.map((e, i) => ({ ...e, points: pointsOf(i) })),
   };
 }
 

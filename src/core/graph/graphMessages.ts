@@ -142,7 +142,10 @@ function isNode(v: unknown): v is GraphNode {
     Array.isArray(v['types']) &&
     v['types'].every(isTypedName) &&
     typeof v['line'] === 'number' &&
-    (v['parent'] === undefined || typeof v['parent'] === 'string')
+    (v['parent'] === undefined || typeof v['parent'] === 'string') &&
+    (v['section'] === undefined || typeof v['section'] === 'number') &&
+    (v['sections'] === undefined ||
+      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
   );
 }
 
@@ -170,6 +173,7 @@ function isEdge(value: unknown): value is GraphEdge {
     typeof value['source'] === 'string' &&
     typeof value['target'] === 'string' &&
     EDGE_KINDS.includes(value['kind']) &&
-    typeof value['value'] === 'string'
+    typeof value['value'] === 'string' &&
+    (value['operand'] === undefined || typeof value['operand'] === 'string')
   );
 }
