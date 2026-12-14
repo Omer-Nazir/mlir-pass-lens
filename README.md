@@ -117,8 +117,8 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
   meeting point.
-- **View as Graph** (the `…` menu of a navigation view's title bar, or the
-  Command Palette): draws what the view shows as a data-flow graph beside it,
+- **View as Graph** (title bar of a navigation view, or the Command Palette):
+  draws what the view shows as a data-flow graph beside it,
   producers above, consumers below. **Open in Graph** (right-click in any
   `.mlir` editor or navigation view) focuses the op under the cursor and
   shows its graph; in a navigation view with no focus yet, the hover's
