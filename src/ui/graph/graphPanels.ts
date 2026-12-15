@@ -7,12 +7,14 @@ import { errorText } from '../session';
 import type { HoverPosition } from '../nav/navHover';
 import type { NavView } from '../nav/navView';
 import { GRAPH_VIEW_TYPE, GraphPanel, type GraphPlacement } from './graphPanel';
+import { MlirColors } from './mlirColors';
 
 const COPIED_MESSAGE_MS = 3000;
 
 /** View as Graph: at most one graph panel per navigation view, closing with it. */
 export class GraphPanels implements vscode.Disposable {
   private readonly panels = new Map<NavView, GraphPanel>();
+  private readonly colors = new MlirColors();
   private readonly disposables: vscode.Disposable[];
 
   constructor(
@@ -21,6 +23,10 @@ export class GraphPanels implements vscode.Disposable {
   ) {
     const command = vscode.commands.registerCommand;
     this.disposables = [
+      this.colors,
+      this.colors.onDidChange(() => {
+        for (const panel of this.panels.values()) void panel.recolor();
+      }),
       // From the editor title the view's URI comes along; from the palette, the active view.
       vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
         this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
@@ -70,7 +76,7 @@ export class GraphPanels implements vscode.Disposable {
     const onClosed = () => this.panels.delete(view);
     this.panels.set(
       view,
-      new GraphPanel(view, this.navigation, this.extensionUri, onClosed, where),
+      new GraphPanel(view, this.navigation, this.colors, this.extensionUri, onClosed, where),
     );
   }
 

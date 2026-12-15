@@ -317,8 +317,10 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   } else if (message?.type === 'code') {
     const { code } = message;
     const node = code && shown?.model.nodes.find((n) => n.id === code.id);
-    if (code && node) codePanel.show(code, node.label);
+    if (code && node) codePanel.show(code, node.label, message.colors);
     else codePanel.hide();
+  } else if (message?.type === 'recolor') {
+    codePanel.recolor(message.id, message.colors);
   } else if (message?.type === 'export') {
     const { target, background } = message;
     void drawing.then(() => exportAs(target, background));
