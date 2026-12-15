@@ -32,12 +32,11 @@ describe('graph messages', () => {
   });
 
   it('accepts a request for an export and a size warning', () => {
-    expect(parseToWebview({ type: 'export', format: 'png' })).toEqual({
-      type: 'export',
-      format: 'png',
-    });
+    const request = { target: 'copy', background: 'transparent' };
+    expect(parseToWebview({ type: 'export', ...request })).toEqual({ type: 'export', ...request });
     expect(parseToWebview({ type: 'export' })).toBeUndefined();
-    expect(parseToWebview({ type: 'export', format: 'jpg' })).toBeUndefined();
+    expect(parseToWebview({ type: 'export', ...request, target: 'jpg' })).toBeUndefined();
+    expect(parseToWebview({ type: 'export', ...request, background: 'red' })).toBeUndefined();
     expect(parseToWebview({ type: 'tooLarge', nodes: 2980, limit: 1000 })).toEqual({
       type: 'tooLarge',
       nodes: 2980,
@@ -75,13 +74,15 @@ describe('graph messages', () => {
       id: 'op:3',
     });
     expect(parseFromWebview({ type: 'select', id: 3 })).toBeUndefined();
-    expect(parseFromWebview({ type: 'exported', format: 'svg', data: '<svg/>' })).toEqual({
-      type: 'exported',
-      format: 'svg',
-      data: '<svg/>',
-    });
-    expect(parseFromWebview({ type: 'exported', format: 'png' })).toBeUndefined();
-    expect(parseFromWebview({ type: 'exported', format: 'gif', data: '' })).toBeUndefined();
+    const request = { target: 'svg', background: 'light' };
+    const exported = { type: 'exported', ...request, data: '<svg/>' };
+    expect(parseFromWebview(exported)).toEqual(exported);
+    expect(parseFromWebview({ type: 'exported', ...request })).toBeUndefined();
+    expect(parseFromWebview({ ...exported, target: 'gif' })).toBeUndefined();
+    expect(parseFromWebview({ ...exported, background: undefined })).toBeUndefined();
+    const failed = { type: 'exportFailed', ...request, reason: 'no canvas' };
+    expect(parseFromWebview(failed)).toEqual(failed);
+    expect(parseFromWebview({ type: 'exportFailed', ...request })).toBeUndefined();
     expect(parseFromWebview({ type: 'drawAnyway' })).toEqual({ type: 'drawAnyway' });
     expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();

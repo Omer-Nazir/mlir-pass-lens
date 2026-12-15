@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import {
-  type ExportFormat,
+  type ExportRequest,
   type ToWebview,
   parseFromWebview,
 } from '../../core/graph/graphMessages';
@@ -15,6 +15,7 @@ import { graphHtml } from './graphHtml';
 
 /** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
 const EXPORT_TIMEOUT_MS = 15_000;
+const NOT_DRAWN = 'the graph has not been drawn.';
 
 /**
  * Graphs with more nodes than this are not drawn unless asked: on real dumps
@@ -39,9 +40,10 @@ export class GraphPanel implements vscode.Disposable {
   private drawLarge = false;
   /** Nothing is drawn: the graph is over the limit. */
   private guarded = false;
-  /** Waiting for the page's SVG. */
-  /** An export waiting for the webview's file: its format, and what takes the file. */
-  private exporting: { format: ExportFormat; done: (data: string | undefined) => void } | undefined;
+  /** An export the webview is making: what was asked for, and what takes its data or the failure. */
+  private exporting:
+    | { request: ExportRequest; done: (data: string) => void; fail: (reason: string) => void }
+    | undefined;
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -80,7 +82,7 @@ export class GraphPanel implements vscode.Disposable {
         if (message?.type === 'ready') {
           this.ready = true;
           this.post();
-          if (this.exporting) this.send({ type: 'export', format: this.exporting.format });
+          if (this.exporting) this.send({ type: 'export', ...this.exporting.request });
         } else if (message?.type === 'drawAnyway') {
           this.drawLarge = true;
           this.post();
@@ -93,12 +95,15 @@ export class GraphPanel implements vscode.Disposable {
         } else if (message?.type === 'levels') {
           const { way, levels } = message;
           void this.command(message.id, { kind: 'levels', way, levels });
-        } else if (message?.type === 'exported') {
-          if (this.exporting?.format === message.format) this.exporting.done(message.data);
+        } else if (message?.type === 'exported' || message?.type === 'exportFailed') {
+          const asked = this.exporting?.request;
+          if (asked?.target !== message.target || asked.background !== message.background) return;
+          if (message.type === 'exported') this.exporting?.done(message.data);
+          else this.exporting?.fail(message.reason);
         }
       }),
       this.panel.onDidDispose(() => {
-        this.exporting?.done(undefined);
+        this.exporting?.fail(NOT_DRAWN);
         for (const d of this.disposables) d.dispose();
         onClosed();
       }),
@@ -148,22 +153,32 @@ export class GraphPanel implements vscode.Disposable {
   }
 
   /**
-   * The graph as drawn, as an SVG file's text or a PNG's bytes in base64;
-   * undefined if nothing is drawn within a few seconds.
+   * The graph as drawn, as an SVG file's text or a PNG's bytes in base64; a
+   * copy gives nothing, and is on the clipboard once this resolves. Rejects
+   * if that fails, or nothing is drawn within a few seconds.
    */
-  requestExport(format: ExportFormat): Promise<string | undefined> {
-    this.exporting?.done(undefined);
-    if (this.guarded) return Promise.resolve(undefined);
-    return new Promise((resolve) => {
-      // A failed layout never answers.
-      const timer = setTimeout(() => done(undefined), EXPORT_TIMEOUT_MS);
-      const done = (data: string | undefined): void => {
+  requestExport(request: ExportRequest): Promise<string> {
+    this.exporting?.fail(NOT_DRAWN);
+    if (this.guarded) return Promise.reject(new Error(NOT_DRAWN));
+    // Only a page with the keyboard may write to the clipboard.
+    if (request.target === 'copy') this.panel.reveal(this.panel.viewColumn, false);
+    return new Promise((resolve, reject) => {
+      const settle = (): void => {
         clearTimeout(timer);
         this.exporting = undefined;
+      };
+      const done = (data: string): void => {
+        settle();
         resolve(data);
       };
-      this.exporting = { format, done };
-      if (this.ready) this.send({ type: 'export', format });
+      const fail = (reason: string): void => {
+        settle();
+        reject(new Error(reason));
+      };
+      // A failed layout never answers.
+      const timer = setTimeout(() => fail(NOT_DRAWN), EXPORT_TIMEOUT_MS);
+      this.exporting = { request, done, fail };
+      if (this.ready) this.send({ type: 'export', ...request });
     });
   }
 
@@ -183,7 +198,7 @@ export class GraphPanel implements vscode.Disposable {
     this.guarded = nodes > NODE_LIMIT && !this.drawLarge;
     if (this.guarded) {
       // Nothing will be drawn to export.
-      this.exporting?.done(undefined);
+      this.exporting?.fail(NOT_DRAWN);
       this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT });
     } else this.send({ type: 'show', model: graphModel(this.view.graph, this.view.state) });
   }

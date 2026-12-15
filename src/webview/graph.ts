@@ -1,12 +1,20 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import type { BadgeWay } from '../core/nav/actions';
-import { type FromWebview, parseToWebview, type SavedGraph } from '../core/graph/graphMessages';
+import {
+  type ExportBackground,
+  type ExportTarget,
+  type FromWebview,
+  parseToWebview,
+  type SavedGraph,
+} from '../core/graph/graphMessages';
 import { CodePanel } from './codePanel';
-import { exportPng } from './exportPng';
+import { copyPng } from './copyPng';
+import { exportColors } from './exportColors';
+import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
-import { themeKind } from './nodeColors';
+import { themeKind, type ThemeKind } from './nodeColors';
 import { menuEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
@@ -92,7 +100,11 @@ function focusOf(model: GraphModel | undefined): string | undefined {
 
 function select(id: string | undefined): void {
   selected = id;
-  if (shown) paint(layer, neighbourhood(shown.layout.edges, selected), theme());
+  paintAs(theme());
+}
+
+function paintAs(kind: ThemeKind): void {
+  if (shown) paint(layer, neighbourhood(shown.layout.edges, selected), kind);
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
@@ -176,6 +188,44 @@ async function show(model: GraphModel): Promise<void> {
   }
 }
 
+/**
+ * The drawing as an SVG file's text. For a theme kind VS Code is not in, the
+ * drawing on screen takes its colours while it is copied, and gets its own
+ * back before the window paints again.
+ */
+function svgText(layout: Layout, background: ExportBackground): string {
+  const { kind, colors } = exportColors(background, theme());
+  for (const [name, value] of Object.entries(colors)) svg.style.setProperty(name, value);
+  paintAs(kind);
+  try {
+    return exportSvg(svg, layer, layout, background === 'transparent');
+  } finally {
+    for (const name of Object.keys(colors)) svg.style.removeProperty(name);
+    paintAs(theme());
+  }
+}
+
+/** Makes the file asked for, or copies the picture, and tells the extension how it went. */
+async function exportAs(target: ExportTarget, background: ExportBackground): Promise<void> {
+  // Nothing drawn (the layout failed, or the graph is too large): no reply, and the extension says so.
+  if (!shown) return;
+  const { layout } = shown;
+  try {
+    const text = svgText(layout, background);
+    let data = '';
+    if (target === 'svg') data = text;
+    else {
+      const canvas = await drawPng(text, layout);
+      if (target === 'png') data = pngBase64(canvas);
+      else await copyPng(canvas);
+    }
+    api.postMessage({ type: 'exported', target, background, data });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    api.postMessage({ type: 'exportFailed', target, background, reason });
+  }
+}
+
 /** The way of the arrow an element belongs to, if any. */
 function wayAt(target: EventTarget | null): BadgeWay | undefined {
   const arrow = target instanceof Element ? target.closest('.way') : null;
@@ -244,14 +294,8 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (code && node) codePanel.show(code, node.label);
     else codePanel.hide();
   } else if (message?.type === 'export') {
-    const { format } = message;
-    void drawing.then(async () => {
-      // Nothing drawn (the layout failed, or the graph is too large): no reply, and the extension says so.
-      if (!shown) return;
-      const text = exportSvg(svg, layer, shown.layout);
-      const data = format === 'svg' ? text : await exportPng(text, shown.layout);
-      if (data !== undefined) api.postMessage({ type: 'exported', format, data });
-    });
+    const { target, background } = message;
+    void drawing.then(() => exportAs(target, background));
   }
 });
 

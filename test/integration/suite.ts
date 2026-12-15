@@ -275,7 +275,7 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.focusRightGroup');
   await vscode.commands.executeCommand('mlirPassLens.graphUndo');
   assert.ok(nodeIds().includes(producer.id), 'back after undo in the graph');
-  // Export SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
+  // Save as SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
   const svgFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.svg`);
   const pngFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.png`);
   let offered: vscode.SaveDialogOptions | undefined;
@@ -283,27 +283,51 @@ export async function run(): Promise<void> {
     offered = options;
     return vscode.Uri.file(svgFile);
   };
+  const { showErrorMessage: showExportError } = window;
+  const exportErrors: string[] = [];
+  window.showErrorMessage = async (message: string) => {
+    exportErrors.push(message);
+    return undefined;
+  };
+  const savedSvg = async (background: string) => {
+    await vscode.commands.executeCommand(`mlirPassLens.saveGraphSvg${background}`);
+    return readFile(svgFile, 'utf8');
+  };
   try {
     await vscode.commands.executeCommand('workbench.action.focusRightGroup');
-    await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
-    const exported = await readFile(svgFile, 'utf8');
+    const exported = await savedSvg('Dark');
     assert.ok(exported.startsWith('<?xml') && exported.includes('<svg'), exported.slice(0, 80));
     assert.ok(exported.includes('%0 = arith.addf'), 'node labels exported');
     assert.ok(!exported.includes('var(--'), 'theme colours resolved');
     assert.equal(basename(offered!.defaultUri!.path), '1-chain.svg');
-    // Export PNG: the same drawing as an image, twice the SVG's size.
+    // Each background: the whole picture's rectangle, or none for transparent.
+    const backdrop = (svg: string) =>
+      /<rect width="100%" height="100%" fill="([^"]*)"/.exec(svg)?.[1]?.toLowerCase();
+    const light = await savedSvg('Light');
+    assert.equal(backdrop(light), '#ffffff');
+    assert.ok(/^#[0-3]/.test(backdrop(exported) ?? ''), `dark: ${backdrop(exported)}`);
+    const clear = await savedSvg('Transparent');
+    assert.equal(backdrop(clear), undefined);
+    assert.equal(await savedSvg('Dark'), exported, 'the drawing has its own colours back');
+    // Save as PNG: the same drawing as an image, twice the SVG's size.
     window.showSaveDialog = async (options) => {
       offered = options;
       return vscode.Uri.file(pngFile);
     };
-    await vscode.commands.executeCommand('mlirPassLens.exportGraphPng');
+    await vscode.commands.executeCommand('mlirPassLens.saveGraphPngDark');
     const png = await readFile(pngFile);
     assert.deepEqual([...png.subarray(1, 4)], [0x50, 0x4e, 0x47], 'a PNG file');
     const svgWidth = Number(/width="(\d+)"/.exec(exported)?.[1]);
     assert.equal(png.readUInt32BE(16), 2 * svgWidth, 'twice the SVG width');
     assert.equal(basename(offered!.defaultUri!.path), '1-chain.png');
+    // Copy as PNG: an image takes the place of the text on the clipboard.
+    await vscode.env.clipboard.writeText('before');
+    await vscode.commands.executeCommand('mlirPassLens.copyGraphPngLight');
+    assert.deepEqual(exportErrors, []);
+    assert.equal(await vscode.env.clipboard.readText(), '', 'the clipboard holds no text');
   } finally {
     window.showSaveDialog = showSaveDialog;
+    window.showErrorMessage = showExportError;
     await rm(svgFile, { force: true });
     await rm(pngFile, { force: true });
   }
@@ -318,7 +342,7 @@ export async function run(): Promise<void> {
   await settle();
   assert.equal(graphTabs().length, 0, 'the graph closed with its view');
 
-  // A graph over the node limit is not drawn: Export SVG says so at once.
+  // A graph over the node limit is not drawn: Save as SVG says so at once.
   const chainFile = join(tmpdir(), `mlir-pass-lens-chain-${process.pid}.mlir`);
   const chainOps = Array.from(
     { length: 1200 },
@@ -350,8 +374,8 @@ export async function run(): Promise<void> {
     await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
     await vscode.commands.executeCommand('workbench.action.focusRightGroup');
     const started = Date.now();
-    await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
-    assert.deepEqual(errors, ['Export SVG failed: the graph has not been drawn.']);
+    await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgLight');
+    assert.deepEqual(errors, ['Save as SVG failed: the graph has not been drawn.']);
     assert.ok(Date.now() - started < 5000, 'answered without waiting for a drawing');
     await vscode.window.tabGroups.close(
       vscode.window.tabGroups.all

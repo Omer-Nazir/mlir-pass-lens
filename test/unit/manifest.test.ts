@@ -67,7 +67,15 @@ const EXPECTED_COMMANDS = [
   'Strip Locations',
   'View as Graph',
   'Open in Graph',
-  'Export SVG…',
+  'Save as SVG (Transparent)…',
+  'Save as SVG (Light)…',
+  'Save as SVG (Dark)…',
+  'Save as PNG (Transparent)…',
+  'Save as PNG (Light)…',
+  'Save as PNG (Dark)…',
+  'Copy as PNG (Transparent)',
+  'Copy as PNG (Light)',
+  'Copy as PNG (Dark)',
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -132,6 +140,14 @@ describe('package.json contributions', () => {
   it('puts every editor and explorer entry inside the MLIR Pass Lens submenu', () => {
     expect(menus['editor/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.editor']);
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
+  });
+
+  it("puts the graph's exports in one menu in its title bar", () => {
+    const titleBar = menus['editor/title']!.filter((m) => m.when?.includes('mlirPassLens.graph'));
+    expect(titleBar.map((m) => m.submenu)).toEqual(['mlirPassLens.graphExport']);
+    expect(menus['mlirPassLens.graphExport']!.map((m) => m.command).sort()).toEqual(
+      [...ids].filter((id) => /\.(save|copy)Graph/.test(id)).sort(),
+    );
   });
 
   it('binds navigation keys only in navigation views and their graphs', () => {

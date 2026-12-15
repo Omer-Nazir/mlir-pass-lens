@@ -155,10 +155,11 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   regions shows each as a section of its own inside the box, named and with
   its own arguments' strip: an `scf.while`'s `before` above its `do`, an
   `scf.if`'s `then` and `else`. Its ⌄ chevron closes it. Ctrl+Z / Ctrl+Y in the graph undo and
-  redo the view. _Export
-  SVG…_ and _Export PNG…_ in the graph's title bar save the whole graph,
-  colours included (the PNG at twice the size, less for a graph too large
-  for one image).
+  redo the view. The
+  _Export Graph_ button in the graph's title bar saves the whole graph as SVG
+  or PNG, or copies it as PNG, each in light or dark colours whatever the
+  theme, or transparent: the current theme's colours without a background. The
+  PNG is at twice the size, less for a graph too large for one image.
   Above 1,000 nodes the graph asks before drawing, since laying it out takes
   a few seconds; a graph too large to show whole opens around the focus.
 

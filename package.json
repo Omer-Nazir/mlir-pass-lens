@@ -406,16 +406,49 @@
         "category": "MLIR Pass Lens"
       },
       {
-        "command": "mlirPassLens.exportGraphSvg",
-        "title": "Export SVG…",
-        "category": "MLIR Pass Lens",
-        "icon": "$(export)"
+        "command": "mlirPassLens.saveGraphSvgTransparent",
+        "title": "Save as SVG (Transparent)…",
+        "category": "MLIR Pass Lens"
       },
       {
-        "command": "mlirPassLens.exportGraphPng",
-        "title": "Export PNG…",
-        "category": "MLIR Pass Lens",
-        "icon": "$(file-media)"
+        "command": "mlirPassLens.saveGraphSvgLight",
+        "title": "Save as SVG (Light)…",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.saveGraphSvgDark",
+        "title": "Save as SVG (Dark)…",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.saveGraphPngTransparent",
+        "title": "Save as PNG (Transparent)…",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.saveGraphPngLight",
+        "title": "Save as PNG (Light)…",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.saveGraphPngDark",
+        "title": "Save as PNG (Dark)…",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.copyGraphPngTransparent",
+        "title": "Copy as PNG (Transparent)",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.copyGraphPngLight",
+        "title": "Copy as PNG (Light)",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.copyGraphPngDark",
+        "title": "Copy as PNG (Dark)",
+        "category": "MLIR Pass Lens"
       }
     ],
     "menus": {
@@ -638,11 +671,39 @@
           "when": "editorLangId == mlir || resourceExtname == .mlir"
         },
         {
-          "command": "mlirPassLens.exportGraphSvg",
+          "command": "mlirPassLens.saveGraphSvgTransparent",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
         },
         {
-          "command": "mlirPassLens.exportGraphPng",
+          "command": "mlirPassLens.saveGraphSvgLight",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.saveGraphSvgDark",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.saveGraphPngTransparent",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.saveGraphPngLight",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.saveGraphPngDark",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.copyGraphPngTransparent",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.copyGraphPngLight",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
+        },
+        {
+          "command": "mlirPassLens.copyGraphPngDark",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
         }
       ],
@@ -838,14 +899,9 @@
           "group": "navigation@-0.5"
         },
         {
-          "command": "mlirPassLens.exportGraphSvg",
+          "submenu": "mlirPassLens.graphExport",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'",
           "group": "navigation@1"
-        },
-        {
-          "command": "mlirPassLens.exportGraphPng",
-          "when": "activeWebviewPanelId == 'mlirPassLens.graph'",
-          "group": "navigation@2"
         }
       ],
       "editor/context": [
@@ -975,6 +1031,44 @@
           "command": "mlirPassLens.clearTrace",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.traceActive",
           "group": "4_trace@3"
+        }
+      ],
+      "mlirPassLens.graphExport": [
+        {
+          "command": "mlirPassLens.saveGraphSvgTransparent",
+          "group": "1_svg@1"
+        },
+        {
+          "command": "mlirPassLens.saveGraphSvgLight",
+          "group": "1_svg@2"
+        },
+        {
+          "command": "mlirPassLens.saveGraphSvgDark",
+          "group": "1_svg@3"
+        },
+        {
+          "command": "mlirPassLens.saveGraphPngTransparent",
+          "group": "2_png@1"
+        },
+        {
+          "command": "mlirPassLens.saveGraphPngLight",
+          "group": "2_png@2"
+        },
+        {
+          "command": "mlirPassLens.saveGraphPngDark",
+          "group": "2_png@3"
+        },
+        {
+          "command": "mlirPassLens.copyGraphPngTransparent",
+          "group": "3_copy@1"
+        },
+        {
+          "command": "mlirPassLens.copyGraphPngLight",
+          "group": "3_copy@2"
+        },
+        {
+          "command": "mlirPassLens.copyGraphPngDark",
+          "group": "3_copy@3"
         }
       ]
     },
@@ -1118,6 +1212,11 @@
       {
         "id": "mlirPassLens.editor",
         "label": "MLIR Pass Lens"
+      },
+      {
+        "id": "mlirPassLens.graphExport",
+        "label": "Export Graph",
+        "icon": "$(export)"
       }
     ],
     "colors": [

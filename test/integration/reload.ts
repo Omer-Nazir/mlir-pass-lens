@@ -161,7 +161,7 @@ async function checkEditors(state: vscode.Memento): Promise<void> {
   const { showSaveDialog } = window;
   window.showSaveDialog = async () => vscode.Uri.file(svg);
   try {
-    await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
+    await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgLight');
   } finally {
     window.showSaveDialog = showSaveDialog;
   }
