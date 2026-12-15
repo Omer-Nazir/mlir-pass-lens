@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
 import { graphModel } from '../../src/core/graph/graphModel';
+import { nodeKey } from '../../src/core/nav/dataflow';
 import { gapFolded } from '../../src/core/nav/foldState';
 import type { ExtensionApi } from '../../src/extension';
 
@@ -600,6 +601,92 @@ export async function run(): Promise<void> {
     [['Graph · %1 · chain.mlir', true]],
   ]);
   assert.equal(vscode.window.activeTextEditor?.document, focused.document, 'the view keeps keys');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await settle();
+
+  // Select colours an op's direct producers and consumers and moves nothing; a trace dulls the rest.
+  const chainEditor = await vscode.window.showTextDocument(source);
+  chainEditor.selection = new vscode.Selection(5, 3, 5, 3); // %2
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  await settle();
+  const marking = vscode.window.activeTextEditor!;
+  const marked = () => api.navigation.documents.get(marking.document.uri)!;
+  const lineOf = (text: string) =>
+    marking.document
+      .getText()
+      .split('\n')
+      .findIndex((l) => l.includes(text));
+  const markingHover = async (text: string) => {
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      marking.document.uri,
+      new vscode.Position(lineOf(text), 3),
+    );
+    return hovers
+      .flatMap((h) => h.contents)
+      .map((c) => (c instanceof vscode.MarkdownString ? c.value : String(c)))
+      .join('\n');
+  };
+  const roleAt = (text: string) => {
+    const tint = marked().styles.roleLines.get(lineOf(text));
+    return tint && `${tint.role}${tint.dull ? ' dull' : ''}`;
+  };
+  const cursor = new vscode.Selection(lineOf('%3 = '), 4, lineOf('%3 = '), 4);
+  marking.selection = cursor;
+  const stateBefore = marked().state;
+  await click(await markingHover('%1 = '), 'Select');
+  assert.equal(roleAt('%1 = '), 'selected');
+  assert.equal(roleAt('%0 = '), 'producer');
+  assert.equal(roleAt('%c = '), 'producer');
+  assert.equal(roleAt('%3 = '), 'consumer dull');
+  assert.ok(marked().styles.outlined.has(lineOf('%2 = ')), 'the focus keeps an outline');
+  assert.equal(marked().state, stateBefore, 'nothing to undo');
+  assert.ok(marking.selection.isEqual(cursor), 'the cursor stays');
+  await click(await markingHover('%1 = '), 'Unselect');
+  assert.equal(marked().selection, undefined);
+  assert.equal(roleAt('%3 = '), 'consumer');
+  // Space: the op under the cursor, then not.
+  await vscode.commands.executeCommand('mlirPassLens.toggleSelect');
+  assert.equal(roleAt('%3 = '), 'selected');
+  await vscode.commands.executeCommand('mlirPassLens.toggleSelect');
+  assert.equal(marked().selection, undefined);
+  // A trace wins over the selection made before it, and dulls what is off it.
+  await click(await markingHover('%1 = '), 'Select');
+  await click(await markingHover('%1 = '), 'Trace');
+  await settle();
+  assert.equal(marked().selection, undefined, 'the trace shows');
+  assert.equal(roleAt('%1 = '), 'producer');
+  assert.equal(roleAt('%3 = '), 'consumer dull');
+  assert.ok(marked().styles.faded.length > 0);
+  // The focus's hover opens the graph and keeps the trace, which the graph can clear.
+  await click(await markingHover('%2 = '), 'Graph');
+  await settle();
+  assert.ok(
+    vscode.window.tabGroups.all
+      .flatMap((g) => g.tabs)
+      .some((t) => t.input instanceof vscode.TabInputWebview),
+    'the graph opened',
+  );
+  assert.ok(marked().state.trace, 'the trace stays');
+  const focusKey = nodeKey(marked().state.focus!.node);
+  await api.navigation.nodeCommand(marked(), focusKey, { kind: 'clearTrace' });
+  assert.equal(marked().state.trace, undefined);
+  assert.equal(roleAt('%3 = '), 'consumer');
+  assert.deepEqual(marked().styles.faded, []);
+  // A Levels choice collapses what is farther, as well as expanding.
+  const levels = (count: number) =>
+    vscode.commands.executeCommand('mlirPassLens.expandLevels', {
+      view: Number(marking.document.uri.path.split('/')[1]),
+      line: lineOf('%2 = '),
+      character: 3,
+      way: 'producers',
+      levels: count,
+    });
+  await levels(2);
+  assert.equal(roleAt('%c = '), 'producer');
+  await levels(1);
+  assert.equal(roleAt('%c = '), undefined);
+  assert.equal(roleAt('%1 = '), 'producer');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 

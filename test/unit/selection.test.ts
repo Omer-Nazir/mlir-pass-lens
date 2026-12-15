@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tint } from '../../src/core/nav/nodeTint';
-import { clicked, neighbourhood } from '../../src/webview/selection';
+import { clicked, neighbourhood } from '../../src/core/nav/selection';
 
 const EDGES = [
   { source: 'a', target: 'b' },
@@ -9,7 +9,12 @@ const EDGES = [
   { source: 'x', target: 'b' },
 ];
 
-const node = (id: string, tint: Tint) => ({ id, focus: tint.role === 'focus', tint });
+const node = (id: string, tint: Tint) => ({
+  id,
+  focus: tint.role === 'focus',
+  tint,
+  traced: false,
+});
 
 /** The focus is `c`: its producers and their levels, its consumer, and what it has no data flow with. */
 const NODES = [
@@ -65,6 +70,17 @@ describe('neighbourhood', () => {
       direct: false,
     });
     expect(marks.get('c')).toEqual({ role: 'producer', level: 1 });
+  });
+
+  it('marks only the traced nodes while the focus is selected, and names them as the path', () => {
+    const traced = NODES.map((n) => ({ ...n, traced: ['a', 'b', 'c'].includes(n.id) }));
+    const { marks, path } = neighbourhood(traced, EDGES, { id: 'c', direct: false });
+    expect([...marks.keys()].sort()).toEqual(['a', 'b', 'c']);
+    expect(marks.get('a')).toEqual({ role: 'producer', level: 2 });
+    expect([...path!].sort()).toEqual(['a', 'b', 'c']);
+    // Another selection wins over the trace.
+    expect(neighbourhood(traced, EDGES, { id: 'b', direct: false }).path).toBeUndefined();
+    expect(neighbourhood(traced, EDGES, { id: 'c', direct: true }).path).toBeUndefined();
   });
 
   it('marks nothing without a selection', () => {

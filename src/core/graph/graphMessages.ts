@@ -1,11 +1,13 @@
 import { isRecord } from '../typeGuards';
 import type { BadgeWay } from '../nav/actions';
+import type { Selection } from '../nav/selection';
 import type { Tint, TintRole } from '../nav/nodeTint';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
 import type { NodeCode } from './nodeCode';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
-export type NodeAction = 'focusHere' | 'traceToFocus' | 'hide' | 'openRegion' | 'closeRegion';
+export type NodeAction =
+  'focusHere' | 'traceToFocus' | 'clearTrace' | 'hide' | 'openRegion' | 'closeRegion';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -22,27 +24,29 @@ export interface ExportRequest {
 export type LevelsChoice = number | 'all' | 'custom';
 
 /**
- * Extension to webview: draw this model; or the view shows more nodes than
+ * Extension to webview: draw this model, with this node selected; or another
+ * node was selected in the navigation view; or the view shows more nodes than
  * a quick layout allows (draw nothing, offer to draw anyway); or send the
  * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
  * navigation view beside it shows the node, so hide it).
  */
 export type ToWebview =
-  | { type: 'show'; model: GraphModel }
+  | { type: 'show'; model: GraphModel; selection: Selection }
+  | { type: 'selection'; selection: Selection }
   | { type: 'tooLarge'; nodes: number; limit: number }
   | ({ type: 'export' } & ExportRequest)
   | { type: 'code'; code: NodeCode | undefined };
 
 /**
  * Webview to extension: the script listens (send the model), a node was
- * clicked, its badge was clicked (expand or collapse that way), a menu
+ * selected, its badge was clicked (expand or collapse that way), a menu
  * action or a number of levels was chosen on it, draw a large graph
  * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
  * base64, or nothing for a copy), or it failed.
  */
 export type FromWebview =
   | { type: 'ready' }
-  | { type: 'select'; id: string }
+  | { type: 'select'; id: string; direct: boolean }
   | { type: 'toggle'; id: string; way: BadgeWay }
   | { type: 'act'; id: string; action: NodeAction }
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
@@ -64,8 +68,10 @@ export function parseSavedGraph(data: unknown): SavedGraph | undefined {
 /** A message for the webview, or undefined for anything malformed. */
 export function parseToWebview(data: unknown): ToWebview | undefined {
   if (!isRecord(data)) return undefined;
-  if (data['type'] === 'show' && isModel(data['model']))
-    return { type: 'show', model: data['model'] };
+  if (data['type'] === 'show' && isModel(data['model']) && isSelection(data['selection']))
+    return { type: 'show', model: data['model'], selection: data['selection'] };
+  if (data['type'] === 'selection' && isSelection(data['selection']))
+    return { type: 'selection', selection: data['selection'] };
   if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit']))
     return { type: 'tooLarge', nodes: data['nodes'], limit: data['limit'] };
   if (data['type'] === 'export' && isTarget(data['target']) && isBackground(data['background']))
@@ -80,8 +86,12 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
 export function parseFromWebview(data: unknown): FromWebview | undefined {
   if (!isRecord(data)) return undefined;
   if (data['type'] === 'ready') return { type: 'ready' };
-  if (data['type'] === 'select' && typeof data['id'] === 'string')
-    return { type: 'select', id: data['id'] };
+  if (
+    data['type'] === 'select' &&
+    typeof data['id'] === 'string' &&
+    typeof data['direct'] === 'boolean'
+  )
+    return { type: 'select', id: data['id'], direct: data['direct'] };
   if (data['type'] === 'toggle' && typeof data['id'] === 'string' && isWay(data['way']))
     return { type: 'toggle', id: data['id'], way: data['way'] };
   if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))
@@ -123,6 +133,7 @@ function isBackground(value: unknown): value is ExportBackground {
 const ACTIONS: readonly unknown[] = [
   'focusHere',
   'traceToFocus',
+  'clearTrace',
   'hide',
   'openRegion',
   'closeRegion',
@@ -151,6 +162,15 @@ const EDGE_KINDS: readonly unknown[] = [
   'exit',
   'memory',
 ] satisfies EdgeKind[];
+
+/** Posting drops an undefined id: none is selected where there is no focus. */
+function isSelection(value: unknown): value is Selection {
+  return (
+    isRecord(value) &&
+    (value['id'] === undefined || typeof value['id'] === 'string') &&
+    typeof value['direct'] === 'boolean'
+  );
+}
 
 function isModel(value: unknown): value is GraphModel {
   return (

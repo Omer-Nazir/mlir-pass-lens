@@ -32,7 +32,7 @@ import {
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
-import { clicked, neighbourhood, type Selection } from './selection';
+import { clicked, neighbourhood, type Selection } from '../core/nav/selection';
 import { animate } from './transitions';
 import { tooltipText, wayTooltip } from './tooltipText';
 
@@ -71,10 +71,12 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
   const node = nodeAt(target);
   tapped = undefined;
   if (!node) {
-    // Empty space: the focus is selected again; the view stays where the user put it.
+    // Empty space: the focus is selected again and a trace is cleared; the view
+    // stays where the user put it.
     const focus = focusOf(shown?.model);
-    select(clicked(selection, undefined, focus));
-    if (focus !== undefined) api.postMessage({ type: 'select', id: focus });
+    choose(clicked(selection, undefined, focus));
+    if (focus !== undefined && shown?.model.nodes.some((n) => n.traced))
+      api.postMessage({ type: 'act', id: focus, action: 'clearTrace' });
     return;
   }
   const on = (selector: string) => target instanceof Element && target.closest(selector) !== null;
@@ -91,8 +93,7 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
     return;
   }
   tapped = { id: node.id, x, y };
-  select(clicked(selection, node.id, focusOf(shown?.model)));
-  api.postMessage({ type: 'select', id: node.id });
+  choose(clicked(selection, node.id, focusOf(shown?.model)));
 });
 /** The last click, if it was on a node itself and not on its arrows or chevron. */
 let tapped: { id: string; x: number; y: number } | undefined;
@@ -102,12 +103,12 @@ document.addEventListener('dblclick', (e) => {
   tapped = undefined;
   if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
   // Already the focus: its two clicks may have left only its direct ones coloured.
-  if (tap.id === focusOf(shown?.model)) return select({ id: tap.id, direct: false });
+  if (tap.id === focusOf(shown?.model)) return choose({ id: tap.id, direct: false });
   api.postMessage({ type: 'act', id: tap.id, action: 'focusHere' });
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
-/** What the colours are about: the focus until another node is clicked. */
+/** What the colours are about: the focus until another node is selected, here or in the navigation view. */
 let selection: Selection = { id: undefined, direct: false };
 
 function focusOf(model: GraphModel | undefined): string | undefined {
@@ -117,6 +118,12 @@ function focusOf(model: GraphModel | undefined): string | undefined {
 function select(next: Selection): void {
   selection = next;
   paintAs(theme());
+}
+
+/** Selects for a click: the navigation view follows. */
+function choose(next: Selection): void {
+  select(next);
+  if (next.id !== undefined) api.postMessage({ type: 'select', id: next.id, direct: next.direct });
 }
 
 function paintAs(kind: ThemeKind): void {
@@ -178,10 +185,9 @@ async function show(model: GraphModel): Promise<void> {
     shown = { model, layout };
     drawScene(layer, model, layout, metrics);
     const focus = focusOf(model);
-    // A new focus is selected; otherwise the selection stays while it is shown.
-    const keep =
-      focus === focusOf(previous?.model) && model.nodes.some((n) => n.id === selection.id);
-    select(keep ? selection : { id: focus, direct: false });
+    // What came with the model, unless a node of the old drawing was clicked meanwhile.
+    const drawn = model.nodes.some((n) => n.id === selection.id);
+    select(drawn ? selection : { id: focus, direct: false });
     // Code of a node no longer drawn would be about nothing on screen.
     if (!model.nodes.some((n) => n.id === codePanel.id)) codePanel.hide();
     setStatus('');
@@ -296,7 +302,10 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     // The menu and tooltip were for the old drawing.
     menu.hide();
     tooltip.hide();
+    selection = message.selection;
     drawing = show(message.model);
+  } else if (message?.type === 'selection') {
+    select(message.selection);
   } else if (message?.type === 'tooLarge') {
     // What was drawn no longer matches the view: show the warning instead.
     latest++;

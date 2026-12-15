@@ -33,6 +33,17 @@ describe('node actions', () => {
     });
   });
 
+  it('offers Clear Trace on a traced node, the focus too', () => {
+    const traced = { ...NODE, traced: true };
+    expect(labels(traced)).toEqual(['Focus Here', 'Trace to Focus', 'Hide', 'Clear Trace']);
+    expect(menuEntries(traced)[3]).toEqual({
+      kind: 'action',
+      label: 'Clear Trace',
+      message: { type: 'act', id: 'op:4', action: 'clearTrace' },
+    });
+    expect(labels({ ...traced, focus: true })).toEqual(['▲ Levels', '▼ Levels', 'Clear Trace']);
+  });
+
   it('offers levels each way the focus has', () => {
     const focus = { ...NODE, role: 'focus' as const, focus: true };
     expect(labels(focus)).toEqual(['▲ Levels', '▼ Levels']);

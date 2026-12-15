@@ -28,6 +28,7 @@ import {
   type Levels,
   traceOptions,
   expandLevels,
+  showLevels,
 } from '../../core/nav/actions';
 import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
@@ -40,6 +41,7 @@ import {
   sameState,
   visibleNodes,
 } from '../../core/nav/navState';
+import { type Selection, toggled } from '../../core/nav/selection';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { loadState } from '../../core/nav/savedState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -142,6 +144,10 @@ export class Navigation implements vscode.Disposable {
   /** A view got a new state (or, after a source edit, a new graph). */
   readonly onDidUpdateView = this.updated.event;
 
+  private readonly selected = new vscode.EventEmitter<NavView>();
+  /** Another op was selected in a view, from the view itself. */
+  readonly onDidSelect = this.selected.event;
+
   constructor(
     private readonly session: Session,
     workspaceState: vscode.Memento,
@@ -153,6 +159,7 @@ export class Navigation implements vscode.Disposable {
     this.disposables.push(
       this.documents,
       this.updated,
+      this.selected,
       this.decorations,
       this.argumentHints,
       vscode.languages.registerInlayHintsProvider({ scheme: NAV_SCHEME }, this.argumentHints),
@@ -219,7 +226,7 @@ export class Navigation implements vscode.Disposable {
           if (levels === undefined) return;
           await this.runAction(
             view,
-            (v, t) => expandLevels(v.graph, v.state, t.node, link.way, levels),
+            (v, t) => showLevels(v.graph, v.state, t.node, link.way, levels),
             link,
           );
         });
@@ -227,6 +234,10 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) => {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.traceToFocus(from));
+      }),
+      vscode.commands.registerCommand('mlirPassLens.toggleSelect', (from?: HoverPosition) => {
+        const view = this.viewAt(from);
+        if (view) return this.fromHover(from, () => this.toggleSelect(view, from));
       }),
       vscode.commands.registerCommand('mlirPassLens.nextConnection', (from?: HoverPosition) => {
         const view = this.viewAt(from);
@@ -307,6 +318,47 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
+  /**
+   * Select / Unselect: the op (or argument) at `from`, else at the cursor: the
+   * one the line shows, also when the cursor is on an operand. On no op, the
+   * selection goes.
+   */
+  private toggleSelect(view: NavView, from?: HoverPosition): Promise<void> {
+    return this.enqueue(view, () => {
+      const target = this.targetIn(view, from);
+      const { focus } = view.state;
+      this.applySelection(
+        view,
+        target && toggled(view.selection, nodeKey(target.node), focus && nodeKey(focus.node)),
+      );
+      this.selected.fire(view);
+      return Promise.resolve();
+    });
+  }
+
+  private clearSelection(view: NavView): Promise<void> {
+    return this.enqueue(view, () => {
+      this.applySelection(view, undefined);
+      this.selected.fire(view);
+      return Promise.resolve();
+    });
+  }
+
+  /** A node was selected in a view's graph, which shows it already. */
+  select(view: NavView, selection: Selection): Promise<void> {
+    return this.enqueue(view, () => {
+      this.applySelection(view, selection);
+      return Promise.resolve();
+    });
+  }
+
+  /** Only colours change: not the state, so there is nothing to undo, save or fold. */
+  private applySelection(view: NavView, selection: Selection | undefined): void {
+    view.select(selection);
+    const editor = this.editorOf(view);
+    if (editor) this.decorate(editor);
+  }
+
   /** A click on an op's ▲ or ▼ badge expands that op's producers or consumers, or collapses them. */
   private badgeClicked(e: vscode.TextEditorSelectionChangeEvent): void {
     const editor = e.textEditor;
@@ -365,6 +417,8 @@ export class Navigation implements vscode.Disposable {
         now.kind === 'ask' ? now.options.find((o) => o.question === question) : undefined;
       return option && { state: option.state };
     });
+    // Also when the trace was there already: its colours are what was asked for.
+    if (view.selection) await this.clearSelection(view);
   }
 
   /** The definition's location when it is already shown (Ctrl+click, Peek). */
@@ -625,11 +679,20 @@ export class Navigation implements vscode.Disposable {
     const view = this.viewAt(from);
     if (view) {
       const hadFocus = view.state.focus !== undefined;
-      if (!this.targetIn(view, from)) {
+      const target = this.targetIn(view, from);
+      if (!target) {
         void vscode.window.showInformationMessage('Put the cursor on an SSA value or an op first.');
         return undefined;
       }
-      await this.fromHover(from, () => this.runAction(view, focusAction, from));
+      // Already the focus: focusing it again would only drop the trace.
+      const { focus } = view.state;
+      const isFocus =
+        focus !== undefined &&
+        nodeKey(focus.node) === nodeKey(target.node) &&
+        focus.value === focusOfTarget(view.graph, target).value;
+      await this.fromHover(from, async () => {
+        if (!isFocus) await this.runAction(view, focusAction, from);
+      });
       return { view, hadFocus };
     }
     // A hover link of a view that has closed since.
@@ -889,12 +952,14 @@ export class Navigation implements vscode.Disposable {
         if (levels === undefined) return;
         return this.runAction(
           view,
-          (v, t) => expandLevels(v.graph, v.state, t.node, command.way, levels),
+          (v, t) => showLevels(v.graph, v.state, t.node, command.way, levels),
           from,
         );
       }
       case 'traceToFocus':
         return this.traceToFocus(from);
+      case 'clearTrace':
+        return this.run(view, () => ({ state: clearTrace(view.state) }));
       default:
         return this.runAction(view, actions[command.kind]!, from);
     }
@@ -1087,7 +1152,8 @@ export class Navigation implements vscode.Disposable {
   private decorate(editor: vscode.TextEditor): void {
     const view = this.viewOf(editor);
     if (view?.shows(editor.document)) {
-      this.decorations.apply(editor, view.styles, view.folds.closed(view.foldedGaps));
+      const gaps = view.folds.closed(view.foldedGaps);
+      this.decorations.apply(editor, view.styles, gaps, view.baseStyles);
       this.argumentHints.refresh();
     }
   }

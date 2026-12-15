@@ -68,6 +68,8 @@ function resolved(original: Element): Element {
       : original.localName === 'rect' || original.localName === 'path'
         ? SHAPE_STYLES
         : [];
+  // Off a trace's path. Read only here: elsewhere it is an animation's.
+  if (original.classList.contains('faded')) clone.setAttribute('opacity', style.opacity);
   for (const name of names) clone.setAttribute(name, style.getPropertyValue(name));
   for (const child of original.childNodes) {
     // Expand arrows are controls, shown on hover, not part of the picture.

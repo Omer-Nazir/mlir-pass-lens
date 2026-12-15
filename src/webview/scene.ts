@@ -20,8 +20,6 @@ const ARROW_HEIGHT = 7;
 const ARROW_INSET = 12;
 /** How near the pointer comes to an arrow before it shows. */
 const ARROW_REACH = 8;
-/** Room around a traced node for its outline. */
-const TRACE_INSET = 3;
 
 /** Room for the chevron before a region op's label. */
 function chevronRoom(node: GraphNode): number {
@@ -153,6 +151,8 @@ export function drawScene(
     if (edge.points.length < 2) return;
     const path = document.createElementNS(SVG_NS, 'path');
     path.dataset['index'] = String(index);
+    path.dataset['source'] = edge.source;
+    path.dataset['target'] = edge.target;
     path.setAttribute('d', pathOf(edge.points));
     path.setAttribute('class', `edge edge-${edge.kind}`);
     if (edge.kind === 'memory') {
@@ -415,16 +415,6 @@ function drawNode(node: GraphNode, box: Box): SVGGElement {
   g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
   g.dataset['id'] = node.id;
-  if (node.traced) {
-    const outline = rect(
-      -TRACE_INSET,
-      -TRACE_INSET,
-      box.width + 2 * TRACE_INSET,
-      box.height + 2 * TRACE_INSET,
-    );
-    outline.setAttribute('class', 'trace');
-    g.append(outline);
-  }
   // The tint is translucent: an opaque base keeps edges behind the node out of sight.
   const base = rect(0, 0, box.width, box.height);
   base.setAttribute('class', 'node-base');

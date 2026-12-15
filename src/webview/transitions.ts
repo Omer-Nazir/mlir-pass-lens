@@ -9,6 +9,7 @@ const MAX_ANIMATED_NODES = 1000;
 /**
  * Glides moved nodes from their old place and fades new ones in. Edges are
  * drawn for the new places only: while nodes move they fade in after them.
+ * The empty last frame is the element's own opacity, less for one off a trace.
  */
 export function animate(layer: SVGGElement, layout: Layout, change: Changes): void {
   if (layout.boxes.size > MAX_ANIMATED_NODES) return;
@@ -30,18 +31,18 @@ export function animate(layer: SVGGElement, layout: Layout, change: Changes): vo
         timing,
       );
     } else if (change.added.has(id)) {
-      element.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      element.animate([{ opacity: 0 }, {}], timing);
     }
   }
   const edges = layer.querySelectorAll<SVGElement>('.edge, .junction, .junction-name');
   if (change.moved.size > 0) {
     // Hidden until the nodes are nearly in place.
-    const late = [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }];
+    const late = [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, {}];
     for (const edge of edges) edge.animate(late, timing);
     return;
   }
   edges.forEach((edge) => {
     const index = Number(edge.dataset['index']);
-    if (change.addedEdges.has(index)) edge.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+    if (change.addedEdges.has(index)) edge.animate([{ opacity: 0 }, {}], timing);
   });
 }

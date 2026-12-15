@@ -16,7 +16,8 @@ const LEVELS: [string, LevelsChoice][] = [
 
 /**
  * A node's menu: Focus Here, Trace to Focus and Hide on any node but the
- * focus; Levels each way on the focus; Open or Close Region on a region op.
+ * focus; Levels each way on the focus; Clear Trace on a traced node; Open or
+ * Close Region on a region op.
  */
 export function menuEntries(node: GraphNode): MenuEntry[] {
   const id = node.id;
@@ -43,6 +44,12 @@ export function menuEntries(node: GraphNode): MenuEntry[] {
       { kind: 'action', label: 'Hide', message: { type: 'act', id, action: 'hide' } },
     );
   }
+  if (node.traced)
+    entries.push({
+      kind: 'action',
+      label: 'Clear Trace',
+      message: { type: 'act', id, action: 'clearTrace' },
+    });
   if (node.region === 'closed')
     entries.push({
       kind: 'action',

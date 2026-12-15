@@ -4,6 +4,7 @@ import {
   computeRoles,
   consumerPoints,
   definedValues,
+  directionLevels,
   isConsumerPoint,
   type Node,
   nodeKey,
@@ -234,6 +235,55 @@ export function expandLevels(
   return expand(graph, state, add);
 }
 
+/**
+ * A Levels choice on the focus: that way shows exactly the producers (or
+ * consumers) up to `levels` steps away. Farther ones go, with what was
+ * expanded from the nearer ones; a trace or an earlier focus that would keep
+ * a farther one shown goes too. The other way stays, so a loop node near
+ * enough on that side does. `all` only expands.
+ */
+export function showLevels(
+  graph: SsaGraph,
+  state: NavState,
+  node: Node,
+  way: BadgeWay,
+  levels: Levels,
+): NavState {
+  const key = nodeKey(node);
+  if (levels === 'all' || !state.focus || key !== nodeKey(state.focus.node))
+    return expandLevels(graph, state, node, way, levels);
+  const each = directionLevels(graph, node);
+  const own = each[way];
+  const other = each[way === 'producers' ? 'consumers' : 'producers'];
+  const tooFar = (k: string): boolean => (own.get(k) ?? 0) > levels && !other.has(k);
+  const keeps = (point: Point): boolean => {
+    const owner = nodeKey(pointOwner(point));
+    const isThisWay = isConsumerPoint(point) === (way === 'consumers');
+    if (owner === key || other.has(owner)) {
+      if (isThisWay && (owner === key || own.has(owner))) return false;
+    } else if (own.has(owner)) return false;
+    return !pointTargets(graph, point).some((target) => tooFar(nodeKey(target)));
+  };
+  const traced = traceOf(graph, state);
+  const near: NavState = {
+    ...state,
+    points: new Map([...state.points].filter(([, point]) => keeps(point))),
+    trace: traced && [...traced.nodes.keys()].some(tooFar) ? undefined : state.trace,
+    anchors: new Map([...state.anchors].filter(([k]) => !tooFar(k))),
+  };
+  return onlyReached(graph, expandLevels(graph, near, node, way, levels));
+}
+
+/** Without the expansion points and opened regions nothing shown reaches: they would come back later. */
+function onlyReached(graph: SsaGraph, state: NavState): NavState {
+  const shown = visibleNodes(graph, state);
+  return {
+    ...state,
+    points: new Map([...state.points].filter(([, p]) => shown.has(nodeKey(pointOwner(p))))),
+    opened: new Map([...state.opened].filter(([key]) => shown.has(key))),
+  };
+}
+
 /** On an operand the target is the op using it; otherwise a named result counts alone. */
 function consumerValues(graph: SsaGraph, target: Target): Value[] {
   const values =
@@ -273,10 +323,7 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
     const own = visibleNodes(graph, next);
     for (const node of kept) if (!own.has(nodeKey(node))) anchors.set(nodeKey(node), node);
   }
-  const reachable = visibleNodes(graph, { ...next, anchors });
-  for (const [key, p] of points) if (!reachable.has(nodeKey(pointOwner(p)))) points.delete(key);
-  const opened = new Map([...state.opened].filter(([key]) => reachable.has(key)));
-  return { ...next, opened, anchors };
+  return onlyReached(graph, { ...next, anchors });
 }
 
 /** Reset View: the current focus back in its initial state. */

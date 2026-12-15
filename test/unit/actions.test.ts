@@ -11,11 +11,14 @@ import {
   focusOfTarget,
   hideNode,
   isExpanded,
+  openRegion,
   resetView,
+  showLevels,
   targetAt,
   toggleWay,
+  traceOptions,
 } from '../../src/core/nav/actions';
-import { nodeKey } from '../../src/core/nav/dataflow';
+import { directionLevels, nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState, sameState, visibleNodes } from '../../src/core/nav/navState';
 import { rebaseState } from '../../src/core/nav/rebase';
@@ -152,6 +155,85 @@ describe('expandLevels', () => {
     const initial = start(5);
     const deep = expandLevels(graph, initial, focusNode(initial), 'producers', 'all');
     expect(sameState(expandLevels(graph, deep, focusNode(deep), 'producers', 1), deep)).toBe(true);
+  });
+});
+
+describe('showLevels', () => {
+  const pick = (state: NavState, way: 'producers' | 'consumers', levels: number | 'all') =>
+    showLevels(graph, state, state.focus!.node, way, levels);
+
+  it('collapses what is farther, as well as expanding what is nearer', () => {
+    const initial = start(5); // %4: shows %3 and the return
+    const all = pick(initial, 'producers', 'all');
+    expect(visibleLines(pick(all, 'producers', 2))).toEqual([1, 3, 4, 5, 6]);
+    expect(sameState(pick(all, 'producers', 1), initial)).toBe(true);
+    expect(sameState(pick(all, 'producers', 'all'), all)).toBe(true);
+  });
+
+  it('leaves the other way as it is', () => {
+    const wide = pick(pick(start(3), 'consumers', 'all'), 'producers', 'all'); // %2
+    expect(visibleLines(pick(wide, 'producers', 1))).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(visibleLines(pick(wide, 'consumers', 1))).toEqual([0, 0, 1, 2, 3, 4]);
+  });
+
+  it('drops a trace that reaches past the level, and keeps a nearer one', () => {
+    const initial = start(5);
+    const traced = traceOptions(graph, initial, at(3, 2).node, true); // %2, two steps up
+    if (traced.kind !== 'directed') throw new Error(traced.kind);
+    expect(pick(traced.state, 'producers', 1).trace).toBeUndefined();
+    expect(visibleLines(pick(traced.state, 'producers', 1))).toEqual(visibleLines(initial));
+    expect(pick(traced.state, 'producers', 2).trace).toBeDefined();
+    expect(pick(traced.state, 'consumers', 1).trace).toBeDefined();
+  });
+
+  it('collapses what an earlier focus kept shown', () => {
+    const before = pick(start(2), 'consumers', 1); // %1, with %b
+    const moved = focusHere(graph, pick(before, 'consumers', 'all'), {
+      ...focusOfTarget(graph, at(5, 2)), // %4
+    });
+    expect(visibleLines(moved)).toContain(2);
+    expect(visibleLines(pick(moved, 'producers', 1))).toEqual([4, 5, 6]);
+  });
+
+  it('shows exactly the levels asked for around a loop, whatever was expanded', () => {
+    const loop = buildGraph(
+      [
+        'func.func @l(%n: index, %x: f32) -> f32 {', // 0
+        '  %p = arith.negf %x : f32', // 1
+        '  %r = scf.for %i = %n to %n step %n iter_args(%acc = %p) -> (f32) {', // 2
+        '    %a = arith.addf %acc, %x : f32', // 3
+        '    %b = arith.mulf %a, %a : f32', // 4
+        '    %c = arith.negf %b : f32', // 5
+        '    scf.yield %c : f32', // 6
+        '  }', // 7
+        '  %q = arith.negf %r : f32', // 8
+        '  return %q : f32', // 9
+        '}', // 10
+      ].join('\n'),
+    );
+    for (const line of [1, 2, 3, 4, 5, 8]) {
+      const focus = focusAt(loop, line, line > 2 && line < 8 ? 4 : 2)!;
+      const each = directionLevels(loop, focus.node);
+      let wide = initialState(loop, focus);
+      for (const way of ['producers', 'consumers'] as const)
+        wide = expandLevels(loop, wide, focus.node, way, 'all');
+      wide = openRegion(wide, targetAt(loop, 2, 2)!);
+      for (const way of ['producers', 'consumers'] as const) {
+        const other = each[way === 'producers' ? 'consumers' : 'producers'];
+        for (const levels of [1, 2, 3]) {
+          const shown = visibleNodes(loop, showLevels(loop, wide, focus.node, way, levels));
+          for (const [key, level] of each[way])
+            if (level <= levels) expect(shown.has(key), `${line} ${way} ${key}`).toBe(true);
+          for (const key of other.keys()) expect(shown.has(key), `${line} ${key}`).toBe(true);
+          // An opened region shows its whole body.
+          if (shown.has(nodeKey(targetAt(loop, 2, 2)!.node))) continue;
+          for (const key of shown.keys()) {
+            const level = each[way].get(key) ?? 0;
+            expect(level <= levels || other.has(key), `${line} ${way} ${key}`).toBe(true);
+          }
+        }
+      }
+    }
   });
 });
 
