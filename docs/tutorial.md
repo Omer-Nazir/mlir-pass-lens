@@ -136,8 +136,8 @@ In the graph:
 - Right-click a node for _Focus Here_, _Trace to Focus_, _Hide_ and the
   region actions.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
-- _Export SVG…_ and _Export PNG…_ in the graph's title bar save the whole
-  graph.
+- The _Export Graph_ button in the graph's title bar saves the whole graph as
+  SVG or PNG, or copies it as PNG: transparent, light or dark.
 
 ## 9. Step through the passes
 

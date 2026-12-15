@@ -2,11 +2,13 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
-import { type ExportFormat, parseSavedGraph } from '../../core/graph/graphMessages';
+import { type ExportBackground, parseSavedGraph } from '../../core/graph/graphMessages';
 import { errorText } from '../session';
 import type { HoverPosition } from '../nav/navHover';
 import type { NavView } from '../nav/navView';
 import { GRAPH_VIEW_TYPE, GraphPanel, type GraphPlacement } from './graphPanel';
+
+const COPIED_MESSAGE_MS = 3000;
 
 /** View as Graph: at most one graph panel per navigation view, closing with it. */
 export class GraphPanels implements vscode.Disposable {
@@ -17,6 +19,7 @@ export class GraphPanels implements vscode.Disposable {
     private readonly navigation: Navigation,
     private readonly extensionUri: vscode.Uri,
   ) {
+    const command = vscode.commands.registerCommand;
     this.disposables = [
       // From the editor title the view's URI comes along; from the palette, the active view.
       vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
@@ -26,12 +29,16 @@ export class GraphPanels implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.openInGraph', (from?: HoverPosition) =>
         this.openInGraph(from),
       ),
-      vscode.commands.registerCommand('mlirPassLens.exportGraphSvg', () =>
-        this.exportActive('svg'),
-      ),
-      vscode.commands.registerCommand('mlirPassLens.exportGraphPng', () =>
-        this.exportActive('png'),
-      ),
+      // The graph's Export menu.
+      command('mlirPassLens.saveGraphSvgTransparent', () => this.save('svg', 'transparent')),
+      command('mlirPassLens.saveGraphSvgLight', () => this.save('svg', 'light')),
+      command('mlirPassLens.saveGraphSvgDark', () => this.save('svg', 'dark')),
+      command('mlirPassLens.saveGraphPngTransparent', () => this.save('png', 'transparent')),
+      command('mlirPassLens.saveGraphPngLight', () => this.save('png', 'light')),
+      command('mlirPassLens.saveGraphPngDark', () => this.save('png', 'dark')),
+      command('mlirPassLens.copyGraphPngTransparent', () => this.copy('transparent')),
+      command('mlirPassLens.copyGraphPngLight', () => this.copy('light')),
+      command('mlirPassLens.copyGraphPngDark', () => this.copy('dark')),
       // Ctrl+Z / Ctrl+Y while a graph has the keyboard: its view's undo and redo.
       vscode.commands.registerCommand('mlirPassLens.graphUndo', () =>
         this.activePanel()?.stepHistory('undo'),
@@ -90,37 +97,37 @@ export class GraphPanels implements vscode.Disposable {
     return [...this.panels.values()].find((p) => p.active);
   }
 
-  /** Export SVG or PNG: the active graph, as drawn, to a file the user picks. */
-  private async exportActive(format: ExportFormat): Promise<void> {
+  /** Save as SVG or PNG: the active graph, as drawn, to a file the user picks. */
+  private async save(format: 'svg' | 'png', background: ExportBackground): Promise<void> {
     const panel = this.activePanel();
     if (!panel) return;
-    const what = `Export ${format.toUpperCase()}`;
-    // What is on screen now, before the dialog: the view may change meanwhile.
-    const data = await panel.requestExport(format);
-    if (data === undefined) {
-      void vscode.window.showErrorMessage(`${what} failed: the graph has not been drawn.`);
-      return;
-    }
-    const source = panel.view.source.uri;
-    const folder =
-      source.scheme === 'file'
-        ? vscode.Uri.joinPath(source, '..')
-        : (vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir()));
-    // `%3 · canonicalize.mlir` becomes `3-canonicalize.svg` (or `.png`).
-    const name = basename(panel.view.uri.path, '.mlir')
-      .replace(/[^\w.-]+/g, '-')
-      .replace(/^-|-$/g, '');
-    const target = await vscode.window.showSaveDialog({
-      title: what,
-      defaultUri: vscode.Uri.joinPath(folder, `${name || 'graph'}.${format}`),
-      filters: { [`${format.toUpperCase()} image`]: [format] },
-    });
-    if (!target) return;
-    const bytes = format === 'svg' ? new TextEncoder().encode(data) : Buffer.from(data, 'base64');
+    const what = `Save as ${format.toUpperCase()}`;
     try {
+      // What is on screen now, before the dialog: the view may change meanwhile.
+      const data = await panel.requestExport({ target: format, background });
+      const target = await vscode.window.showSaveDialog({
+        title: what,
+        defaultUri: suggestedFile(panel.view, format),
+        filters: { [`${format.toUpperCase()} image`]: [format] },
+      });
+      if (!target) return;
+      const bytes = format === 'svg' ? new TextEncoder().encode(data) : Buffer.from(data, 'base64');
       await vscode.workspace.fs.writeFile(target, bytes);
     } catch (error) {
       void vscode.window.showErrorMessage(`${what} failed: ${errorText(error)}`);
+    }
+  }
+
+  /** Copy as PNG: the active graph, as drawn, to the clipboard. */
+  private async copy(background: ExportBackground): Promise<void> {
+    const panel = this.activePanel();
+    if (!panel) return;
+    try {
+      await panel.requestExport({ target: 'copy', background });
+      // Nothing else shows that it worked.
+      vscode.window.setStatusBarMessage('$(check) Graph copied as PNG', COPIED_MESSAGE_MS);
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Copy as PNG failed: ${errorText(error)}`);
     }
   }
 
@@ -140,4 +147,17 @@ export class GraphPanels implements vscode.Disposable {
     for (const panel of this.panels.values()) panel.dispose();
     for (const d of this.disposables) d.dispose();
   }
+}
+
+/** Where to save a view's graph: by its dump, `%3 · canonicalize.mlir` as `3-canonicalize.svg`. */
+function suggestedFile(view: NavView, extension: string): vscode.Uri {
+  const source = view.source.uri;
+  const folder =
+    source.scheme === 'file'
+      ? vscode.Uri.joinPath(source, '..')
+      : (vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(homedir()));
+  const name = basename(view.uri.path, '.mlir')
+    .replace(/[^\w.-]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return vscode.Uri.joinPath(folder, `${name || 'graph'}.${extension}`);
 }

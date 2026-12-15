@@ -21,6 +21,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- The graph's _Export SVG…_ and _Export PNG…_ buttons are one _Export Graph_
+  menu: save as SVG, save as PNG or copy as PNG, each transparent, light or
+  dark, whatever the current theme
+  ([#35](https://github.com/omernazir-10xe/mlir-pass-lens/issues/35)).
 - A node that is both a producer and a consumer of the focus, because a loop
   carries a value around through it, is a loop node: badge `↻` in purple, at
   the nearer of its two levels, marked in purple in the scrollbar. Clicking

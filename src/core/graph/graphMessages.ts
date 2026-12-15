@@ -6,8 +6,16 @@ import type { NodeCode } from './nodeCode';
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction = 'focusHere' | 'traceToFocus' | 'hide' | 'openRegion' | 'closeRegion';
 
-/** The file an export writes. */
-export type ExportFormat = 'svg' | 'png';
+/** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
+export type ExportTarget = 'svg' | 'png' | 'copy';
+
+/** An export's colours: the current theme's without a background, or a light or dark theme's. */
+export type ExportBackground = 'transparent' | 'light' | 'dark';
+
+export interface ExportRequest {
+  target: ExportTarget;
+  background: ExportBackground;
+}
 
 /** How many levels a Levels choice expands; `custom` asks. */
 export type LevelsChoice = number | 'all' | 'custom';
@@ -15,20 +23,21 @@ export type LevelsChoice = number | 'all' | 'custom';
 /**
  * Extension to webview: draw this model; or the view shows more nodes than
  * a quick layout allows (draw nothing, offer to draw anyway); or send the
- * drawing as an SVG or PNG file; or show a node's code below the graph (none: the
+ * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
  * navigation view beside it shows the node, so hide it).
  */
 export type ToWebview =
   | { type: 'show'; model: GraphModel }
   | { type: 'tooLarge'; nodes: number; limit: number }
-  | { type: 'export'; format: ExportFormat }
+  | ({ type: 'export' } & ExportRequest)
   | { type: 'code'; code: NodeCode | undefined };
 
 /**
  * Webview to extension: the script listens (send the model), a node was
  * clicked, its badge was clicked (expand or collapse that way), a menu
  * action or a number of levels was chosen on it, draw a large graph
- * anyway, or the file asked for: an SVG's text, a PNG's bytes in base64.
+ * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
+ * base64, or nothing for a copy), or it failed.
  */
 export type FromWebview =
   | { type: 'ready' }
@@ -37,7 +46,8 @@ export type FromWebview =
   | { type: 'act'; id: string; action: NodeAction }
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
-  | { type: 'exported'; format: ExportFormat; data: string };
+  | ({ type: 'exported'; data: string } & ExportRequest)
+  | ({ type: 'exportFailed'; reason: string } & ExportRequest);
 
 /** What the page has VS Code keep over a window reload: the URI of the view it draws. */
 export interface SavedGraph {
@@ -57,8 +67,8 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
     return { type: 'show', model: data['model'] };
   if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit']))
     return { type: 'tooLarge', nodes: data['nodes'], limit: data['limit'] };
-  if (data['type'] === 'export' && isFormat(data['format']))
-    return { type: 'export', format: data['format'] };
+  if (data['type'] === 'export' && isTarget(data['target']) && isBackground(data['background']))
+    return { type: 'export', target: data['target'], background: data['background'] };
   // Posting drops an undefined field: no code at all means none.
   if (data['type'] === 'code' && (data['code'] === undefined || isNodeCode(data['code'])))
     return { type: 'code', code: data['code'] };
@@ -83,17 +93,32 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
   )
     return { type: 'levels', id: data['id'], way: data['way'], levels: data['levels'] };
   if (data['type'] === 'drawAnyway') return { type: 'drawAnyway' };
-  if (data['type'] === 'exported' && isFormat(data['format']) && typeof data['data'] === 'string')
-    return { type: 'exported', format: data['format'], data: data['data'] };
+  if (isTarget(data['target']) && isBackground(data['background'])) {
+    const request = { target: data['target'], background: data['background'] };
+    if (data['type'] === 'exported' && typeof data['data'] === 'string')
+      return { type: 'exported', ...request, data: data['data'] };
+    if (data['type'] === 'exportFailed' && typeof data['reason'] === 'string')
+      return { type: 'exportFailed', ...request, reason: data['reason'] };
+  }
   return undefined;
 }
 
 const WAYS: readonly unknown[] = ['producers', 'consumers'] satisfies BadgeWay[];
-const FORMATS: readonly unknown[] = ['svg', 'png'] satisfies ExportFormat[];
+const TARGETS: readonly unknown[] = ['svg', 'png', 'copy'] satisfies ExportTarget[];
+const BACKGROUNDS: readonly unknown[] = [
+  'transparent',
+  'light',
+  'dark',
+] satisfies ExportBackground[];
 
-function isFormat(value: unknown): value is ExportFormat {
-  return FORMATS.includes(value);
+function isTarget(value: unknown): value is ExportTarget {
+  return TARGETS.includes(value);
 }
+
+function isBackground(value: unknown): value is ExportBackground {
+  return BACKGROUNDS.includes(value);
+}
+
 const ACTIONS: readonly unknown[] = [
   'focusHere',
   'traceToFocus',

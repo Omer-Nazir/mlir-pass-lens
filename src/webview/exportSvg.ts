@@ -22,12 +22,13 @@ export function exportedSize(size: { width: number; height: number }): {
 /**
  * The drawn graph as a standalone SVG file: all of it, not just what the
  * window shows, with every theme colour and font resolved to a value (CSS
- * variables mean nothing outside VS Code) on the editor's background.
+ * variables mean nothing outside VS Code), on the editor's background or none.
  */
 export function exportSvg(
   svg: SVGSVGElement,
   layer: SVGGElement,
   size: { width: number; height: number },
+  transparent: boolean,
 ): string {
   const copy = document.createElementNS(SVG_NS, 'svg');
   const { width, height } = exportedSize(size);
@@ -35,11 +36,14 @@ export function exportSvg(
   copy.setAttribute('width', String(width));
   copy.setAttribute('height', String(height));
   copy.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  const background = document.createElementNS(SVG_NS, 'rect');
-  background.setAttribute('width', '100%');
-  background.setAttribute('height', '100%');
-  background.setAttribute('fill', getComputedStyle(document.body).backgroundColor);
-  copy.append(background);
+  if (!transparent) {
+    const background = document.createElementNS(SVG_NS, 'rect');
+    background.setAttribute('width', '100%');
+    background.setAttribute('height', '100%');
+    const color = getComputedStyle(svg).getPropertyValue('--vscode-editor-background');
+    background.setAttribute('fill', color.trim());
+    copy.append(background);
+  }
   for (const part of [svg.querySelector('defs'), layer]) {
     if (!part) continue;
     const clone = resolved(part);
