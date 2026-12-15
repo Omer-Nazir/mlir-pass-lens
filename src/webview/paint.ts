@@ -48,7 +48,7 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     const indices = (part.dataset['edges'] ?? '').split(' ').map(Number);
     part.classList.toggle(
       'linked',
-      indices.some((i) => hood.edges.has(i)),
+      indices.some((i) => hood.edges.has(i) && !fadedEdges.has(i)),
     );
     part.classList.toggle(
       'faded',
@@ -56,7 +56,8 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     );
   }
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
-    const linked = hood.edges.has(Number(edge.dataset['index']));
+    const index = Number(edge.dataset['index']);
+    const linked = hood.edges.has(index) && !fadedEdges.has(index);
     edge.classList.toggle('linked', linked);
     // A line running on through a strip has no arrowhead there.
     if (edge.dataset['through'] === undefined)
