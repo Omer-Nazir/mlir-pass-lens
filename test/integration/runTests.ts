@@ -9,11 +9,16 @@ import { runTests } from '@vscode/test-electron';
  * When an X display is available the host is forced onto X11. Electron
  * otherwise picks Wayland in a Wayland session and ignores DISPLAY, so under
  * xvfb-run the window would still open on the real screen instead of in Xvfb.
+ *
+ * The basic password store keeps the host off the desktop keyring (GNOME
+ * Keyring, KWallet). At startup VS Code asks it whether encryption is available,
+ * and that call blocks the main process, which also serves file reads: when the
+ * keyring didn't answer, the suite hung on the first file it opened.
  */
 async function main(): Promise<void> {
   delete process.env['ELECTRON_RUN_AS_NODE'];
   const root = join(__dirname, '../../..');
-  const launchArgs = ['--disable-extensions', '--disable-gpu'];
+  const launchArgs = ['--disable-extensions', '--disable-gpu', '--password-store=basic'];
   if (process.env['DISPLAY']) {
     launchArgs.push('--ozone-platform=x11');
   }
