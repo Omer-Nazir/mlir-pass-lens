@@ -57,7 +57,7 @@ export class PassListView implements vscode.Disposable {
     );
     this.update();
     updateEditorContext();
-    void this.restoreLastOpen();
+    session.restored = this.restoreLastOpen();
   }
 
   get treeView(): vscode.TreeView<PassListElement> {
@@ -136,7 +136,7 @@ export class PassListView implements vscode.Disposable {
   private async restoreLastOpen(): Promise<void> {
     const last = this.recent.lastOpen();
     if (!last || this.session.source || !(await exists(last.path))) return;
-    await this.openRecentDump(last);
+    await this.session.restore(last, last.load);
   }
 
   private async openRecentDump(dump: RecentDump): Promise<void> {

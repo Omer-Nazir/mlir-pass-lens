@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { ReadOnlyFiles } from '../readOnlyFiles';
 import type { NavView } from './navView';
 
 export const NAV_SCHEME = 'mlir-pass-lens-nav';
@@ -13,10 +14,13 @@ export function viewNumber(uri: vscode.Uri): number {
 }
 
 /** Read-only navigation documents, one per view. */
-export class NavDocumentProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
-  private readonly changed = new vscode.EventEmitter<vscode.Uri>();
-  readonly onDidChange = this.changed.event;
+export class NavDocumentProvider extends ReadOnlyFiles {
   private readonly views = new Map<string, NavView>();
+
+  /** `restore` makes a view from before a window reload again, if it can. */
+  constructor(private readonly restore: (uri: vscode.Uri) => Promise<NavView | undefined>) {
+    super(NAV_SCHEME);
+  }
 
   add(view: NavView): void {
     this.views.set(view.uri.toString(), view);
@@ -41,14 +45,13 @@ export class NavDocumentProvider implements vscode.TextDocumentContentProvider, 
 
   /** Re-renders a view's document. */
   refresh(view: NavView): void {
-    this.changed.fire(view.uri);
+    this.fileChanged(view.uri);
   }
 
-  provideTextDocumentContent(uri: vscode.Uri): string {
-    return this.get(uri)?.rendered.text ?? '// This navigation view is closed.\n';
-  }
-
-  dispose(): void {
-    this.changed.dispose();
+  protected async textOf(uri: vscode.Uri): Promise<string> {
+    const view = this.get(uri) ?? (await this.restore(uri));
+    return (
+      view?.rendered.text ?? '// This navigation view is closed, or its dump is no longer loaded.\n'
+    );
   }
 }

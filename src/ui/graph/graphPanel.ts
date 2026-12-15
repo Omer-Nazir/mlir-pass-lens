@@ -28,6 +28,8 @@ export const NODE_LIMIT = 1000;
  */
 export type GraphPlacement = 'beside' | 'tab';
 
+export const GRAPH_VIEW_TYPE = 'mlirPassLens.graph';
+
 /** The graph webview of one navigation view: it draws what the view shows. */
 export class GraphPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
@@ -47,24 +49,29 @@ export class GraphPanel implements vscode.Disposable {
     private readonly navigation: Navigation,
     extensionUri: vscode.Uri,
     onClosed: () => void,
-    placement: GraphPlacement = 'beside',
+    /** Where to open it, or the panel VS Code kept over a window reload. */
+    where: GraphPlacement | vscode.WebviewPanel = 'beside',
   ) {
     const dist = vscode.Uri.joinPath(extensionUri, 'dist');
-    this.panel = vscode.window.createWebviewPanel(
-      'mlirPassLens.graph',
-      // The view's own tab label.
-      `Graph · ${basename(view.uri.path)}`,
-      // Beside, the graph is a companion to the view; as a tab, it is what you look at.
-      placement === 'beside'
-        ? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
-        : { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
-      { enableScripts: true, localResourceRoots: [dist] },
-    );
+    this.panel =
+      typeof where === 'object'
+        ? where
+        : vscode.window.createWebviewPanel(
+            GRAPH_VIEW_TYPE,
+            // The view's own tab label.
+            `Graph · ${basename(view.uri.path)}`,
+            // Beside, the graph is a companion to the view; as a tab, it is what you look at.
+            where === 'beside'
+              ? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
+              : { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
+          );
     const webview = this.panel.webview;
+    webview.options = { enableScripts: true, localResourceRoots: [dist] };
     webview.html = graphHtml({
       cspSource: webview.cspSource,
       nonce: randomBytes(16).toString('base64'),
       scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, 'graph.js')).toString(),
+      view: view.uri.toString(),
     });
     this.disposables.push(
       // A hidden panel's page is unloaded; shown again, it says ready again and gets the model.

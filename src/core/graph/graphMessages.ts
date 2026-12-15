@@ -39,6 +39,17 @@ export type FromWebview =
   | { type: 'drawAnyway' }
   | { type: 'exported'; format: ExportFormat; data: string };
 
+/** What the page has VS Code keep over a window reload: the URI of the view it draws. */
+export interface SavedGraph {
+  view: string;
+}
+
+export function parseSavedGraph(data: unknown): SavedGraph | undefined {
+  return isRecord(data) && typeof data['view'] === 'string' && data['view'] !== ''
+    ? { view: data['view'] }
+    : undefined;
+}
+
 /** A message for the webview, or undefined for anything malformed. */
 export function parseToWebview(data: unknown): ToWebview | undefined {
   if (!isRecord(data)) return undefined;

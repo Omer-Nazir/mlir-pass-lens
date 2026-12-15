@@ -25,7 +25,10 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "onLanguage:mlir",
-    "onView:mlirPassLens.passList"
+    "onView:mlirPassLens.passList",
+    "onFileSystem:mlir-pass-lens-dump",
+    "onFileSystem:mlir-pass-lens-nav",
+    "onWebviewPanel:mlirPassLens.graph"
   ],
   "contributes": {
     "languages": [

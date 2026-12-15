@@ -3,6 +3,8 @@ export interface GraphPage {
   cspSource: string;
   nonce: string;
   scriptUri: string;
+  /** The URI of the navigation view it draws, which the page saves for a window reload. */
+  view: string;
 }
 
 /**
@@ -27,7 +29,7 @@ export function graphHtml(page: GraphPage): string {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style nonce="${nonce}">${STYLE}</style>
 </head>
-<body>
+<body data-view="${attribute(page.view)}">
 <script nonce="${nonce}" src="${attribute(page.scriptUri)}"></script>
 </body>
 </html>`;

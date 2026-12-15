@@ -1,7 +1,7 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import type { BadgeWay } from '../core/nav/actions';
-import { type FromWebview, parseToWebview } from '../core/graph/graphMessages';
+import { type FromWebview, parseToWebview, type SavedGraph } from '../core/graph/graphMessages';
 import { CodePanel } from './codePanel';
 import { exportPng } from './exportPng';
 import { exportSvg } from './exportSvg';
@@ -28,10 +28,15 @@ import { neighbourhood } from './selection';
 import { animate } from './transitions';
 import { tooltipText, wayTooltip } from './tooltipText';
 
-declare function acquireVsCodeApi(): { postMessage(message: FromWebview): void };
+declare function acquireVsCodeApi(): {
+  postMessage(message: FromWebview): void;
+  setState(state: SavedGraph): void;
+};
 
 const api = acquireVsCodeApi();
 const elk = new ELK();
+// After a window reload the extension gets this back, and draws the view again.
+api.setState({ view: document.body.dataset['view'] ?? '' });
 
 const svg = document.createElementNS(SVG_NS, 'svg');
 svg.id = 'graph';

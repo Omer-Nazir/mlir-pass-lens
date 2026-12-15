@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as vscode from 'vscode';
 import type { Dump } from '../core/dump/dump';
 import { type LoadedSource, loadDumpFile, loadDumpFolder } from '../core/dump/loadSource';
@@ -5,6 +6,13 @@ import { analyzeDumps } from '../core/passes/analyzeDumps';
 import type { PassEntry } from '../core/passes/passEntries';
 import type { PhaseAssignment } from '../core/phases/assignPhases';
 import { builtInProfiles, userProfiles } from './phaseProfiles';
+
+/** Which load of a source it was, so that dump URIs from before a window reload resolve again. */
+export interface Load {
+  generation: number;
+  /** Hash of what the dumps hold. */
+  contents: string;
+}
 
 /** The one loaded dump source and its pass entries. Loading another replaces it. */
 export class Session implements vscode.Disposable {
@@ -15,8 +23,14 @@ export class Session implements vscode.Disposable {
   entries: PassEntry[] = [];
   /** Phases from the first profile that applies, if any. */
   phases: PhaseAssignment | undefined;
-  /** Bumped on every load, so URIs of replaced dumps never resolve to new content. */
+  /**
+   * New on every load, so URIs of replaced dumps never resolve to new content.
+   * Made from the time: no window of this workspace had it before.
+   */
   generation = 0;
+  contents = '';
+  /** Settles when the dump open before the window reloaded is loaded again, if there was one. */
+  restored: Promise<unknown> = Promise.resolve();
   private entryByDump = new Map<Dump, PassEntry>();
   private loadRequest = 0;
   private readonly interleavingNoticeShown = new Set<string>();
@@ -30,6 +44,19 @@ export class Session implements vscode.Disposable {
 
   async loadFolder(path: string): Promise<boolean> {
     return this.load(() => loadDumpFolder(path), path);
+  }
+
+  /**
+   * Loads the source that was open before the window reloaded. If it still
+   * holds the same dumps, it keeps its generation, so their URIs resolve.
+   */
+  restore(source: { kind: 'file' | 'folder'; path: string }, load?: Load): Promise<boolean> {
+    const { kind, path } = source;
+    return this.load(
+      () => (kind === 'file' ? loadDumpFile(path) : loadDumpFolder(path)),
+      path,
+      load,
+    );
   }
 
   async reload(): Promise<boolean> {
@@ -46,7 +73,7 @@ export class Session implements vscode.Disposable {
     this.entries = [];
     this.phases = undefined;
     this.entryByDump = new Map();
-    this.generation++;
+    this.nextGeneration();
     this.changed.fire();
   }
 
@@ -61,6 +88,7 @@ export class Session implements vscode.Disposable {
   private async load(
     read: () => Promise<LoadedSource | undefined>,
     path: string,
+    before?: Load,
   ): Promise<boolean> {
     // Loads can overlap (a restored dump still loading when another is opened):
     // the last one asked for wins.
@@ -82,10 +110,16 @@ export class Session implements vscode.Disposable {
     }
     this.source = source;
     this.analyze(source);
-    this.generation++;
+    this.contents = contentsOf(source);
+    if (before?.contents === this.contents) this.generation = before.generation;
+    else this.nextGeneration();
     this.changed.fire();
     this.remindAboutThreading(source);
     return true;
+  }
+
+  private nextGeneration(): void {
+    this.generation = Math.max(Date.now(), this.generation + 1);
   }
 
   private analyze(source: LoadedSource): void {
@@ -114,6 +148,14 @@ export class Session implements vscode.Disposable {
     this.configListener.dispose();
     this.changed.dispose();
   }
+}
+
+/** Hash of the dumps in order: their passes, scopes and text (locations aside). */
+function contentsOf(source: LoadedSource): string {
+  const hash = createHash('sha1');
+  for (const { header, scopeKey, fingerprint } of source.dumps)
+    hash.update(JSON.stringify([header.passArg, header.when, scopeKey, fingerprint]));
+  return hash.digest('base64');
 }
 
 export function errorText(error: unknown): string {
