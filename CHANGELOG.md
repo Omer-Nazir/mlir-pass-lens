@@ -44,6 +44,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   on one goes to the operand, revealing it if hidden
   ([#4](https://github.com/omernazir-10xe/mlir-pass-lens/issues/4)). They
   follow the `editor.inlayHints.enabled` setting.
+- The badge at the end of a chain is a hollow triangle with a bar across its
+  tip, matching the other producer and consumer badges, instead of `⊤` or `⊥`
+  ([#27](https://github.com/omernazir-10xe/mlir-pass-lens/issues/27)).
 
 ### Fixed
 

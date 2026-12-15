@@ -3,7 +3,7 @@ import type { Badge, ChainTint, LineStyles } from '../../core/nav/lineStyles';
 import type { Tint } from '../../core/nav/nodeTint';
 import { gapSummary } from '../../core/nav/render';
 import { tipColumn } from '../../core/nav/tipColumn';
-import { badgeText, hasLevel } from './badgeText';
+import { badgeText, chainEndBar, hasLevel } from './badgeText';
 import { levelColors, SHADES, SUB_SHADES, tintShade } from './levelColors';
 
 type Color = string | vscode.ThemeColor;
@@ -179,6 +179,7 @@ export class NavDecorations implements vscode.Disposable {
     for (const [line, badge] of column) {
       if (line >= doc.lineCount) continue;
       const op = styles.badges.get(line);
+      const css = op && clickable(op) ? 'cursor: pointer' : chainEndBar(badge);
       badges.push({
         range: whole(line),
         renderOptions: tinted(badge, (_, color) => ({
@@ -187,8 +188,8 @@ export class NavDecorations implements vscode.Disposable {
             color,
             width,
             fontWeight: 'bold',
-            // The only way to give decoration text a pointer: CSS after `none;`.
-            ...(op && clickable(op) && { textDecoration: 'none; cursor: pointer' }),
+            // The only way to give decoration text a pointer or a bar: CSS after `none;`.
+            ...(css && { textDecoration: `none; ${css}` }),
           },
         })),
       });
