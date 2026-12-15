@@ -335,6 +335,14 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
+  private clearSelection(view: NavView): Promise<void> {
+    return this.enqueue(view, () => {
+      this.applySelection(view, undefined);
+      this.selected.fire(view);
+      return Promise.resolve();
+    });
+  }
+
   /** A node was selected in a view's graph, which shows it already. */
   select(view: NavView, selection: Selection): Promise<void> {
     return this.enqueue(view, () => {
@@ -408,6 +416,8 @@ export class Navigation implements vscode.Disposable {
         now.kind === 'ask' ? now.options.find((o) => o.question === question) : undefined;
       return option && { state: option.state };
     });
+    // Also when the trace was there already: its colours are what was asked for.
+    if (view.selection) await this.clearSelection(view);
   }
 
   /** The definition's location when it is already shown (Ctrl+click, Peek). */

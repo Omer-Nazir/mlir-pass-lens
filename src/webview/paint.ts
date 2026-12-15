@@ -5,10 +5,14 @@ import type { Neighbourhood } from '../core/nav/selection';
  * Colours a drawn graph by the selection: the selected node, the nodes it
  * marks, and the selected node's edges; every other node and edge in the
  * editor's colours. The focus is outlined in its own colour throughout.
+ * While the colours are about a trace, everything off it is faded.
  */
 export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind): void {
+  const off = (id: string | undefined): boolean =>
+    hood.path !== undefined && !hood.path.has(id ?? '');
   for (const node of layer.querySelectorAll<SVGGElement>('.node')) {
     const id = node.dataset['id'] ?? '';
+    node.classList.toggle('faded', off(id));
     const mark = hood.marks.get(id);
     const isFocus = id === hood.focus;
     const colors = nodeColors(mark, theme);
@@ -28,15 +32,27 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
   }
   // A section's header shows its box's colour, as the box's own header does.
   for (const section of layer.querySelectorAll<SVGGElement>('.section')) {
-    const { background } = nodeColors(hood.marks.get(section.dataset['owner'] ?? ''), theme);
+    const owner = section.dataset['owner'];
+    section.classList.toggle('faded', off(owner));
+    const { background } = nodeColors(hood.marks.get(owner ?? ''), theme);
     section.querySelector<SVGRectElement>('.tint')?.style.setProperty('fill', background);
   }
-  // A junction and its value's name light up with any of its edges.
+  const fadedEdges = new Set<number>();
+  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
+    const faded = off(edge.dataset['source']) || off(edge.dataset['target']);
+    if (faded) fadedEdges.add(Number(edge.dataset['index']));
+    edge.classList.toggle('faded', faded);
+  }
+  // A junction and its value's name light up, or fade, with their edges.
   for (const part of layer.querySelectorAll<SVGElement>('.junction, .junction-name')) {
     const indices = (part.dataset['edges'] ?? '').split(' ').map(Number);
     part.classList.toggle(
       'linked',
       indices.some((i) => hood.edges.has(i)),
+    );
+    part.classList.toggle(
+      'faded',
+      indices.every((i) => fadedEdges.has(i)),
     );
   }
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {

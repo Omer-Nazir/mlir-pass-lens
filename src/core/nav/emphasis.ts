@@ -1,22 +1,33 @@
 import type { SsaGraph } from '../ssa/graph';
 import { type Node, nodeKey } from './dataflow';
 import type { Emphasis, LineTint } from './lineStyles';
-import type { NavState } from './navState';
+import { type NavState, traceOf } from './navState';
 import { nodeTint } from './nodeTint';
 import { selectedNodes } from './selectedNodes';
 import type { Selection } from './selection';
 
 /**
- * How a navigation view is coloured while a node is selected, as its graph
- * is: the node, and its direct producers and consumers. Undefined without a
- * selection: every node has its own tint.
+ * How a navigation view is coloured while a node is selected or there is a
+ * trace, as its graph is: the node and its direct producers and consumers,
+ * which win over the trace, or the trace's nodes in their own tints.
+ * Undefined with neither: every node has its own tint.
  */
 export function emphasisOf(
   graph: SsaGraph,
   state: NavState,
   selection: Selection | undefined,
 ): Emphasis | undefined {
-  return selection?.id === undefined ? undefined : aroundSelected(graph, state, selection.id);
+  if (selection?.id !== undefined) return aroundSelected(graph, state, selection.id);
+  const traced = traceOf(graph, state)?.nodes;
+  if (!traced) return undefined;
+  return {
+    beyond: [],
+    fades: true,
+    tintOf: (node) => {
+      const tint = nodeTint(graph, state, node);
+      return traced.has(nodeKey(node)) ? tint : { ...tint, dull: true };
+    },
+  };
 }
 
 function aroundSelected(graph: SsaGraph, state: NavState, selected: string): Emphasis {
@@ -38,5 +49,5 @@ function aroundSelected(graph: SsaGraph, state: NavState, selected: string): Emp
     return { role, level: undefined, ...outlined, ...(!found.shown && { beyond: true }) };
   };
   const beyond = [...marked.values()].filter((m) => !m.shown).map((m) => m.node);
-  return { beyond, tintOf };
+  return { beyond, fades: false, tintOf };
 }

@@ -85,6 +85,40 @@ describe('the colours of a selection', () => {
   });
 });
 
+describe('the colours of a trace', () => {
+  const traced = (() => {
+    const found = traceOptions(graph, state, node(1), true); // %0 to %1
+    if (found.kind !== 'directed') throw new Error(found.kind);
+    return found.state;
+  })();
+  const { lines, rendered } = layoutView(graph, traced);
+
+  it('keep those of its ops, and dull and fade the rest', () => {
+    const all = lineStyles(graph, traced, lines, rendered, emphasisOf(graph, traced, undefined));
+    // Document lines: one more than the source's.
+    expect(all.roleLines.get(2)).toEqual({ role: 'producer', level: 1 });
+    expect(all.roleLines.get(4)?.role).toBe('focus');
+    expect(all.roleLines.get(5)).toMatchObject({ role: 'consumer', dull: true });
+    expect(all.faded).toEqual([
+      { start: 0, end: 1 },
+      { start: 3, end: 3 },
+      { start: 5, end: 8 },
+    ]);
+  });
+
+  it('give way to a selection', () => {
+    const emphasis = emphasisOf(graph, traced, { id: key(4), direct: false });
+    const all = lineStyles(graph, traced, lines, rendered, emphasis);
+    expect(all.roleLines.get(5)).toMatchObject({ role: 'selected' });
+    expect(all.faded).toEqual([]);
+    expect([...all.traceLines].sort()).toEqual([2, 4]);
+  });
+
+  it('are the usual ones without a trace', () => {
+    expect(emphasisOf(graph, state, undefined)).toBeUndefined();
+  });
+});
+
 describe('a selection', () => {
   it('goes when the same node is selected again', () => {
     const selected = toggled(undefined, 'a', 'f');

@@ -146,6 +146,11 @@ export class NavDecorations implements vscode.Disposable {
     isWholeLine: true,
     opacity: '0.55',
   });
+  /** The text off a trace. */
+  private readonly faded = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    opacity: '0.45',
+  });
   /** The `⋯ 42 lines` summary after the line a gap folds under. */
   private readonly gapSummary = vscode.window.createTextEditorDecorationType({});
 
@@ -233,7 +238,13 @@ export class NavDecorations implements vscode.Disposable {
       this.useSiteName,
       styles.useSites.map((u) => new vscode.Range(u.line, u.start, u.line, u.end)),
     );
-    editor.setDecorations(this.context, [...styles.context].map(whole));
+    // Fading covers the dimmed lines too: one opacity a line.
+    const dimmed = styles.faded.length > 0 ? [] : [...styles.context];
+    editor.setDecorations(this.context, dimmed.map(whole));
+    editor.setDecorations(
+      this.faded,
+      styles.faded.map((run) => new vscode.Range(run.start, 0, run.end, 0)),
+    );
     editor.setDecorations(this.outlined, [...styles.outlined].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
     this.applyGapSummaries(editor, gaps);
@@ -273,6 +284,7 @@ export class NavDecorations implements vscode.Disposable {
       this.outlined,
       this.useSiteName,
       this.context,
+      this.faded,
       this.gapSummary,
     ]) {
       type.dispose();

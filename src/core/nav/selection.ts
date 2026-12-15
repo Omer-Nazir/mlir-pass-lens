@@ -21,6 +21,8 @@ export interface Neighbourhood {
   edges: Set<number>;
   /** The focus while another node is selected: it is outlined, so it can still be found. */
   focus: string | undefined;
+  /** The trace's nodes while the colours are about it: everything else is faded. */
+  path: ReadonlySet<string> | undefined;
 }
 
 /** What the colours of a navigation view and its graph are about. */
@@ -86,26 +88,29 @@ export function directMarks(
 /**
  * What the selection colours in the graph. With the focus selected, every
  * node as the navigation view tints it: its producers, consumers and loop
- * nodes at their levels. With any other, or the focus's direct ones asked for,
- * only the nodes its drawn edges come from and go to. The edges are the
- * selected node's own either way.
+ * nodes at their levels, or while there is a trace, only those on it. With any
+ * other, or the focus's direct ones asked for, only the nodes its drawn edges
+ * come from and go to. The edges are the selected node's own either way.
  */
 export function neighbourhood(
-  nodes: readonly Pick<GraphNode, 'id' | 'focus' | 'tint'>[],
+  nodes: readonly Pick<GraphNode, 'id' | 'focus' | 'tint' | 'traced'>[],
   edges: readonly { source: string; target: string }[],
   { id: selected, direct }: Selection,
 ): Neighbourhood {
   const focus = nodes.find((n) => n.focus)?.id;
-  if (selected === undefined) return { marks: new Map(), edges: new Set(), focus };
+  if (selected === undefined) return { marks: new Map(), edges: new Set(), focus, path: undefined };
   const own = directMarks(edges, selected);
-  if (selected !== focus) return { ...own, focus };
-  if (direct) return { ...own, focus: undefined };
+  if (selected !== focus) return { ...own, focus, path: undefined };
+  if (direct) return { ...own, focus: undefined, path: undefined };
+  const traced = new Set(nodes.filter((n) => n.traced).map((n) => n.id));
+  const path = traced.size > 0 ? traced : undefined;
   const marks = new Map<string, Mark>();
   for (const { id, tint } of nodes) {
+    if (path && !path.has(id)) continue;
     const { role, level, steps } = tint;
     if (role === 'producer' || role === 'consumer' || role === 'loop')
       marks.set(id, { role, level, ...(steps && { steps }) });
   }
   marks.set(selected, { role: 'selected' });
-  return { marks, edges: own.edges, focus: undefined };
+  return { marks, edges: own.edges, focus: undefined, path };
 }

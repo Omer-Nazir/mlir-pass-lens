@@ -42,6 +42,8 @@ export interface Span {
 /** The nodes a selection marks and the view doesn't show, and how every node is coloured for it. */
 export interface Emphasis {
   beyond: readonly Node[];
+  /** Whether the text off the trace fades. */
+  fades: boolean;
   tintOf: (node: Node) => LineTint;
 }
 
@@ -63,6 +65,8 @@ export interface LineStyles {
   useSites: (Span & { role: Role })[];
   /** Lines of traced ops: they get the trace outline. */
   traceLines: Set<number>;
+  /** Runs of document lines off the trace, faded while the colours are about it. */
+  faded: { start: number; end: number }[];
   /** Region argument labels (`← %3`): `argument` is the column of the argument's name. */
   argumentLabels: { line: number; column: number; argument: number; text: string }[];
 }
@@ -72,8 +76,9 @@ export function lineStyles(
   state: NavState,
   lines: ViewLines,
   rendered: RenderedView,
-  { beyond, tintOf }: Emphasis = {
+  { beyond, fades, tintOf }: Emphasis = {
     beyond: [],
+    fades: false,
     tintOf: (node) => nodeTint(graph, state, node),
   },
 ): LineStyles {
@@ -89,6 +94,7 @@ export function lineStyles(
     useSites: [],
     argumentLabels: [],
     traceLines: new Set(),
+    faded: [],
   };
 
   const seen = new Set<string>();
@@ -181,12 +187,33 @@ export function lineStyles(
       const at = doc(line);
       if (at !== undefined && traced.has(nodeKey(node))) styles.traceLines.add(at);
     }
+    if (fades) {
+      // Several arguments can share a line, which `nodeLines` gives to one of them.
+      const onPath = new Set(styles.traceLines);
+      for (const node of lines.arguments) {
+        if (!traced.has(nodeKey(node))) continue;
+        for (const line of nodeLines(node)) onPath.add(doc(line) ?? -1);
+      }
+      styles.faded = runsWithout(onPath, rendered.lines.length);
+    }
   }
   for (const label of argumentLabels(graph)) {
     const at = doc(label.line);
     if (at !== undefined) styles.argumentLabels.push({ ...label, line: at });
   }
   return styles;
+}
+
+/** The runs of lines below `count` that are not in `kept`. */
+function runsWithout(kept: ReadonlySet<number>, count: number): { start: number; end: number }[] {
+  const runs: { start: number; end: number }[] = [];
+  for (let line = 0; line < count; line++) {
+    if (kept.has(line)) continue;
+    const last = runs[runs.length - 1];
+    if (last?.end === line - 1) last.end = line;
+    else runs.push({ start: line, end: line });
+  }
+  return runs;
 }
 
 /** Whether a producer has no producers at all, or a consumer no consumers, in the whole IR. */

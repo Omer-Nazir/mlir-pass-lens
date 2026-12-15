@@ -153,6 +153,8 @@ export function drawScene(
     if (edge.points.length < 2) return;
     const path = document.createElementNS(SVG_NS, 'path');
     path.dataset['index'] = String(index);
+    path.dataset['source'] = edge.source;
+    path.dataset['target'] = edge.target;
     path.setAttribute('d', pathOf(edge.points));
     path.setAttribute('class', `edge edge-${edge.kind}`);
     if (edge.kind === 'memory') {

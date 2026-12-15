@@ -101,7 +101,7 @@ export class NavView {
   /** Why each line is shown; read by decorations and hovers. */
   lines!: ViewLines;
   styles!: LineStyles;
-  /** The styles without the selection. */
+  /** The styles without a selection or a trace's fading. */
   baseStyles!: LineStyles;
   private renderedGraph!: SsaGraph;
 
