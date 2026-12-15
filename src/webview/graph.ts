@@ -91,7 +91,7 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
-/** The node whose producers and consumers are coloured: the focus until another is clicked. */
+/** The node the colours are about: the focus until another is clicked. */
 let selected: string | undefined;
 
 function focusOf(model: GraphModel | undefined): string | undefined {
@@ -104,7 +104,7 @@ function select(id: string | undefined): void {
 }
 
 function paintAs(kind: ThemeKind): void {
-  if (shown) paint(layer, neighbourhood(shown.layout.edges, selected), kind);
+  if (shown) paint(layer, neighbourhood(shown.model.nodes, shown.layout.edges, selected), kind);
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;

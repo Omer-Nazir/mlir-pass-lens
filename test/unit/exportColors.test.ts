@@ -24,7 +24,7 @@ describe('exportColors', () => {
   it("has every theme colour a drawn graph uses, the extension's own at their defaults", () => {
     const page = graphHtml({ cspSource: '', nonce: '', scriptUri: '', view: '' });
     const rules = page.split('\n').filter((line) => line.startsWith('#graph '));
-    const drawn = [...rules, JSON.stringify(nodeColors('selected', 'dark'))].join('\n');
+    const drawn = [...rules, JSON.stringify(nodeColors({ role: 'selected' }, 'dark'))].join('\n');
     const used = new Set(
       [...drawn.matchAll(/var\((--vscode-[\w-]+)/g)]
         .map((m) => m[1]!)

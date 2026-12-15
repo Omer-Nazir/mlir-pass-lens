@@ -13,6 +13,7 @@ import {
   producerPoints,
 } from '../nav/dataflow';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
+import { nodeTint, type Tint } from '../nav/nodeTint';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit, whileLoop } from '../ssa/regionExit';
@@ -38,6 +39,8 @@ export interface GraphNode {
   /** A region op that can be opened (`closed`) or closed again (`open`). */
   region: 'closed' | 'open' | undefined;
   focus: boolean;
+  /** How the navigation view colours it: its role to the focus, and its level. */
+  tint: Tint;
   traced: boolean;
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
   summary: string;
@@ -109,6 +112,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       expanded: ways.filter((way) => isExpanded(state, node, way)),
       region: state.opened.has(id) ? 'open' : canOpenRegion(state, node) ? 'closed' : undefined,
       focus: id === focusKey,
+      tint: nodeTint(graph, state, node),
       traced: traced?.has(id) ?? false,
       summary: summary(graph, node),
       types: definedTyped(graph, node),

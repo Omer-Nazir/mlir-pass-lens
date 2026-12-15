@@ -132,9 +132,12 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   that captures it; dash-dotted edges carry data through a memref buffer
   (see below). After a change, nodes that moved glide to their new
   place and new ones fade in (up to 1,000 nodes, and not with reduced
-  motion). Drag to pan, scroll to zoom. The selected node is green, its
-  producers blue and its consumers orange; everything else is uncoloured.
-  At first the focus is selected. Click a node to select it: if the
+  motion). Drag to pan, scroll to zoom. The selected node is green.
+  At first that is the focus, and the other nodes have the navigation view's
+  colours: producers blue, consumers orange and loop nodes purple, fading with
+  each step from the focus, and related ops uncoloured. Click a node to select
+  it: only its direct producers (blue) and consumers (orange) are coloured
+  then, and the focus keeps a green outline; if the
   navigation view is visible beside the graph, its cursor goes to the node;
   otherwise a panel below the graph shows the node's code and the alias
   definitions it uses. Click empty space to select the focus again. Hover a

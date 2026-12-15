@@ -58,6 +58,31 @@ describe('graphModel', () => {
     ]);
   });
 
+  it('tints nodes as the navigation view does: role and level from the focus', () => {
+    const FORK = [
+      'func.func @f(%a: f32) -> f32 {', // 0
+      '  %0 = arith.negf %a : f32', // 1
+      '  %1 = arith.addf %0, %0 : f32', // 2
+      '  %2 = arith.mulf %0, %0 : f32', // 3
+      '  %3 = arith.subf %1, %1 : f32', // 4
+      '  return %3 : f32', // 5
+      '}',
+    ];
+    const { graph, state } = setup(FORK, 2, 3); // %1
+    const both = all(graph, all(graph, state, 'producers'), 'consumers');
+    // %0's other user, %2, is only related to the focus.
+    const wide = expandConsumers(graph, both, targetAt(graph, 1, 3)!);
+    const tints = graphModel(graph, wide).nodes.map((n) => [n.label, n.tint]);
+    expect(Object.fromEntries(tints)).toEqual({
+      '%a': { role: 'producer', level: 2 },
+      '%0 = arith.negf': { role: 'producer', level: 1 },
+      '%1 = arith.addf': { role: 'focus', level: undefined },
+      '%2 = arith.mulf': { role: 'related', level: undefined },
+      '%3 = arith.subf': { role: 'consumer', level: 1 },
+      'func.return': { role: 'consumer', level: 2 },
+    });
+  });
+
   it('offers only the ways a node can be expanded, and says which are', () => {
     const { graph, state } = setup(CHAIN, 2, 3);
     const model = graphModel(graph, all(graph, state, 'producers'));

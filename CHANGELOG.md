@@ -56,6 +56,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   The `mlirPassLens.relatedBackground` and `mlirPassLens.relatedForeground`
   theme colours still set them
   ([#29](https://github.com/omernazir-10xe/mlir-pass-lens/issues/29)).
+- While the focus is selected, the graph has the navigation view's colours:
+  every producer, consumer and loop node of the focus, fading with its level,
+  where only the direct producers and consumers were coloured. Selecting
+  another node still colours only its direct ones, and the focus now keeps a
+  green outline meanwhile
+  ([#37](https://github.com/omernazir-10xe/mlir-pass-lens/issues/37)).
 
 ### Fixed
 
