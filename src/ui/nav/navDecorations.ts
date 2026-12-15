@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { Badge, ChainTint, LineStyles } from '../../core/nav/lineStyles';
+import type { Badge, ChainTint, LineStyles, LineTint } from '../../core/nav/lineStyles';
 import type { Tint } from '../../core/nav/nodeTint';
 import { gapSummary } from '../../core/nav/render';
 import { tipColumn } from '../../core/nav/tipColumn';
@@ -25,6 +25,13 @@ const TINTS: Tint[] = [
     ).flat(),
   ),
 ];
+
+/** The tint whose colours a line has: a selected node the focus's. */
+function colored(tint: LineTint): Tint {
+  const { role, level, steps } = tint;
+  if (role === 'selected') return { role: 'focus', level: undefined };
+  return { role, level, ...(steps && { steps }) };
+}
 
 function tintKey(tint: Tint): string {
   return hasLevel(tint.role) ? `${tint.role}:${tintShade(tint.level, tint.steps)}` : tint.role;
@@ -124,6 +131,14 @@ export class NavDecorations implements vscode.Disposable {
     overviewRulerColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
     overviewRulerLane: vscode.OverviewRulerLane.Left,
   });
+  /** The focus while another op is selected. */
+  private readonly outlined = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    outline: '1px solid',
+    outlineColor: new vscode.ThemeColor('mlirPassLens.focusForeground'),
+    overviewRulerColor: new vscode.ThemeColor('mlirPassLens.focusForeground'),
+    overviewRulerLane: vscode.OverviewRulerLane.Center,
+  });
   private readonly useSiteName = vscode.window.createTextEditorDecorationType({
     textDecoration: 'underline',
   });
@@ -134,10 +149,12 @@ export class NavDecorations implements vscode.Disposable {
   /** The `⋯ 42 lines` summary after the line a gap folds under. */
   private readonly gapSummary = vscode.window.createTextEditorDecorationType({});
 
+  /** `base`: the styles without a selection, whose badges keep their room, so selecting moves no text. */
   apply(
     editor: vscode.TextEditor,
     styles: LineStyles,
     gaps: readonly { line: number; end: number }[],
+    base = styles,
   ): void {
     const doc = editor.document;
     const whole = (line: number) => new vscode.Range(line, 0, line, 0);
@@ -147,11 +164,16 @@ export class NavDecorations implements vscode.Disposable {
     };
     this.line.set(
       editor,
-      [...styles.roleLines].map(([line, tint]) => [tint, whole(line)]),
+      [...styles.roleLines].flatMap(([line, tint]) =>
+        tint.dull ? [] : [[colored(tint), whole(line)] as [Tint, vscode.Range]],
+      ),
     );
     this.regionBar.set(
       editor,
-      [...styles.regionBars].map(([line, tint]) => [tint, whole(line)]),
+      [...styles.regionBars].map(([line, tint]) => [
+        tint.dull ? { role: 'related', level: undefined } : colored(tint),
+        whole(line),
+      ]),
     );
     // One marker per line, however many captured names it has.
     const markers = new Map(styles.useSites.map((u) => [u.line, u.role]));
@@ -161,23 +183,22 @@ export class NavDecorations implements vscode.Disposable {
     );
     const neutral = new vscode.ThemeColor('editorInlayHint.foreground');
     // Each line's badge: its op's, else its closest argument's.
-    const column = new Map<number, ChainTint & Partial<Badge>>(styles.argumentSummaries);
-    for (const [line, badge] of styles.badges) column.set(line, badge);
+    const column = badgeColumn(styles);
     // One slot as wide as the widest badge and a space, on every line, so
     // the badges line up and so does the IR after them.
-    const chars = Math.max(...[...column.values()].map((b) => badgeText(b).length), 1) + 1;
+    const chars = widestBadge([...column.values(), ...badgeColumn(base).values()]) + 1;
     const width = `${chars}ch`;
     const badges: vscode.DecorationOptions[] = [];
     for (const [line, badge] of column) {
       if (line >= doc.lineCount) continue;
       const op = styles.badges.get(line);
-      const css = op && clickable(op) ? 'cursor: pointer' : chainEndBar(badge);
+      const css = op === badge && clickable(op) ? 'cursor: pointer' : chainEndBar(badge);
       badges.push({
         range: whole(line),
-        renderOptions: tinted(badge, (_, color) => ({
+        renderOptions: tinted(colored(badge), (_, color) => ({
           before: {
             contentText: badgeText(badge),
-            color,
+            color: badge.dull && !badge.outlined ? neutral : color,
             width,
             fontWeight: 'bold',
             // The only way to give decoration text a pointer or a bar: CSS after `none;`.
@@ -213,6 +234,7 @@ export class NavDecorations implements vscode.Disposable {
       styles.useSites.map((u) => new vscode.Range(u.line, u.start, u.line, u.end)),
     );
     editor.setDecorations(this.context, [...styles.context].map(whole));
+    editor.setDecorations(this.outlined, [...styles.outlined].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
     this.applyGapSummaries(editor, gaps);
   }
@@ -248,6 +270,7 @@ export class NavDecorations implements vscode.Disposable {
       this.badge,
       this.tip,
       this.trace,
+      this.outlined,
       this.useSiteName,
       this.context,
       this.gapSummary,
@@ -257,9 +280,26 @@ export class NavDecorations implements vscode.Disposable {
   }
 }
 
+/**
+ * Each line's badge: its op's, else its closest argument's; or the argument's
+ * when a selection is about that and not about the op.
+ */
+function badgeColumn(styles: LineStyles): Map<number, ChainTint & Partial<Badge>> {
+  const column = new Map<number, ChainTint & Partial<Badge>>(styles.argumentSummaries);
+  for (const [line, badge] of styles.badges) {
+    const argument = column.get(line);
+    if (!argument || !badge.dull || argument.dull) column.set(line, badge);
+  }
+  return column;
+}
+
+function widestBadge(badges: readonly ChainTint[]): number {
+  return badges.reduce((widest, badge) => Math.max(widest, badgeText(badge).length), 1);
+}
+
 /** Whether clicking a badge expands or collapses its op: a producer, consumer or loop node with somewhere to go. */
 export function clickable(badge: ChainTint): boolean {
-  return hasLevel(badge.role) && !badge.chainEnd;
+  return hasLevel(badge.role) && !badge.chainEnd && !badge.beyond;
 }
 
 /** Lines per blank-slot decoration type: an update sets again only the chunks it changes. */

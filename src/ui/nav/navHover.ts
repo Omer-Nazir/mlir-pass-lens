@@ -55,6 +55,7 @@ const COMMANDS = [
   'mlirPassLens.focusHere',
   'mlirPassLens.openInGraph',
   'mlirPassLens.hide',
+  'mlirPassLens.toggleSelect',
   'mlirPassLens.openRegion',
   'mlirPassLens.closeRegion',
   'mlirPassLens.goToDefinitionAt',
@@ -134,6 +135,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
           view.state.focus
             ? link('Trace', 'mlirPassLens.traceToFocus', at)
             : link('Graph', 'mlirPassLens.openInGraph', at),
+          selectLink(view, target.node, at),
         ].join(' · '),
       );
     }
@@ -174,7 +176,7 @@ function appendMemory(md: vscode.MarkdownString, view: NavView, node: Node): voi
  * Focus · Trace · Hide`: the producers of the op, the consumers of this
  * result, each offered as whichever of expand and collapse applies. The
  * focus itself has only the first two, and Graph. Before there is a focus,
- * Graph takes Trace's place.
+ * Graph takes Trace's place. Select is on all of them.
  */
 function appendMenu(
   md: vscode.MarkdownString,
@@ -223,12 +225,18 @@ function appendMenu(
     if (focus) links.push(link('Trace', 'mlirPassLens.traceToFocus', at));
     else links.push(link('Graph', 'mlirPassLens.openInGraph', at));
     links.push(link('Hide', 'mlirPassLens.hide', at));
-  }
-  if (!applicable.notFocus) links.push(link('Graph', 'mlirPassLens.openInGraph', at));
+  } else links.push(link('Graph', 'mlirPassLens.openInGraph', at));
+  links.push(selectLink(view, target.node, at));
   const region = regionLink(view, target.node, at);
   if (region) links.push(region);
   md.appendMarkdown(links.join(' · '));
   if (!applicable.notFocus) appendLevels(md, view, target, at);
+}
+
+/** Select, or Unselect on the selected node. */
+function selectLink(view: NavView, node: Node, at: HoverPosition): string {
+  const title = view.selection?.id === nodeKey(node) ? 'Unselect' : 'Select';
+  return link(title, 'mlirPassLens.toggleSelect', at);
 }
 
 /** `Open region (N ops)` or `Close region`, whichever applies to the node. */

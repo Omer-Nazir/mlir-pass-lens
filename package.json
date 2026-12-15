@@ -310,6 +310,11 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.toggleSelect",
+        "title": "Select / Unselect",
+        "category": "MLIR Pass Lens"
+      },
+      {
         "command": "mlirPassLens.openRegion",
         "title": "Open Region",
         "category": "MLIR Pass Lens"
@@ -596,6 +601,10 @@
         },
         {
           "command": "mlirPassLens.hide",
+          "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.toggleSelect",
           "when": "resourceScheme == mlir-pass-lens-nav"
         },
         {
@@ -973,24 +982,29 @@
           "group": "3_focus@1"
         },
         {
-          "command": "mlirPassLens.openInGraph",
+          "command": "mlirPassLens.toggleSelect",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.onNode",
           "group": "3_focus@2"
         },
         {
+          "command": "mlirPassLens.openInGraph",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.onNode",
+          "group": "3_focus@3"
+        },
+        {
           "command": "mlirPassLens.hide",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus",
-          "group": "3_focus@3"
+          "group": "3_focus@4"
         },
         {
           "command": "mlirPassLens.openInNewView",
           "when": "resourceScheme == mlir-pass-lens-nav",
-          "group": "3_focus@4"
+          "group": "3_focus@5"
         },
         {
           "command": "mlirPassLens.resetView",
           "when": "resourceScheme == mlir-pass-lens-nav",
-          "group": "3_focus@5"
+          "group": "3_focus@6"
         },
         {
           "command": "mlirPassLens.collapseIr",
@@ -1344,6 +1358,11 @@
       {
         "command": "mlirPassLens.focusHere",
         "key": "enter",
+        "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
+      },
+      {
+        "command": "mlirPassLens.toggleSelect",
+        "key": "space",
         "when": "resourceScheme == mlir-pass-lens-nav && editorTextFocus"
       },
       {

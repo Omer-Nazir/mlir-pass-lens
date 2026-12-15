@@ -47,6 +47,7 @@ export class GraphPanels implements vscode.Disposable {
         this.activePanel()?.stepHistory('redo'),
       ),
       navigation.onDidUpdateView((view) => this.panels.get(view)?.update()),
+      navigation.onDidSelect((view) => this.panels.get(view)?.showSelection()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
       vscode.window.registerWebviewPanelSerializer(GRAPH_VIEW_TYPE, {
         deserializeWebviewPanel: (panel, state) => this.restore(panel, state),

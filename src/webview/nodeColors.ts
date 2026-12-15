@@ -1,5 +1,5 @@
 import { levelColors, tintShade } from '../ui/nav/levelColors';
-import type { Mark } from './selection';
+import type { Mark } from '../core/nav/selection';
 
 export type ThemeKind = 'dark' | 'light';
 

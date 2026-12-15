@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tint } from '../../src/core/nav/nodeTint';
-import { clicked, neighbourhood } from '../../src/webview/selection';
+import { clicked, neighbourhood } from '../../src/core/nav/selection';
 
 const EDGES = [
   { source: 'a', target: 'b' },

@@ -4,11 +4,26 @@ import { consumerNeighbours, type Node, nodeKey, producerNeighbours, type Role }
 import { argumentLabels } from './argumentLabels';
 import { type NavState, traceOf } from './navState';
 import { nodeTint, type Tint, type TintRole } from './nodeTint';
+import { nodeLines } from './nodeLines';
 import type { RenderedView } from './render';
 import type { ViewLines } from './viewLines';
 
+/**
+ * How a node's lines are coloured: its tint, unless a selection or a trace
+ * decides the colours.
+ */
+export interface LineTint extends Omit<Tint, 'role'> {
+  role: TintRole | 'selected';
+  /** Not among the nodes the colours are about: its badge is grey, its lines plain. */
+  dull?: boolean;
+  /** The focus while another node is selected: its lines get an outline in its colour. */
+  outlined?: boolean;
+  /** Not one of the view's nodes: there is nothing of it to expand. */
+  beyond?: boolean;
+}
+
 /** A badge's tint, and whether the way it points (▲ producers, ▼ consumers) leads nowhere. */
-export interface ChainTint extends Tint {
+export interface ChainTint extends LineTint {
   /** A producer with no producers at all, or a consumer with no consumers. */
   chainEnd: boolean;
 }
@@ -24,19 +39,27 @@ export interface Span {
   end: number;
 }
 
+/** The nodes a selection marks and the view doesn't show, and how every node is coloured for it. */
+export interface Emphasis {
+  beyond: readonly Node[];
+  tintOf: (node: Node) => LineTint;
+}
+
 /** How each document line of a view is styled. All lines are document lines. */
 export interface LineStyles {
   /** Line background in the role's colour, for lines that show an op. */
-  roleLines: Map<number, Tint>;
+  roleLines: Map<number, LineTint>;
   /** Lines that get the role badge before the text (an op's first line). */
   badges: Map<number, Badge>;
   /** Block arguments: badge and name; their lines are in `roleLines`. */
   argumentBadges: (Span & ChainTint)[];
   /** Lines declaring arguments: the closest of them to the focus, for the line's own badge. */
   argumentSummaries: Map<number, ChainTint>;
+  /** Lines of the focus while another node is selected. */
+  outlined: Set<number>;
   context: Set<number>;
   /** Body lines of visible region ops, in the owner's tint. */
-  regionBars: Map<number, Tint>;
+  regionBars: Map<number, LineTint>;
   useSites: (Span & { role: Role })[];
   /** Lines of traced ops: they get the trace outline. */
   traceLines: Set<number>;
@@ -49,6 +72,10 @@ export function lineStyles(
   state: NavState,
   lines: ViewLines,
   rendered: RenderedView,
+  { beyond, tintOf }: Emphasis = {
+    beyond: [],
+    tintOf: (node) => nodeTint(graph, state, node),
+  },
 ): LineStyles {
   const doc = (line: number): number | undefined => rendered.docLineOf.get(line);
   const styles: LineStyles = {
@@ -56,6 +83,7 @@ export function lineStyles(
     badges: new Map(),
     argumentBadges: [],
     argumentSummaries: new Map(),
+    outlined: new Set(),
     context: new Set(),
     regionBars: new Map(),
     useSites: [],
@@ -66,15 +94,19 @@ export function lineStyles(
   const seen = new Set<string>();
   const barOwners = new Map<number, number>();
   /** The lines that declare arguments (all of a signature or block label), in the strongest tint there. */
-  const argumentLines = new Map<number, Tint>();
-  for (const [line, node] of lines.nodeLines) {
+  const argumentLines = new Map<number, LineTint>();
+  const onLines = new Map(lines.nodeLines);
+  for (const node of beyond)
+    for (const line of nodeLines(node)) if (!onLines.has(line)) onLines.set(line, node);
+  for (const [line, node] of onLines) {
     const key = nodeKey(node);
-    const tint = nodeTint(graph, state, node);
+    const tint = tintOf(node);
     const at = doc(line);
     if (at === undefined) continue;
     // Off the data's path through an opened region: shown, but not marked.
     if (node.kind === 'argument' || tint.role === 'plain') continue;
     styles.roleLines.set(at, tint);
+    if (tint.outlined) styles.outlined.add(at);
     if (line === node.op.startLine) {
       // A loop node's badge expands both ways, so it counts as expanded once both are.
       const ways: BadgeWay[] =
@@ -93,12 +125,12 @@ export function lineStyles(
       addRegionBars(styles, barOwners, node, tint, doc);
     }
   }
-  for (const node of lines.arguments) {
+  for (const node of [...lines.arguments, ...beyond]) {
     if (node.kind !== 'argument') continue;
     const span = node.value.span;
     const spanLine = doc(span.line);
     if (spanLine === undefined) continue;
-    const tint = nodeTint(graph, state, node);
+    const tint = tintOf(node);
     if (tint.role === 'plain') continue;
     const chainEnd = isChainEnd(graph, node, tint.role);
     styles.argumentBadges.push({
@@ -111,6 +143,7 @@ export function lineStyles(
     for (const line of headerLines(node.value)) {
       const lineAt = doc(line);
       if (lineAt === undefined) continue;
+      if (tint.outlined) styles.outlined.add(lineAt);
       const there = argumentLines.get(lineAt);
       if (!there || stronger(tint, there)) argumentLines.set(lineAt, tint);
     }
@@ -121,9 +154,10 @@ export function lineStyles(
     const there = styles.argumentSummaries.get(badge.line);
     if (!there || stronger(badge, there)) styles.argumentSummaries.set(badge.line, badge);
   }
-  // An op's own tint on the line wins over its arguments'.
+  // An op's own tint on the line wins over its arguments', unless the colours aren't about it.
   for (const [line, tint] of argumentLines) {
-    if (!styles.roleLines.has(line)) styles.roleLines.set(line, tint);
+    const own = styles.roleLines.get(line);
+    if (!own || (own.dull && !tint.dull)) styles.roleLines.set(line, tint);
   }
   for (const line of lines.context) {
     const at = doc(line);
@@ -132,9 +166,14 @@ export function lineStyles(
   for (const site of lines.useSites) {
     const at = doc(site.line);
     if (at === undefined) continue;
-    const { role } = nodeTint(graph, state, { kind: 'op', op: site.owner });
+    const { role, dull } = tintOf({ kind: 'op', op: site.owner });
     if (role === 'plain') continue;
-    styles.useSites.push({ line: at, start: site.start, end: site.end, role });
+    styles.useSites.push({
+      line: at,
+      start: site.start,
+      end: site.end,
+      role: dull ? 'related' : role === 'selected' ? 'focus' : role,
+    });
   }
   const traced = traceOf(graph, state)?.nodes;
   if (traced) {
@@ -151,7 +190,7 @@ export function lineStyles(
 }
 
 /** Whether a producer has no producers at all, or a consumer no consumers, in the whole IR. */
-export function isChainEnd(graph: SsaGraph, node: Node, role: TintRole): boolean {
+export function isChainEnd(graph: SsaGraph, node: Node, role: LineTint['role']): boolean {
   if (role === 'producer') return producerNeighbours(graph, node).length === 0;
   if (role === 'consumer') return consumerNeighbours(graph, node).length === 0;
   // A loop node has both, being on a cycle through the focus.
@@ -182,9 +221,11 @@ function headerLines(value: Value): number[] {
   return [line];
 }
 
-/** The focus first, then the fewest steps from it. */
-function stronger(a: Tint, b: Tint): boolean {
-  const rank = (t: Tint) => (t.role === 'focus' ? -1 : (t.level ?? Number.POSITIVE_INFINITY));
+/** What the colours are about first; then the selected node, the focus, and the fewest steps from it. */
+function stronger(a: LineTint, b: LineTint): boolean {
+  if (Boolean(a.dull) !== Boolean(b.dull)) return !a.dull;
+  const rank = (t: LineTint) =>
+    t.role === 'selected' ? -2 : t.role === 'focus' ? -1 : (t.level ?? Number.POSITIVE_INFINITY);
   return rank(a) < rank(b);
 }
 
@@ -193,7 +234,7 @@ function addRegionBars(
   styles: LineStyles,
   owners: Map<number, number>,
   node: Node & { kind: 'op' },
-  tint: Tint,
+  tint: LineTint,
   doc: (line: number) => number | undefined,
 ): void {
   const op = node.op;

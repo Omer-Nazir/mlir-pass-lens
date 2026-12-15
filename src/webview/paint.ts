@@ -1,5 +1,5 @@
 import { FOCUS_FOREGROUND, nodeColors, type ThemeKind } from './nodeColors';
-import type { Neighbourhood } from './selection';
+import type { Neighbourhood } from '../core/nav/selection';
 
 /**
  * Colours a drawn graph by the selection: the selected node, the nodes it

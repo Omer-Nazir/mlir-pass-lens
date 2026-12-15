@@ -40,6 +40,7 @@ import {
   sameState,
   visibleNodes,
 } from '../../core/nav/navState';
+import { type Selection, toggled } from '../../core/nav/selection';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { loadState } from '../../core/nav/savedState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -142,6 +143,10 @@ export class Navigation implements vscode.Disposable {
   /** A view got a new state (or, after a source edit, a new graph). */
   readonly onDidUpdateView = this.updated.event;
 
+  private readonly selected = new vscode.EventEmitter<NavView>();
+  /** Another op was selected in a view, from the view itself. */
+  readonly onDidSelect = this.selected.event;
+
   constructor(
     private readonly session: Session,
     workspaceState: vscode.Memento,
@@ -153,6 +158,7 @@ export class Navigation implements vscode.Disposable {
     this.disposables.push(
       this.documents,
       this.updated,
+      this.selected,
       this.decorations,
       this.argumentHints,
       vscode.languages.registerInlayHintsProvider({ scheme: NAV_SCHEME }, this.argumentHints),
@@ -227,6 +233,10 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) => {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.traceToFocus(from));
+      }),
+      vscode.commands.registerCommand('mlirPassLens.toggleSelect', (from?: HoverPosition) => {
+        const view = this.viewAt(from);
+        if (view) return this.fromHover(from, () => this.toggleSelect(view, from));
       }),
       vscode.commands.registerCommand('mlirPassLens.nextConnection', (from?: HoverPosition) => {
         const view = this.viewAt(from);
@@ -305,6 +315,39 @@ export class Navigation implements vscode.Disposable {
       const state = target && action(view, target);
       return state && { state };
     });
+  }
+
+  /**
+   * Select / Unselect: the op (or argument) at `from`, else at the cursor: the
+   * one the line shows, also when the cursor is on an operand. On no op, the
+   * selection goes.
+   */
+  private toggleSelect(view: NavView, from?: HoverPosition): Promise<void> {
+    return this.enqueue(view, () => {
+      const target = this.targetIn(view, from);
+      const { focus } = view.state;
+      this.applySelection(
+        view,
+        target && toggled(view.selection, nodeKey(target.node), focus && nodeKey(focus.node)),
+      );
+      this.selected.fire(view);
+      return Promise.resolve();
+    });
+  }
+
+  /** A node was selected in a view's graph, which shows it already. */
+  select(view: NavView, selection: Selection): Promise<void> {
+    return this.enqueue(view, () => {
+      this.applySelection(view, selection);
+      return Promise.resolve();
+    });
+  }
+
+  /** Only colours change: not the state, so there is nothing to undo, save or fold. */
+  private applySelection(view: NavView, selection: Selection | undefined): void {
+    view.select(selection);
+    const editor = this.editorOf(view);
+    if (editor) this.decorate(editor);
   }
 
   /** A click on an op's ▲ or ▼ badge expands that op's producers or consumers, or collapses them. */
@@ -1098,7 +1141,8 @@ export class Navigation implements vscode.Disposable {
   private decorate(editor: vscode.TextEditor): void {
     const view = this.viewOf(editor);
     if (view?.shows(editor.document)) {
-      this.decorations.apply(editor, view.styles, view.folds.closed(view.foldedGaps));
+      const gaps = view.folds.closed(view.foldedGaps);
+      this.decorations.apply(editor, view.styles, gaps, view.baseStyles);
       this.argumentHints.refresh();
     }
   }

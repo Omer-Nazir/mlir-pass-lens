@@ -176,6 +176,7 @@ describe('package.json contributions', () => {
         'ctrl+z',
         'enter',
         'f12',
+        'space',
       ].sort(),
     );
   });

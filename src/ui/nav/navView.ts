@@ -1,9 +1,14 @@
 import type * as vscode from 'vscode';
+import { emphasisOf } from '../../core/nav/emphasis';
 import { History } from '../../core/nav/history';
 import { type LineStyles, lineStyles } from '../../core/nav/lineStyles';
 import type { NavState } from '../../core/nav/navState';
 import type { RenderedView } from '../../core/nav/render';
+import { keptSelection } from '../../core/nav/selectedNodes';
+import type { Selection } from '../../core/nav/selection';
 import { layoutView, type ViewLines } from '../../core/nav/viewLines';
+import { nodeKey } from '../../core/nav/dataflow';
+import type { SsaGraph } from '../../core/ssa/graph';
 import type { GraphCache } from '../../core/ssa/graphCache';
 import type { GapFolds } from './gapFolds';
 
@@ -34,6 +39,8 @@ export class NavView {
   refreshPending = false;
   /** Lines the view doesn't show are folded into gaps; otherwise all IR shows, as when it opens. */
   collapsed = false;
+  /** The op the colours are about, here and in the graph; none: the focus, with all its producers and consumers. */
+  private selected: Selection | undefined;
 
   constructor(
     readonly uri: vscode.Uri,
@@ -52,11 +59,30 @@ export class NavView {
   /** Applies a state; returns whether the document text changed (only switching modes does). */
   setState(state: NavState): boolean {
     const text = this.rendered.text;
+    // After a source edit the graph is a new one, where node keys mean other nodes.
+    this.selected =
+      this.graph === this.renderedGraph
+        ? keptSelection(this.graph, this.state, state, this.selected)
+        : undefined;
     this.state = state;
     this.rendered = this.render();
     const changed = this.rendered.text !== text;
     if (changed) this.shownVersion = undefined;
     return changed;
+  }
+
+  get selection(): Selection | undefined {
+    return this.selected;
+  }
+
+  /** Selects a node; the focus with everything is no selection. Changes only the colours. */
+  select(selection: Selection | undefined): void {
+    const { focus } = this.state;
+    const isDefault =
+      selection?.id === undefined ||
+      (!selection.direct && focus !== undefined && selection.id === nodeKey(focus.node));
+    this.selected = isDefault ? undefined : selection;
+    this.restyle();
   }
 
   /** Whether the editor's document shows the current rendering. */
@@ -75,11 +101,23 @@ export class NavView {
   /** Why each line is shown; read by decorations and hovers. */
   lines!: ViewLines;
   styles!: LineStyles;
+  /** The styles without the selection. */
+  baseStyles!: LineStyles;
+  private renderedGraph!: SsaGraph;
 
   private render(): RenderedView {
     const { lines, rendered } = layoutView(this.graph, this.state);
     this.lines = lines;
-    this.styles = lineStyles(this.graph, this.state, lines, rendered);
+    this.renderedGraph = this.graph;
+    this.baseStyles = lineStyles(this.graph, this.state, lines, rendered);
+    this.restyle(rendered);
     return rendered;
+  }
+
+  private restyle(rendered = this.rendered): void {
+    const emphasis = emphasisOf(this.graph, this.state, this.selected);
+    this.styles = emphasis
+      ? lineStyles(this.graph, this.state, this.lines, rendered, emphasis)
+      : this.baseStyles;
   }
 }

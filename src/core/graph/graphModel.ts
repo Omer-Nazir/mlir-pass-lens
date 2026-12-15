@@ -98,7 +98,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
   const visible = visibleNodes(graph, state);
   const traced = traceOf(graph, state)?.nodes;
   const focusKey = state.focus && nodeKey(state.focus.node);
-  const ordered = [...visible.values()].sort((a, b) => nodeLine(a) - nodeLine(b) || order(a, b));
+  const ordered = inOrder(visible);
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
@@ -127,6 +127,19 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     };
   });
 
+  return { nodes, edges: edgesOf(graph, visible, ordered) };
+}
+
+/** The data flow between the nodes a view shows, as its graph draws it. */
+export function dataFlowEdges(graph: SsaGraph, visible: ReadonlyMap<string, Node>): GraphEdge[] {
+  return edgesOf(graph, visible, inOrder(visible));
+}
+
+function edgesOf(
+  graph: SsaGraph,
+  visible: ReadonlyMap<string, Node>,
+  ordered: readonly Node[],
+): GraphEdge[] {
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
   const link = (
@@ -171,7 +184,12 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       link(id, nodeKey(nodeOfValue(result)), 'exit', result, exit.operands?.[i]),
     );
   }
-  return { nodes, edges };
+  return edges;
+}
+
+/** Source order. */
+function inOrder(visible: ReadonlyMap<string, Node>): Node[] {
+  return [...visible.values()].sort((a, b) => nodeLine(a) - nodeLine(b) || order(a, b));
 }
 
 /** Ops before arguments on a shared line, then by id: a stable order. */

@@ -8,7 +8,9 @@ import {
 } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
 import { nodeCode } from '../../core/graph/nodeCode';
+import { nodeKey } from '../../core/nav/dataflow';
 import { visibleNodes } from '../../core/nav/navState';
+import type { Selection } from '../../core/nav/selection';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { graphHtml } from './graphHtml';
@@ -87,7 +89,7 @@ export class GraphPanel implements vscode.Disposable {
           this.drawLarge = true;
           this.post();
         } else if (message?.type === 'select') {
-          void this.select(message.id);
+          void this.select({ id: message.id, direct: message.direct });
         } else if (message?.type === 'toggle') {
           void this.command(message.id, { kind: 'toggle', way: message.way });
         } else if (message?.type === 'act') {
@@ -111,10 +113,11 @@ export class GraphPanel implements vscode.Disposable {
   }
 
   /**
-   * A node was clicked: the navigation view shows it if it is visible beside
-   * the graph; otherwise the graph shows its code below the drawing.
+   * A node was clicked: the navigation view selects it too, and shows it if it
+   * is visible beside the graph; otherwise the graph shows its code below the drawing.
    */
-  private async select(id: string): Promise<void> {
+  private async select({ id, direct }: { id: string; direct: boolean }): Promise<void> {
+    await this.navigation.select(this.view, { id, direct });
     const uri = this.view.uri.toString();
     if (vscode.window.visibleTextEditors.some((e) => e.document.uri.toString() === uri)) {
       this.send({ type: 'code', code: undefined });
@@ -192,6 +195,19 @@ export class GraphPanel implements vscode.Disposable {
     if (this.ready) this.post();
   }
 
+  /** Another op was selected in the navigation view. */
+  showSelection(): void {
+    if (this.ready && !this.guarded) this.send({ type: 'selection', selection: this.selection() });
+  }
+
+  /** The view's selection, if the graph draws that node; else the focus. */
+  private selection(): Selection {
+    const { graph, state, selection } = this.view;
+    if (selection?.id !== undefined && visibleNodes(graph, state).has(selection.id))
+      return selection;
+    return { id: state.focus && nodeKey(state.focus.node), direct: false };
+  }
+
   /** The view as a graph, or past the limit only its size: the model itself is costly then. */
   private post(): void {
     const nodes = visibleNodes(this.view.graph, this.view.state).size;
@@ -200,7 +216,10 @@ export class GraphPanel implements vscode.Disposable {
       // Nothing will be drawn to export.
       this.exporting?.fail(NOT_DRAWN);
       this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT });
-    } else this.send({ type: 'show', model: graphModel(this.view.graph, this.view.state) });
+    } else {
+      const model = graphModel(this.view.graph, this.view.state);
+      this.send({ type: 'show', model, selection: this.selection() });
+    }
   }
 
   private send(message: ToWebview): void {

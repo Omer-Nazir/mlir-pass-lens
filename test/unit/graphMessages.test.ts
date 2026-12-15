@@ -26,11 +26,28 @@ const MODEL: GraphModel = {
   edges: [{ source: 'arg:0', target: 'op:1', kind: 'use', value: '%a', operand: undefined }],
 };
 
+const SELECTION = { id: 'op:3', direct: false };
+
 describe('graph messages', () => {
   it('accepts a model to show, also after a JSON round trip that drops undefined fields', () => {
-    expect(parseToWebview({ type: 'show', model: MODEL })).toEqual({ type: 'show', model: MODEL });
-    const json: unknown = JSON.parse(JSON.stringify({ type: 'show', model: MODEL }));
+    expect(parseToWebview({ type: 'show', model: MODEL, selection: SELECTION })).toEqual({
+      type: 'show',
+      model: MODEL,
+      selection: SELECTION,
+    });
+    const json: unknown = JSON.parse(
+      JSON.stringify({ type: 'show', model: MODEL, selection: SELECTION }),
+    );
     expect(parseToWebview(json)?.type).toBe('show');
+  });
+
+  it('accepts a selection, of no node where there is no focus', () => {
+    const message = { type: 'selection', selection: SELECTION };
+    expect(parseToWebview(message)).toEqual(message);
+    expect(parseToWebview({ type: 'selection', selection: { direct: false } })).toBeDefined();
+    expect(parseToWebview({ type: 'selection', selection: { id: 'op:3' } })).toBeUndefined();
+    expect(parseToWebview({ type: 'selection' })).toBeUndefined();
+    expect(parseToWebview({ type: 'show', model: MODEL })).toBeUndefined();
   });
 
   it('accepts a request for an export and a size warning', () => {
@@ -73,16 +90,20 @@ describe('graph messages', () => {
       { type: 'show', model: { nodes: [], edges: [{ source: 'a', target: 'b', kind: 'x' }] } },
     ]) {
       expect(parseToWebview(bad)).toBeUndefined();
+      if (typeof bad === 'object' && bad && 'model' in bad)
+        expect(parseToWebview({ ...bad, selection: SELECTION })).toBeUndefined();
     }
   });
 
   it('accepts ready, node clicks, draw anyway and the SVG from the webview and nothing else', () => {
     expect(parseFromWebview({ type: 'ready' })).toEqual({ type: 'ready' });
-    expect(parseFromWebview({ type: 'select', id: 'op:3' })).toEqual({
+    expect(parseFromWebview({ type: 'select', id: 'op:3', direct: false })).toEqual({
       type: 'select',
       id: 'op:3',
+      direct: false,
     });
-    expect(parseFromWebview({ type: 'select', id: 3 })).toBeUndefined();
+    expect(parseFromWebview({ type: 'select', id: 3, direct: false })).toBeUndefined();
+    expect(parseFromWebview({ type: 'select', id: 'op:3' })).toBeUndefined();
     const request = { target: 'svg', background: 'light' };
     const exported = { type: 'exported', ...request, data: '<svg/>' };
     expect(parseFromWebview(exported)).toEqual(exported);
@@ -93,7 +114,7 @@ describe('graph messages', () => {
     expect(parseFromWebview(failed)).toEqual(failed);
     expect(parseFromWebview({ type: 'exportFailed', ...request })).toBeUndefined();
     expect(parseFromWebview({ type: 'drawAnyway' })).toEqual({ type: 'drawAnyway' });
-    expect(parseFromWebview({ type: 'show', model: MODEL })).toBeUndefined();
+    expect(parseFromWebview({ type: 'show', model: MODEL, selection: SELECTION })).toBeUndefined();
     expect(parseFromWebview(42)).toBeUndefined();
   });
 
