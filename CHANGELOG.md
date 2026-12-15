@@ -62,6 +62,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   another node still colours only its direct ones, and the focus now keeps a
   green outline meanwhile
   ([#37](https://github.com/omernazir-10xe/mlir-pass-lens/issues/37)).
+- A node's tooltip in the graph starts with its navigation view badge and what
+  it means: `▲2  Producer, 2 steps before the focus`
+  ([#39](https://github.com/omernazir-10xe/mlir-pass-lens/issues/39)).
 
 ### Fixed
 

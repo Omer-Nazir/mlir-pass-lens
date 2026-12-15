@@ -133,6 +133,7 @@ In the graph:
 - Click a node to select it: it turns green, its direct producers blue and
   its direct consumers orange, and the navigation view's cursor goes to it.
   The focus keeps a green outline. Click empty space to go back to it.
+- Hover a node to read how many steps before or after the focus it is.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.

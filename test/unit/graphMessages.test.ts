@@ -13,6 +13,7 @@ const MODEL: GraphModel = {
       region: undefined,
       focus: true,
       tint: { role: 'focus', level: undefined },
+      loopLevels: undefined,
       traced: false,
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
@@ -59,6 +60,7 @@ describe('graph messages', () => {
       { type: 'show', model: { nodes: {}, edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, focus: 'yes' }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, tint: undefined }], edges: [] } },
+      { type: 'show', model: { nodes: [{ ...node, loopLevels: { producer: 1 } }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, tint: { role: 'blue' } }], edges: [] } },
       {
         type: 'show',

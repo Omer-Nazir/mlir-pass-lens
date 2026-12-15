@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import type { GraphNode } from '../../src/core/graph/graphModel';
 import { tooltipText, wayTooltip } from '../../src/webview/tooltipText';
+
+/** Not marked in the navigation view, so nothing about the focus. */
+const PLAIN = { tint: { role: 'plain', level: undefined }, loopLevels: undefined } as const;
+
+const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
+  tooltipText({ summary: 'op', types: [], tint, loopLevels });
 
 describe('tooltipText', () => {
   it('shows the summary, then each known type on its own line', () => {
     expect(
       tooltipText({
+        ...PLAIN,
         summary: '%5:2 = scf.for %i = %a to %b step %c iter_args(%x = %y, %z = %w)',
         types: [
           { name: '%5#0', type: 'tensor<4x8xf32>' },
@@ -18,7 +26,38 @@ describe('tooltipText', () => {
   });
 
   it('shows the summary alone when no type is known', () => {
-    expect(tooltipText({ summary: 'func.return', types: [] })).toBe('func.return');
+    expect(tooltipText({ ...PLAIN, summary: 'func.return', types: [] })).toBe('func.return');
+  });
+
+  it('starts with the badge and how far the node is from the focus', () => {
+    expect(standing({ role: 'focus', level: undefined })).toBe('◆  Focus\n\nop');
+    expect(standing({ role: 'producer', level: 2 })).toBe(
+      '▲2  Producer, 2 steps before the focus\n\nop',
+    );
+    expect(standing({ role: 'consumer', level: 1 })).toBe(
+      '▼1  Consumer, 1 step after the focus\n\nop',
+    );
+    expect(standing({ role: 'related', level: undefined })).toBe(
+      '◇  Related: neither a producer nor a consumer of the focus\n\nop',
+    );
+  });
+
+  it('gives a loop node its steps each way', () => {
+    expect(standing({ role: 'loop', level: 1 }, { producer: 2, consumer: 1 })).toBe(
+      '↻1  On a loop through the focus: 2 steps before it, 1 step after it\n\nop',
+    );
+    expect(standing({ role: 'loop', level: 1, steps: [2] })).toBe(
+      '↻1.2  On a loop through the focus\n\nop',
+    );
+  });
+
+  it('places a node in an opened region by the op the region belongs to', () => {
+    expect(standing({ role: 'consumer', level: 1, steps: [2] })).toBe(
+      '▼1.2  Consumer, in the region of an op 1 step after the focus\n\nop',
+    );
+    expect(standing({ role: 'producer', level: 0, steps: [1] })).toBe(
+      "▲0.1  Producer, in the focus's own region\n\nop",
+    );
   });
 
   it('says what a click on an arrow does', () => {

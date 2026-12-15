@@ -175,6 +175,7 @@ function isNode(v: unknown): v is GraphNode {
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
     typeof v['focus'] === 'boolean' &&
     isTint(v['tint']) &&
+    (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&
     typeof v['traced'] === 'boolean' &&
     typeof v['summary'] === 'string' &&
     Array.isArray(v['types']) &&
@@ -203,6 +204,10 @@ function isTint(v: unknown): v is Tint {
     (v['level'] === undefined || isCount(v['level'])) &&
     (v['steps'] === undefined || (Array.isArray(v['steps']) && v['steps'].every(isCount)))
   );
+}
+
+function isLoopLevels(v: unknown): boolean {
+  return isRecord(v) && isCount(v['producer']) && isCount(v['consumer']);
 }
 
 function isNodeCode(v: unknown): v is NodeCode {

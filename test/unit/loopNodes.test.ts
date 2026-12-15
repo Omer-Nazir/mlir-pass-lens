@@ -11,6 +11,7 @@ import {
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState } from '../../src/core/nav/navState';
 import { nodeTint } from '../../src/core/nav/nodeTint';
+import { graphModel } from '../../src/core/graph/graphModel';
 import { shownLevels } from '../../src/core/nav/shownLevels';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { badgeText } from '../../src/ui/nav/badgeText';
@@ -55,6 +56,14 @@ describe('loop nodes', () => {
     expect(roles.get(nodeKey(opAt(graph, 4)))).toBe('consumer'); // scf.yield
     expect(loopLevels(graph, focus, opAt(graph, 4))).toBeUndefined();
     expect(loopLevels(graph, focus, focus)).toBeUndefined();
+  });
+
+  it('gives the graph both levels of a loop node, and none of another', () => {
+    const graph = buildGraph(LOOP.join('\n'));
+    const { nodes } = graphModel(graph, initialState(graph, focusAt(graph, 2, 5)!)); // %m
+    const levels = (id: string) => nodes.find((n) => n.id === id)!.loopLevels;
+    expect(levels(nodeKey(opAt(graph, 3)))).toEqual({ producer: 2, consumer: 1 });
+    expect(levels(nodeKey(argNamed(graph, '%x')))).toBeUndefined();
   });
 
   it('keeps each way its own levels', () => {

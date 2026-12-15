@@ -11,6 +11,7 @@ const NODE: GraphNode = {
   region: undefined,
   focus: false,
   tint: { role: 'producer', level: 1 },
+  loopLevels: undefined,
   traced: false,
   summary: '',
   types: [],
