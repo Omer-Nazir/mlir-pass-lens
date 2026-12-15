@@ -5,7 +5,8 @@ import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './gr
 import type { NodeCode } from './nodeCode';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
-export type NodeAction = 'focusHere' | 'traceToFocus' | 'hide' | 'openRegion' | 'closeRegion';
+export type NodeAction =
+  'focusHere' | 'traceToFocus' | 'clearTrace' | 'hide' | 'openRegion' | 'closeRegion';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -123,6 +124,7 @@ function isBackground(value: unknown): value is ExportBackground {
 const ACTIONS: readonly unknown[] = [
   'focusHere',
   'traceToFocus',
+  'clearTrace',
   'hide',
   'openRegion',
   'closeRegion',

@@ -895,6 +895,8 @@ export class Navigation implements vscode.Disposable {
       }
       case 'traceToFocus':
         return this.traceToFocus(from);
+      case 'clearTrace':
+        return this.run(view, () => ({ state: clearTrace(view.state) }));
       default:
         return this.runAction(view, actions[command.kind]!, from);
     }
