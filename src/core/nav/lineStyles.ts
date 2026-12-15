@@ -63,7 +63,7 @@ export interface LineStyles {
   /** Body lines of visible region ops, in the owner's tint. */
   regionBars: Map<number, LineTint>;
   useSites: (Span & { role: Role })[];
-  /** Lines of traced ops: they get the trace outline. */
+  /** Lines of traced ops, marked in the scrollbar. */
   traceLines: Set<number>;
   /** Runs of document lines off the trace, faded while the colours are about it. */
   faded: { start: number; end: number }[];

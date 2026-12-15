@@ -48,7 +48,6 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .node-tint { stroke-width: 1; }
 #graph .selected .node-tint { stroke-width: 2; }
 #graph .faded { opacity: 0.35; }
-#graph .trace { fill: none; stroke: var(--vscode-mlirPassLens-traceOutline); stroke-width: 1.5; }
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
 #graph .edge-binding, #graph .edge-exit { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }

@@ -110,7 +110,7 @@ describe('trace and other actions', () => {
 });
 
 describe('trace display', () => {
-  it('outlines the lines of traced ops', async () => {
+  it('marks the lines of traced ops', async () => {
     const { layoutView } = await import('../../src/core/nav/viewLines');
     const { lineStyles } = await import('../../src/core/nav/lineStyles');
     const state = directedTrace(start(8), node(2)); // focus %6, trace %0

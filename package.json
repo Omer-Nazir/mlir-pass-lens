@@ -1286,7 +1286,7 @@
       },
       {
         "id": "mlirPassLens.traceOutline",
-        "description": "Navigation view: outline around traced ops.",
+        "description": "Navigation view: traced ops in the scrollbar.",
         "defaults": {
           "dark": "#4ec9b0",
           "light": "#16825d",

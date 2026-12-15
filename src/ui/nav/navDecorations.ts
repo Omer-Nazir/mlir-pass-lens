@@ -123,11 +123,9 @@ export class NavDecorations implements vscode.Disposable {
   private readonly tip = vscode.window.createTextEditorDecorationType({});
   /** The empty badge slot on lines without a badge. */
   private readonly blanks = new BlankSlots();
+  /** The trace's ops in the scrollbar, in a lane of their own beside their roles. */
   private readonly trace = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
-    outline: '1px solid',
-    outlineColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
-    // A lane of its own: the trace's ops are marked beside their roles.
     overviewRulerColor: new vscode.ThemeColor('mlirPassLens.traceOutline'),
     overviewRulerLane: vscode.OverviewRulerLane.Left,
   });

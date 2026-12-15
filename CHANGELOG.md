@@ -36,7 +36,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 ### Changed
 
 - While there is a trace, everything off it loses its colour and fades, in the
-  navigation view and the graph. Selecting an op shows that op's colours
+  navigation view and the graph. The outline around traced ops is gone; the
+  scrollbar still marks them. Selecting an op shows that op's colours
   instead until it is unselected
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - _Open in Graph_ on the focus keeps the view's trace
