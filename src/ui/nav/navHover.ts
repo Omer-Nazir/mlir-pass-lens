@@ -173,8 +173,8 @@ function appendMemory(md: vscode.MarkdownString, view: NavView, node: Node): voi
  * How the op was reached from the focus, then `▲ Expand · ▼ Collapse ·
  * Focus · Trace · Hide`: the producers of the op, the consumers of this
  * result, each offered as whichever of expand and collapse applies. The
- * focus itself has only the first two. Before there is a focus, Graph
- * takes Trace's place.
+ * focus itself has only the first two, and Graph. Before there is a focus,
+ * Graph takes Trace's place.
  */
 function appendMenu(
   md: vscode.MarkdownString,
@@ -224,6 +224,7 @@ function appendMenu(
     else links.push(link('Graph', 'mlirPassLens.openInGraph', at));
     links.push(link('Hide', 'mlirPassLens.hide', at));
   }
+  if (!applicable.notFocus) links.push(link('Graph', 'mlirPassLens.openInGraph', at));
   const region = regionLink(view, target.node, at);
   if (region) links.push(region);
   md.appendMarkdown(links.join(' · '));

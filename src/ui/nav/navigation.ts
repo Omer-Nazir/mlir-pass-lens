@@ -625,11 +625,20 @@ export class Navigation implements vscode.Disposable {
     const view = this.viewAt(from);
     if (view) {
       const hadFocus = view.state.focus !== undefined;
-      if (!this.targetIn(view, from)) {
+      const target = this.targetIn(view, from);
+      if (!target) {
         void vscode.window.showInformationMessage('Put the cursor on an SSA value or an op first.');
         return undefined;
       }
-      await this.fromHover(from, () => this.runAction(view, focusAction, from));
+      // Already the focus: focusing it again would only drop the trace.
+      const { focus } = view.state;
+      const isFocus =
+        focus !== undefined &&
+        nodeKey(focus.node) === nodeKey(target.node) &&
+        focus.value === focusOfTarget(view.graph, target).value;
+      await this.fromHover(from, async () => {
+        if (!isFocus) await this.runAction(view, focusAction, from);
+      });
       return { view, hadFocus };
     }
     // A hover link of a view that has closed since.
