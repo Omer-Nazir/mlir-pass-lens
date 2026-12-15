@@ -3,6 +3,8 @@ import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 import {
   boundValue,
+  carrierLevel,
+  carrierOf,
   computeLevels,
   computeRoles,
   consumerNeighbours,
@@ -44,10 +46,9 @@ export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
   const focus = state.focus?.node;
   // Without a focus nothing is marked.
   if (!focus) return PLAIN;
-  const role = roleOf(computeRoles(graph, focus), node);
-  if (role !== 'related') {
-    return { role, level: computeLevels(graph, focus).get(nodeKey(node)) };
-  }
+  const walked = walkTint(graph, focus, node);
+  if (walked) return walked;
+  const role = 'related';
   const key = nodeKey(node);
   const inBody = regionTints(graph, state).get(key);
   if (inBody) return inBody;
@@ -56,6 +57,16 @@ export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
   return enclosingOps(node).some((op) => state.opened.has(nodeKey({ kind: 'op', op })))
     ? PLAIN
     : { role, level: undefined };
+}
+
+/** The tint of a node the walks from the focus reach, or pass by as a loop's terminator. */
+function walkTint(graph: SsaGraph, focus: Node, node: Node): Tint | undefined {
+  const role = roleOf(computeRoles(graph, focus), node);
+  if (role !== 'related') {
+    return { role, level: computeLevels(graph, focus).get(nodeKey(node)) };
+  }
+  const level = carrierLevel(graph, focus, node);
+  return level === undefined ? undefined : { role: 'producer', level };
 }
 
 const targetsByState = new WeakMap<NavState, Set<string>>();
@@ -86,13 +97,8 @@ function regionTints(graph: SsaGraph, state: NavState): Map<string, Tint> {
   byState.set(state, tints);
   const focus = state.focus?.node;
   if (!focus) return tints;
-  const tintOf = (node: Node): Tint => {
-    const role = roleOf(computeRoles(graph, focus), node);
-    if (role !== 'related') {
-      return { role, level: computeLevels(graph, focus).get(nodeKey(node)) };
-    }
-    return tints.get(nodeKey(node)) ?? PLAIN;
-  };
+  const tintOf = (node: Node): Tint =>
+    walkTint(graph, focus, node) ?? tints.get(nodeKey(node)) ?? PLAIN;
   // Outer regions first: an inner region's owner takes its steps from them.
   const opened = [...state.opened.values()].sort(
     (a, b) =>
@@ -110,18 +116,24 @@ function regionTints(graph: SsaGraph, state: NavState): Map<string, Tint> {
     if (role !== 'producer') walks.push([entries(graph, op, tintOf), consumerNeighbours]);
     if (role !== 'consumer') walks.push([exits(graph, op, tintOf), producerNeighbours]);
     const marked = new Set<string>();
+    const mark = (key: string, step: number): void => {
+      // Reached by both walks, a node keeps the steps of the first.
+      if (marked.has(key)) return;
+      marked.add(key);
+      tints.set(key, { role, level: along.level, steps: [...(along.steps ?? []), step] });
+    };
+    // Terminators carrying a value into a producer argument, at the step of the nearest.
+    const carriers = new Map<string, number>();
     for (const [starts, neighbours] of walks) {
       const seen = new Set(starts.map(nodeKey));
       let frontier = starts;
       for (let step = 1; frontier.length > 0; step++) {
         const next: Node[] = [];
         for (const node of frontier) {
-          const key = nodeKey(node);
-          // Reached by both walks, a node keeps the steps of the first.
-          if (!marked.has(key)) {
-            marked.add(key);
-            tints.set(key, { role, level: along.level, steps: [...(along.steps ?? []), step] });
-          }
+          mark(nodeKey(node), step);
+          const carrier = neighbours === producerNeighbours && carrierOf(graph, node);
+          if (carrier && directlyIn(carrier, op) && !carriers.has(nodeKey(carrier)))
+            carriers.set(nodeKey(carrier), step);
           for (const neighbour of neighbours(graph, node)) {
             const key = nodeKey(neighbour);
             if (seen.has(key) || !directlyIn(neighbour, op)) continue;
@@ -132,6 +144,8 @@ function regionTints(graph: SsaGraph, state: NavState): Map<string, Tint> {
         frontier = next;
       }
     }
+    // Only those no walk reached.
+    for (const [key, step] of carriers) mark(key, step);
   }
   return tints;
 }

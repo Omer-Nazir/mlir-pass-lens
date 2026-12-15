@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { graphModel } from '../../src/core/graph/graphModel';
-import { expandLevels, openRegion } from '../../src/core/nav/actions';
+import { expandLevels, openRegion, traceOptions } from '../../src/core/nav/actions';
 import {
   carriedInto,
   carriedValue,
@@ -48,6 +48,18 @@ describe('loop-carried values', () => {
       '%init',
       '%next',
     ]);
+  });
+
+  it('marks a shown scf.yield as a producer of what depends on the argument it carries into', () => {
+    const lines = [...LOOP];
+    lines.splice(3, 1, '    %next = arith.addf %x, %x : f32'); // not from %acc or %m
+    const graph = buildGraph(lines.join('\n'));
+    const state = initialState(graph, focusAt(graph, 2, 5)!); // %m
+    const tint = nodeTint(graph, state, opAt(graph, 4));
+    expect(tint).toEqual({ role: 'producer', level: 1 }); // with %acc
+    // No walk goes through it, so a trace still asks how the two are connected.
+    expect(computeRoles(graph, opAt(graph, 2)).has(nodeKey(opAt(graph, 4)))).toBe(false);
+    expect(traceOptions(graph, state, opAt(graph, 4), false).kind).toBe('ask');
   });
 
   it('reaches the body ops a value carried around the loop depends on', () => {

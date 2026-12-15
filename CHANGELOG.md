@@ -73,6 +73,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   where they were; a navigation view keeps its focus, expansions and collapsed
   IR, but not its undo history
   ([#33](https://github.com/omernazir-10xe/mlir-pass-lens/issues/33)).
+- The `do` region's `scf.yield` of an `scf.while` is marked as a producer,
+  at the level of the argument it carries its value into, instead of left
+  unmarked in an opened region
+  ([#41](https://github.com/omernazir-10xe/mlir-pass-lens/issues/41)).
 - A block label (`^bb0(%u: f32):`) that declares a shown argument is
   highlighted whole, as signatures and loop headers are, in the colour of
   its argument closest to the focus. Before, only the argument's name was
