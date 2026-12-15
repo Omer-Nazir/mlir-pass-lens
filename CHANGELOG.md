@@ -18,6 +18,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   navigation view with no focus, the hover offers it as _Graph_. Without a
   focus before, the graph opens as a tab of its own, not beside the view
   ([#16](https://github.com/omernazir-10xe/mlir-pass-lens/issues/16)).
+- In the graph, double-clicking a node makes it the focus, and clicking the
+  selected focus switches between all its producers and consumers and only
+  the direct ones
+  ([#43](https://github.com/omernazir-10xe/mlir-pass-lens/issues/43)).
 
 ### Changed
 

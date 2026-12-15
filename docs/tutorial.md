@@ -133,6 +133,9 @@ In the graph:
 - Click a node to select it: it turns green, its direct producers blue and
   its direct consumers orange, and the navigation view's cursor goes to it.
   The focus keeps a green outline. Click empty space to go back to it.
+- Click the focus again to see only its direct producers and consumers, and
+  once more for all of them.
+- Double-click a node to make it the focus.
 - Hover a node to read how many steps before or after the focus it is.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
