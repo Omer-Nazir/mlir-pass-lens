@@ -673,6 +673,20 @@ export async function run(): Promise<void> {
   assert.equal(marked().state.trace, undefined);
   assert.equal(roleAt('%3 = '), 'consumer');
   assert.deepEqual(marked().styles.faded, []);
+  // A Levels choice collapses what is farther, as well as expanding.
+  const levels = (count: number) =>
+    vscode.commands.executeCommand('mlirPassLens.expandLevels', {
+      view: Number(marking.document.uri.path.split('/')[1]),
+      line: lineOf('%2 = '),
+      character: 3,
+      way: 'producers',
+      levels: count,
+    });
+  await levels(2);
+  assert.equal(roleAt('%c = '), 'producer');
+  await levels(1);
+  assert.equal(roleAt('%c = '), undefined);
+  assert.equal(roleAt('%1 = '), 'producer');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 
