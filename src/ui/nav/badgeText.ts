@@ -12,10 +12,8 @@ const BADGES: Record<TintRole, string> = {
   related: '◇',
   plain: '',
 };
-/** A producer or consumer badge whose way is expanded is hollow. */
-const EXPANDED_BADGES: Partial<Record<TintRole, string>> = { producer: '△', consumer: '▽' };
-/** The top of a chain (no producers at all) and its bottom (no consumers). */
-const CHAIN_END_BADGES: Partial<Record<TintRole, string>> = { producer: '⊤', consumer: '⊥' };
+/** Hollow: its way is expanded, or it is a chain's end, where `chainEndBar` tells it apart. */
+const HOLLOW_BADGES: Partial<Record<TintRole, string>> = { producer: '△', consumer: '▽' };
 
 /** A loop node's badge has no hollow form: the hover says which ways are expanded. */
 export function hasLevel(role: TintRole): role is 'producer' | 'consumer' | 'loop' {
@@ -28,10 +26,19 @@ export function hasLevel(role: TintRole): role is 'producer' | 'consumer' | 'loo
  * focus around a loop; the focus and related ops have no level.
  */
 export function badgeText(tint: ChainTint & Partial<Badge>): string {
-  const glyph =
-    (tint.chainEnd && CHAIN_END_BADGES[tint.role]) ||
-    (tint.expanded && EXPANDED_BADGES[tint.role]) ||
-    BADGES[tint.role];
+  const glyph = ((tint.chainEnd || tint.expanded) && HOLLOW_BADGES[tint.role]) || BADGES[tint.role];
   if (!hasLevel(tint.role) || tint.level === undefined) return glyph;
   return glyph + [tint.level, ...(tint.steps ?? [])].join('.');
+}
+
+/**
+ * The bar across the triangle's tip at the top of a chain (no producers at
+ * all) or its bottom (no consumers), as CSS for the badge's element: no
+ * character has the shape. One character wide, in the badge's colour.
+ */
+export function chainEndBar(tint: ChainTint): string | undefined {
+  if (!tint.chainEnd || !HOLLOW_BADGES[tint.role]) return undefined;
+  // From the line's middle, as the text is, so it keeps its distance from the tip at any line height.
+  const y = tint.role === 'producer' ? '- 0.5em' : '+ 0.5em';
+  return `background: linear-gradient(currentColor, currentColor) 0 calc(50% ${y}) / 1ch max(1px, 0.09em) no-repeat`;
 }

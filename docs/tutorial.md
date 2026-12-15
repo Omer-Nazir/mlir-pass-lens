@@ -70,15 +70,15 @@ to fold everything else into gaps.
 
 The badge on each line says how it relates to the focus:
 
-| Badge  | Meaning                                                       |
-| ------ | ------------------------------------------------------------- |
-| ◆      | The focus.                                                    |
-| ▲1, ▲2 | A producer, one or two steps up from the focus.               |
-| ▼1, ▼2 | A consumer, one or two steps down.                            |
-| ↻1     | On a loop with the focus: both a producer and a consumer.     |
-| △, ▽   | A producer or consumer whose own producers or consumers show. |
-| ⊤, ⊥   | The end of a chain: nothing produces it, or nothing uses it.  |
-| ▲0.1   | Inside an opened region (see step 7).                         |
+| Badge                          | Meaning                                                       |
+| ------------------------------ | ------------------------------------------------------------- |
+| ◆                              | The focus.                                                    |
+| ▲1, ▲2                         | A producer, one or two steps up from the focus.               |
+| ▼1, ▼2                         | A consumer, one or two steps down.                            |
+| ↻1                             | On a loop with the focus: both a producer and a consumer.     |
+| △, ▽                           | A producer or consumer whose own producers or consumers show. |
+| △, ▽ with a bar across the tip | The end of a chain: nothing produces it, or nothing uses it.  |
+| ▲0.1                           | Inside an opened region (see step 7).                         |
 
 Keys in a navigation view:
 

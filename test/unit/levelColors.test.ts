@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { badgeText } from '../../src/ui/nav/badgeText';
+import { badgeText, chainEndBar } from '../../src/ui/nav/badgeText';
 import { levelColors, SHADES, shadeOf, tintShade } from '../../src/ui/nav/levelColors';
 
 const alpha = (color: string) => parseInt(color.slice(7), 16);
@@ -46,5 +46,20 @@ describe('badgeText', () => {
     );
     expect(badgeText({ role: 'producer', level: 2, chainEnd: false })).toBe('▲2');
     expect(badgeText({ role: 'plain', level: undefined, chainEnd: false })).toBe('');
+  });
+
+  it('is hollow at the end of a chain, with a bar across the tip', () => {
+    const producer = { role: 'producer', level: 2, chainEnd: true } as const;
+    const consumer = { role: 'consumer', level: 1, chainEnd: true } as const;
+    expect(badgeText(producer)).toBe('△2');
+    expect(badgeText(consumer)).toBe('▽1');
+    expect(chainEndBar(producer)).toContain('calc(50% - '); // above
+    expect(chainEndBar(consumer)).toContain('calc(50% + '); // below
+  });
+
+  it('has no bar on an expanded badge, which is hollow too', () => {
+    const expanded = { role: 'producer', level: 2, chainEnd: false, expanded: true } as const;
+    expect(badgeText(expanded)).toBe('△2');
+    expect(chainEndBar(expanded)).toBeUndefined();
   });
 });
