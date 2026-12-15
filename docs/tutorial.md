@@ -100,8 +100,9 @@ Hover a result name for its actions. Here, on the producer `%16`: the first
 line says how it reaches the focus, then ▲ / ▼ _Expand_ (or _Collapse_),
 _Focus_, _Trace_ (every op on the paths between it and the focus; the rest
 fades until _Clear Trace_), _Hide_ (fold it away until an expansion reaches
-it again) and _Select_. On the focus, the hover opens the graph and expands
-several levels at once: 1, 3, 5, All or a number you enter.
+it again) and _Select_. On the focus, the hover opens the graph and shows
+producers or consumers up to a level: 1, 3, 5, All or a number you enter;
+farther ones collapse.
 
 _Select_ answers "what feeds this op, and who uses it?" without moving the
 focus: only the op's direct producers and consumers are coloured, and the

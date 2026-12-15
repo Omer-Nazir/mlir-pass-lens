@@ -28,6 +28,7 @@ import {
   type Levels,
   traceOptions,
   expandLevels,
+  showLevels,
 } from '../../core/nav/actions';
 import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
@@ -225,7 +226,7 @@ export class Navigation implements vscode.Disposable {
           if (levels === undefined) return;
           await this.runAction(
             view,
-            (v, t) => expandLevels(v.graph, v.state, t.node, link.way, levels),
+            (v, t) => showLevels(v.graph, v.state, t.node, link.way, levels),
             link,
           );
         });
@@ -951,7 +952,7 @@ export class Navigation implements vscode.Disposable {
         if (levels === undefined) return;
         return this.runAction(
           view,
-          (v, t) => expandLevels(v.graph, v.state, t.node, command.way, levels),
+          (v, t) => showLevels(v.graph, v.state, t.node, command.way, levels),
           from,
         );
       }

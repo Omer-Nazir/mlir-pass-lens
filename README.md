@@ -82,8 +82,8 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   / Ctrl+Y), and F12 or Ctrl+click inside the view. Hover a result name for ▲ / ▼ Expand or
   Collapse, Focus, Trace and Hide, which sends the op to a gap until an
   expansion reaches it again. On the focus, the hover also opens the graph and
-  expands producers or consumers several levels at once: 1, 3, 5, All or a
-  number you enter.
+  shows producers or consumers up to a level: 1, 3, 5, All or a number you
+  enter; farther ones collapse, with a trace that reaches past it.
   _Select_ in the hover, or Space for the op under the cursor, colours that
   op (●) and its direct producers and consumers instead, in the graph too.
   The focus stays, with a green outline, and nothing is expanded or moved;

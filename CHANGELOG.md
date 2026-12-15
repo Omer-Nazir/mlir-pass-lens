@@ -41,6 +41,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   scrollbar still marks them. Selecting an op shows that op's colours
   instead until it is unselected
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
+- A _Levels_ choice on the focus shows exactly that many levels that way:
+  farther producers or consumers collapse. Before, it only expanded
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - _Open in Graph_ on the focus keeps the view's trace
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - The graph's _Export SVG…_ and _Export PNG…_ buttons are one _Export Graph_
