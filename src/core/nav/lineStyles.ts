@@ -30,7 +30,7 @@ export interface LineStyles {
   roleLines: Map<number, Tint>;
   /** Lines that get the role badge before the text (an op's first line). */
   badges: Map<number, Badge>;
-  /** Block arguments: badge and highlight on the argument name. */
+  /** Block arguments: badge and name; their lines are in `roleLines`. */
   argumentBadges: (Span & ChainTint)[];
   /** Lines declaring arguments: the closest of them to the focus, for the line's own badge. */
   argumentSummaries: Map<number, ChainTint>;
@@ -65,7 +65,7 @@ export function lineStyles(
 
   const seen = new Set<string>();
   const barOwners = new Map<number, number>();
-  /** Lines of arguments declared in their op's header (a signature, all of it), in the strongest tint there. */
+  /** The lines that declare arguments (all of a signature or block label), in the strongest tint there. */
   const argumentLines = new Map<number, Tint>();
   for (const [line, node] of lines.nodeLines) {
     const key = nodeKey(node);
@@ -159,9 +159,9 @@ export function isChainEnd(graph: SsaGraph, node: Node, role: TintRole): boolean
 }
 
 /**
- * The header lines an argument is declared in: all of its op's header (a
- * signature can span lines), or its region's opener. None for an argument
- * in a block label (`^bb0(...)`), whose line the owner's region bar colours.
+ * The header lines an argument is declared in, its own among them: all of
+ * its block label (`^bb0(...)`), its region's opener, or its op's header (a
+ * signature can span lines).
  */
 function headerLines(value: Value): number[] {
   if (value.def.kind !== 'argument') return [];
@@ -170,11 +170,10 @@ function headerLines(value: Value): number[] {
   const within = (from: number, to: number) => line >= from && line <= to;
   const span = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  if (
-    block.labelLine !== undefined &&
-    within(block.labelLine, block.labelEndLine ?? block.labelLine)
-  )
-    return [];
+  if (block.labelLine !== undefined) {
+    const labelEnd = block.labelEndLine ?? block.labelLine;
+    if (within(block.labelLine, labelEnd)) return span(block.labelLine, labelEnd);
+  }
   const opener = block.region.opener;
   if (opener && within(opener.start, opener.end)) return span(opener.start, opener.end);
   const owner = block.region.owner;
