@@ -47,6 +47,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- The flash on lines an expansion shows fades out evenly instead of
+  flickering. It swapped one decoration for the next at each step, and a
+  frame drawn between the two had no highlight; now it is a stack of
+  translucent layers taken off one at a time
+  ([#22](https://github.com/omernazir-10xe/mlir-pass-lens/issues/22)).
 - _Focus Here_ on a node already shown (from the graph, or Enter in the
   view) keeps everything shown: the old focus and any traced nodes stay
   starting points of the walk, so what was reached through them stays. Before,

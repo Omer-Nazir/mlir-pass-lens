@@ -21,3 +21,18 @@ export function flashNodes(graph: SsaGraph, before: NavState, after: NavState): 
   }
   return keys;
 }
+
+/**
+ * Opacities of `count` layers of one colour that stack to `peak`, chosen so
+ * that taking them off from the last one down lowers the total evenly: with
+ * `m` layers left it is `peak · m / count`. A fade that only removes layers
+ * never has a moment with none, or with more, as swapping one for the next can.
+ */
+export function fadeLayers(peak: number, count: number): number[] {
+  return Array.from({ length: count }, (_, i) => {
+    // The layer that takes the total from i layers' worth to i + 1.
+    const below = (peak * i) / count;
+    const total = (peak * (i + 1)) / count;
+    return 1 - (1 - total) / (1 - below);
+  });
+}

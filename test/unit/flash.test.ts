@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collapseProducers, expandProducers, targetAt } from '../../src/core/nav/actions';
 import { nodeKey } from '../../src/core/nav/dataflow';
-import { flashNodes } from '../../src/core/nav/flash';
+import { fadeLayers, flashNodes } from '../../src/core/nav/flash';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState } from '../../src/core/nav/navState';
 import { buildGraph } from '../../src/core/ssa/graph';
@@ -31,5 +31,24 @@ describe('flashNodes', () => {
     const expanded = expandProducers(graph, start, at(3));
     expect(flashNodes(graph, expanded, collapseProducers(expanded, at(3))).size).toBe(0);
     expect(flashNodes(graph, start, start).size).toBe(0);
+  });
+});
+
+describe('fadeLayers', () => {
+  /** The opacity of the first `m` layers stacked. */
+  const stacked = (layers: number[], m: number) =>
+    1 - layers.slice(0, m).reduce((clear, alpha) => clear * (1 - alpha), 1);
+
+  it('stacks to the peak and falls evenly as layers come off', () => {
+    const layers = fadeLayers(0.32, 20);
+    expect(layers).toHaveLength(20);
+    for (let m = 0; m <= 20; m++) expect(stacked(layers, m)).toBeCloseTo((0.32 * m) / 20, 10);
+  });
+
+  it('gives every layer some opacity', () => {
+    for (const alpha of fadeLayers(0.32, 20)) {
+      expect(alpha).toBeGreaterThan(0);
+      expect(alpha).toBeLessThan(0.32);
+    }
   });
 });
