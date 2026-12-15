@@ -1,5 +1,6 @@
 import { isRecord } from '../typeGuards';
 import type { BadgeWay } from '../nav/actions';
+import type { Tint, TintRole } from '../nav/nodeTint';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
 import type { NodeCode } from './nodeCode';
 
@@ -173,6 +174,7 @@ function isNode(v: unknown): v is GraphNode {
     v['expanded'].every(isWay) &&
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
     typeof v['focus'] === 'boolean' &&
+    isTint(v['tint']) &&
     typeof v['traced'] === 'boolean' &&
     typeof v['summary'] === 'string' &&
     Array.isArray(v['types']) &&
@@ -182,6 +184,24 @@ function isNode(v: unknown): v is GraphNode {
     (v['section'] === undefined || typeof v['section'] === 'number') &&
     (v['sections'] === undefined ||
       (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
+  );
+}
+
+const TINT_ROLES: readonly unknown[] = [
+  'focus',
+  'producer',
+  'consumer',
+  'loop',
+  'related',
+  'plain',
+] satisfies TintRole[];
+
+function isTint(v: unknown): v is Tint {
+  return (
+    isRecord(v) &&
+    TINT_ROLES.includes(v['role']) &&
+    (v['level'] === undefined || isCount(v['level'])) &&
+    (v['steps'] === undefined || (Array.isArray(v['steps']) && v['steps'].every(isCount)))
   );
 }
 

@@ -10,6 +10,7 @@ const NODE: GraphNode = {
   expanded: [],
   region: undefined,
   focus: false,
+  tint: { role: 'producer', level: 1 },
   traced: false,
   summary: '',
   types: [],

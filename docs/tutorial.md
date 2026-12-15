@@ -128,8 +128,11 @@ change in the view. The open region is a box around its body.
 
 In the graph:
 
-- Click a node to select it: it turns green, its producers blue and its
-  consumers orange, and the navigation view's cursor goes to it.
+- The colours are the navigation view's: the focus green, its producers blue
+  and its consumers orange, fading with each step.
+- Click a node to select it: it turns green, its direct producers blue and
+  its direct consumers orange, and the navigation view's cursor goes to it.
+  The focus keeps a green outline. Click empty space to go back to it.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.

@@ -1,16 +1,20 @@
-import { nodeColors, type ThemeKind } from './nodeColors';
+import { FOCUS_FOREGROUND, nodeColors, type ThemeKind } from './nodeColors';
 import type { Neighbourhood } from './selection';
 
 /**
- * Colours a drawn graph by the selection: the selected node, its producers
- * and consumers, and the edges between them; every other node and edge in
- * the editor's colours.
+ * Colours a drawn graph by the selection: the selected node, the nodes it
+ * marks, and the selected node's edges; every other node and edge in the
+ * editor's colours. The focus is outlined in its own colour throughout.
  */
 export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind): void {
   for (const node of layer.querySelectorAll<SVGGElement>('.node')) {
-    const mark = hood.marks.get(node.dataset['id'] ?? '');
-    const { background, foreground } = nodeColors(mark, theme);
-    node.classList.toggle('selected', mark === 'selected');
+    const id = node.dataset['id'] ?? '';
+    const mark = hood.marks.get(id);
+    const isFocus = id === hood.focus;
+    const colors = nodeColors(mark, theme);
+    const { background } = colors;
+    const foreground = isFocus ? FOCUS_FOREGROUND : colors.foreground;
+    node.classList.toggle('selected', mark?.role === 'selected');
     const tint = node.querySelector<SVGRectElement>('.tint');
     tint?.style.setProperty('fill', background);
     tint?.style.setProperty('stroke', foreground);
@@ -18,7 +22,7 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     // An argument named in its region's strip shows its colour in its name.
     const name = node.querySelector<SVGTextElement>('.arg-name');
     if (name) {
-      if (mark) name.style.setProperty('fill', foreground);
+      if (mark || isFocus) name.style.setProperty('fill', foreground);
       else name.style.removeProperty('fill');
     }
   }
