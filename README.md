@@ -147,7 +147,7 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   then, and the focus keeps a green outline, here and in the navigation view; if the
   navigation view is visible beside the graph, its cursor goes to the node;
   otherwise a panel below the graph shows the node's code and the alias
-  definitions it uses. Click empty space to select the focus again,
+  definitions it uses. Click empty space to select the focus again and clear a trace,
   and the selected focus itself to switch between all its producers and
   consumers and only the direct ones. Double-click a node to make it the focus. Hover a
   node for its level (`▲2  Producer, 2 steps before the focus`), full text and types. The small arrow above a node expands or

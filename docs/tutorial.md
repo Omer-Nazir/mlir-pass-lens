@@ -138,8 +138,8 @@ In the graph:
   and its consumers orange, fading with each step.
 - Click a node to select it: it turns green, its direct producers blue and
   its direct consumers orange, and the navigation view's cursor goes to it.
-  The focus keeps a green outline. Click empty space to go back to it. The
-  navigation view selects the same op.
+  The focus keeps a green outline. Click empty space to go back to it,
+  which also clears a trace. The navigation view selects the same op.
 - Click the focus again to see only its direct producers and consumers, and
   once more for all of them.
 - Double-click a node to make it the focus.

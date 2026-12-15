@@ -71,8 +71,12 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
   const node = nodeAt(target);
   tapped = undefined;
   if (!node) {
-    // Empty space: the focus is selected again; the view stays where the user put it.
-    choose(clicked(selection, undefined, focusOf(shown?.model)));
+    // Empty space: the focus is selected again and a trace is cleared; the view
+    // stays where the user put it.
+    const focus = focusOf(shown?.model);
+    choose(clicked(selection, undefined, focus));
+    if (focus !== undefined && shown?.model.nodes.some((n) => n.traced))
+      api.postMessage({ type: 'act', id: focus, action: 'clearTrace' });
     return;
   }
   const on = (selector: string) => target instanceof Element && target.closest(selector) !== null;

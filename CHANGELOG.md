@@ -28,7 +28,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   _Unselect_, or Space again, goes back. The view and its graph share the
   selection
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
-- _Clear Trace_ in the right-click menu of a traced node in the graph
+- _Clear Trace_ in the right-click menu of a traced node in the graph; a
+  click on empty space clears the trace too
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - The focus's hover has a _Graph_ link
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
