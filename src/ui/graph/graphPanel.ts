@@ -2,18 +2,20 @@ import { randomBytes } from 'node:crypto';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import {
+  type CodeColors,
   type ExportRequest,
   type ToWebview,
   parseFromWebview,
 } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
-import { nodeCode } from '../../core/graph/nodeCode';
+import { type NodeCode, nodeCode } from '../../core/graph/nodeCode';
 import { nodeKey } from '../../core/nav/dataflow';
 import { visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { graphHtml } from './graphHtml';
+import type { MlirColors } from './mlirColors';
 
 /** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
 const EXPORT_TIMEOUT_MS = 15_000;
@@ -46,11 +48,16 @@ export class GraphPanel implements vscode.Disposable {
   private exporting:
     | { request: ExportRequest; done: (data: string) => void; fail: (reason: string) => void }
     | undefined;
+  /** The node code last sent to show below the graph, for new colours when the theme changes. */
+  private code: NodeCode | undefined;
+  /** Colouring takes a moment: a click's code is sent only if no later click came meanwhile. */
+  private codeRequest = 0;
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
     readonly view: NavView,
     private readonly navigation: Navigation,
+    private readonly colors: MlirColors,
     extensionUri: vscode.Uri,
     onClosed: () => void,
     /** Where to open it, or the panel VS Code kept over a window reload. */
@@ -117,15 +124,38 @@ export class GraphPanel implements vscode.Disposable {
    * is visible beside the graph; otherwise the graph shows its code below the drawing.
    */
   private async select({ id, direct }: { id: string; direct: boolean }): Promise<void> {
+    const request = ++this.codeRequest;
     await this.navigation.select(this.view, { id, direct });
     const uri = this.view.uri.toString();
     if (vscode.window.visibleTextEditors.some((e) => e.document.uri.toString() === uri)) {
+      this.code = undefined;
       this.send({ type: 'code', code: undefined });
       await this.navigation.revealNode(this.view, id);
       return;
     }
     const node = visibleNodes(this.view.graph, this.view.state).get(id);
-    this.send({ type: 'code', code: node && nodeCode(this.view.graph, id, node) });
+    const code = node && nodeCode(this.view.graph, id, node);
+    const colors = code && (await this.codeColors(code));
+    if (request !== this.codeRequest) return;
+    this.code = code;
+    this.send(colors ? { type: 'code', code, colors } : { type: 'code', code });
+  }
+
+  /** The theme changed: the code below the graph, if it still shows, takes its colours. */
+  async recolor(): Promise<void> {
+    const { code } = this;
+    const request = this.codeRequest;
+    const colors = code && (await this.codeColors(code));
+    if (code && colors && request === this.codeRequest)
+      this.send({ type: 'recolor', id: code.id, colors });
+  }
+
+  private async codeColors(code: NodeCode): Promise<CodeColors | undefined> {
+    const [text, aliases] = await Promise.all([
+      this.colors.highlight(code.code),
+      this.colors.highlight(code.aliases),
+    ]);
+    return text && aliases && { code: text, aliases };
   }
 
   /** A node's arrow or menu was used: change the view, which then redraws the graph. */

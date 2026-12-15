@@ -156,4 +156,30 @@ describe('graph messages', () => {
     expect(parseToWebview({ type: 'code', code: { ...code, omitted: -1 } })).toBeUndefined();
     expect(parseToWebview({ type: 'code', code: 'text' })).toBeUndefined();
   });
+
+  const COLORS = {
+    code: { styles: [{ foreground: '#79c0ff' }], lines: [[{ text: '%0', style: 0 }]] },
+    aliases: { styles: [], lines: [[]] },
+  };
+
+  it('accepts code with its colours, and shows it plain when they are malformed', () => {
+    const code = { id: 'op:1', code: '%0', omitted: 0, aliases: '' };
+    expect(parseToWebview({ type: 'code', code, colors: COLORS })).toEqual({
+      type: 'code',
+      code,
+      colors: COLORS,
+    });
+    const broken = { ...COLORS, code: { styles: [], lines: [[{ text: '%0', style: 0 }]] } };
+    expect(parseToWebview({ type: 'code', code, colors: broken })).toEqual({ type: 'code', code });
+  });
+
+  it('accepts new colours for a node, and nothing malformed', () => {
+    expect(parseToWebview({ type: 'recolor', id: 'op:1', colors: COLORS })).toEqual({
+      type: 'recolor',
+      id: 'op:1',
+      colors: COLORS,
+    });
+    expect(parseToWebview({ type: 'recolor', id: 'op:1', colors: {} })).toBeUndefined();
+    expect(parseToWebview({ type: 'recolor', colors: COLORS })).toBeUndefined();
+  });
 });

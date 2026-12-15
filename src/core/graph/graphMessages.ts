@@ -3,6 +3,7 @@ import type { BadgeWay } from '../nav/actions';
 import type { Selection } from '../nav/selection';
 import type { Tint, TintRole } from '../nav/nodeTint';
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
+import { isStyledText, type StyledText } from '../highlight/styledText';
 import type { NodeCode } from './nodeCode';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
@@ -28,14 +29,23 @@ export type LevelsChoice = number | 'all' | 'custom';
  * node was selected in the navigation view; or the view shows more nodes than
  * a quick layout allows (draw nothing, offer to draw anyway); or send the
  * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
- * navigation view beside it shows the node, so hide it).
+ * navigation view beside it shows the node, so hide it), coloured when an
+ * MLIR grammar is installed; or new colours for the code shown (the theme
+ * changed), if it still shows.
  */
 export type ToWebview =
   | { type: 'show'; model: GraphModel; selection: Selection }
   | { type: 'selection'; selection: Selection }
   | { type: 'tooLarge'; nodes: number; limit: number }
   | ({ type: 'export' } & ExportRequest)
-  | { type: 'code'; code: NodeCode | undefined };
+  | { type: 'code'; code: NodeCode | undefined; colors?: CodeColors }
+  | { type: 'recolor'; id: string; colors: CodeColors };
+
+/** A node's code and its alias definitions, coloured. */
+export interface CodeColors {
+  code: StyledText;
+  aliases: StyledText;
+}
 
 /**
  * Webview to extension: the script listens (send the model), a node was
@@ -77,8 +87,15 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
   if (data['type'] === 'export' && isTarget(data['target']) && isBackground(data['background']))
     return { type: 'export', target: data['target'], background: data['background'] };
   // Posting drops an undefined field: no code at all means none.
-  if (data['type'] === 'code' && (data['code'] === undefined || isNodeCode(data['code'])))
-    return { type: 'code', code: data['code'] };
+  if (data['type'] === 'code' && (data['code'] === undefined || isNodeCode(data['code']))) {
+    const colors = data['colors'];
+    // Colours that do not fit are dropped: the code still shows, plain.
+    return isCodeColors(colors)
+      ? { type: 'code', code: data['code'], colors }
+      : { type: 'code', code: data['code'] };
+  }
+  if (data['type'] === 'recolor' && typeof data['id'] === 'string' && isCodeColors(data['colors']))
+    return { type: 'recolor', id: data['id'], colors: data['colors'] };
   return undefined;
 }
 
@@ -238,6 +255,10 @@ function isNodeCode(v: unknown): v is NodeCode {
     isCount(v['omitted']) &&
     typeof v['aliases'] === 'string'
   );
+}
+
+function isCodeColors(v: unknown): v is CodeColors {
+  return isRecord(v) && isStyledText(v['code']) && isStyledText(v['aliases']);
 }
 
 function isTypedName(value: unknown): value is TypedName {

@@ -33,6 +33,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - The focus's hover has a _Graph_ link
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
+- The code shown below the graph is colored the way the editor colors MLIR:
+  with the grammar of the installed MLIR language extension and the token
+  colors of the active theme and `editor.tokenColorCustomizations`. A theme
+  whose files the extension cannot read (in a remote window) is colored as
+  VS Code's default theme of its kind
+  ([#53](https://github.com/omernazir-10xe/mlir-pass-lens/issues/53)).
 
 ### Changed
 

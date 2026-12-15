@@ -98,6 +98,9 @@ flag does.
   _Open in Graph_ (right-click) does the same for the op under the cursor.
 - The graph keeps up with the view, including undo.
 - Click a node to select it, double-click to focus it, right-click for more.
+  Without the navigation view beside it, the node's code shows below the
+  graph, colored as the editor colors MLIR when an MLIR language extension
+  (such as LLVM's) is installed.
 - Click › on an op to open its region inside the graph.
 - Drag to move around, scroll to zoom.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
