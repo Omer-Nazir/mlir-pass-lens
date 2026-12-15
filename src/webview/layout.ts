@@ -349,6 +349,10 @@ export async function layoutGraph(
       return child && argBox(c) !== undefined ? [child] : [];
     });
     const { header, label = 0, minWidth, strip, portGap } = frame(node ?? sections.get(id)!, args);
+    const drawn = inside.filter((c) => argBox(c) === undefined);
+    // With INCLUDE_CHILDREN and `DOWN`, ELK (0.11.1) takes the minimum size of a box with
+    // children as (height, width), and that of a box without as (width, height).
+    const minimum = drawn.length > 0 ? [header, minWidth] : [minWidth, header];
     return {
       id,
       layoutOptions: {
@@ -356,7 +360,7 @@ export async function layoutGraph(
         'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap)}]`,
         'elk.portConstraints': 'FIXED_SIDE',
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
-        'elk.nodeSize.minimum': `(${minWidth}, ${header})`,
+        'elk.nodeSize.minimum': `(${minimum.join(', ')})`,
         ...(portGap > 0 ? { 'elk.spacing.portPort': String(portGap) } : {}),
         ...(label > 0
           ? { 'elk.spacing.portsSurrounding': `[top=0,left=${label},bottom=0,right=0]` }
@@ -373,7 +377,7 @@ export async function layoutGraph(
           layoutOptions: { 'elk.port.side': 'SOUTH' },
         })),
       ],
-      children: inside.filter((c) => argBox(c) === undefined).map(elkNode),
+      children: drawn.map(elkNode),
       edges: edgesIn.get(id) ?? [],
     };
   };

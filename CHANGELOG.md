@@ -72,6 +72,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- In the graph, the box of an open region op is at least as wide as its
+  header, so a long name no longer runs past its right edge, and no longer
+  taller than its body needs
+  ([#47](https://github.com/omernazir-10xe/mlir-pass-lens/issues/47)).
 - Reloading the window, or closing and reopening it, no longer closes the
   extension's editors. Dumps, diffs, navigation views and graphs come back
   where they were; a navigation view keeps its focus, expansions and collapsed
