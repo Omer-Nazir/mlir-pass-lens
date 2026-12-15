@@ -35,6 +35,8 @@ export class GapFolds implements vscode.Disposable {
   /** Waiting for VS Code to restore the folds of an editor the user came back to. */
   private restoring = false;
   private restoreTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The folds were made before a window reload; no editor has shown them since. */
+  private reloaded = false;
   /** The editor the folds were made in; another editor for the same document starts over. */
   private editor: vscode.TextEditor | undefined;
 
@@ -44,6 +46,16 @@ export class GapFolds implements vscode.Disposable {
   /** The editor's folds can no longer be trusted; the next sync starts over. */
   invalidate(): void {
     this.dirty = true;
+  }
+
+  /**
+   * The view is from before a window reload, with these gaps folded: VS Code
+   * brings the folds back with its editor, as for a tab the user returns to.
+   * Making them at once would also lose the cursor, which it restores last.
+   */
+  expectRestored(gaps: readonly FoldGap[]): void {
+    this.folded = new Map(gaps.map((g) => [key(g), g]));
+    this.reloaded = true;
   }
 
   /** Removes every fold this view made (before its text changes). */
@@ -69,7 +81,7 @@ export class GapFolds implements vscode.Disposable {
       // Coming back to the tab gives a new editor whose folds VS Code
       // restores a moment later; making them again meanwhile flickers. Keep
       // the record and check it once the restore has had time.
-      const returning = this.editor !== undefined && !this.dirty;
+      const returning = (this.editor !== undefined || this.reloaded) && !this.dirty;
       this.editor = editor;
       if (returning) this.awaitRestore(editor);
       else {
@@ -129,12 +141,16 @@ export class GapFolds implements vscode.Disposable {
       void this.enqueue(async () => {
         if (editor !== this.editor || !this.restoring) return;
         this.restoring = false;
+        const { reloaded } = this;
+        this.reloaded = false;
         if (this.dirty || this.matches(editor)) return;
         if (editor !== vscode.window.activeTextEditor) {
           this.dirty = true;
           return;
         }
         const gaps = [...this.folded.values()];
+        // Part of them may be back after a reload: drop those first.
+        if (reloaded) this.dirty = true;
         this.folded.clear();
         this.stale.clear();
         this.open.clear();

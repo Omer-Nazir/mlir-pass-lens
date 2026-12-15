@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { runTests } from '@vscode/test-electron';
+import { runReload } from './runReload';
 
 /**
  * Runs the integration suite in a VS Code test host. ELECTRON_RUN_AS_NODE,
@@ -27,6 +28,7 @@ async function main(): Promise<void> {
     extensionTestsPath: join(__dirname, 'suite.js'),
     launchArgs,
   });
+  await runReload(root, launchArgs);
 }
 
 main().catch((error: unknown) => {

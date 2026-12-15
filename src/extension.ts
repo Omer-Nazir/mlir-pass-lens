@@ -1,6 +1,6 @@
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import { StripLocations } from './ui/compare/stripLocations';
-import { DUMP_SCHEME, DumpDocumentProvider } from './ui/dumpDocuments';
+import { DumpDocumentProvider } from './ui/dumpDocuments';
 import { RecentDumps } from './ui/recentDumps';
 import { GraphPanels } from './ui/graph/graphPanels';
 import { FollowPass } from './ui/nav/followPass';
@@ -19,7 +19,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const session = new Session();
   const recent = new RecentDumps(context.globalState, context.workspaceState, session);
   const passList = new PassListView(session, context.extensionUri, recent);
-  const navigation = new Navigation(session);
+  const navigation = new Navigation(session, context.workspaceState);
   const strip = new StripLocations();
   const documents = new DumpDocumentProvider(session, strip);
   const graphs = new GraphPanels(navigation, context.extensionUri);
@@ -29,7 +29,6 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     recent,
     strip,
     documents,
-    vscode.workspace.registerTextDocumentContentProvider(DUMP_SCHEME, documents),
     passList,
     navigation,
     graphs,

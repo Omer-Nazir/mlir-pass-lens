@@ -47,8 +47,9 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
 - **Open a dump**: _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass
   Lens view, the Command Palette or the Explorer's right-click menu. _Close
   Dump_ unloads it and closes the tabs showing its dumps. _Open Recent Dump…_
-  lists the last ten dumps, and a dump still open when the window closes
-  reopens with it. With nothing loaded,
+  lists the last ten dumps. A dump still open when the window closes or
+  reloads reopens with it, and so do its tabs, diffs, navigation views (without
+  their undo history) and graphs. With nothing loaded,
   the view offers to open the MLIR file in the editor and links to _Show Dump
   Flags_, a short guide to the flags that make the best dumps.
 - **Pass list**: one entry per pass run, Before and After paired, under a

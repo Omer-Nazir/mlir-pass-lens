@@ -2,11 +2,11 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
-import type { ExportFormat } from '../../core/graph/graphMessages';
+import { type ExportFormat, parseSavedGraph } from '../../core/graph/graphMessages';
 import { errorText } from '../session';
 import type { HoverPosition } from '../nav/navHover';
 import type { NavView } from '../nav/navView';
-import { GraphPanel, type GraphPlacement } from './graphPanel';
+import { GRAPH_VIEW_TYPE, GraphPanel, type GraphPlacement } from './graphPanel';
 
 /** View as Graph: at most one graph panel per navigation view, closing with it. */
 export class GraphPanels implements vscode.Disposable {
@@ -41,6 +41,9 @@ export class GraphPanels implements vscode.Disposable {
       ),
       navigation.onDidUpdateView((view) => this.panels.get(view)?.update()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
+      vscode.window.registerWebviewPanelSerializer(GRAPH_VIEW_TYPE, {
+        deserializeWebviewPanel: (panel, state) => this.restore(panel, state),
+      }),
     ];
   }
 
@@ -52,16 +55,24 @@ export class GraphPanels implements vscode.Disposable {
       existing.reveal(placement === 'tab');
       return;
     }
+    this.add(view, placement);
+  }
+
+  private add(view: NavView, where: GraphPlacement | vscode.WebviewPanel): void {
+    const onClosed = () => this.panels.delete(view);
     this.panels.set(
       view,
-      new GraphPanel(
-        view,
-        this.navigation,
-        this.extensionUri,
-        () => this.panels.delete(view),
-        placement,
-      ),
+      new GraphPanel(view, this.navigation, this.extensionUri, onClosed, where),
     );
+  }
+
+  /** A graph tab from before a window reload shows: draw its view again, or close it without one. */
+  private async restore(panel: vscode.WebviewPanel, state: unknown): Promise<void> {
+    const saved = parseSavedGraph(state);
+    const view = saved && (await this.navigation.viewFor(vscode.Uri.parse(saved.view)));
+    // A view may have got a new graph before its old one's tab was looked at.
+    if (view && !this.panels.has(view)) this.add(view, panel);
+    else panel.dispose();
   }
 
   /**

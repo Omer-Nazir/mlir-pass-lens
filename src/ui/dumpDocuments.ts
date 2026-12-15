@@ -7,6 +7,7 @@ import { hasLocations, stripLocationsFromText } from '../core/dump/locations';
 import { isRecord } from '../core/typeGuards';
 import type { StripLocations } from './compare/stripLocations';
 import type { PassEntry } from '../core/passes/passEntries';
+import { ReadOnlyFiles } from './readOnlyFiles';
 import { errorText, type Session } from './session';
 
 export const DUMP_SCHEME = 'mlir-pass-lens-dump';
@@ -25,29 +26,30 @@ export interface DumpView {
  * generation and index) and the DumpView live as JSON in the query. Diff
  * sides follow the Strip Locations toggle.
  */
-export class DumpDocumentProvider implements vscode.TextDocumentContentProvider, vscode.Disposable {
-  private readonly changed = new vscode.EventEmitter<vscode.Uri>();
-  readonly onDidChange = this.changed.event;
+export class DumpDocumentProvider extends ReadOnlyFiles {
   private readonly stripListener: vscode.Disposable;
 
   constructor(
     private readonly session: Session,
     private readonly strip: StripLocations,
   ) {
+    super(DUMP_SCHEME);
     // Re-render every open diff side, so the toggle applies at once.
     this.stripListener = strip.onDidChange(() => {
       for (const doc of vscode.workspace.textDocuments) {
-        if (doc.uri.scheme === DUMP_SCHEME && viewOfUri(doc.uri).diff) this.changed.fire(doc.uri);
+        if (doc.uri.scheme === DUMP_SCHEME && viewOfUri(doc.uri).diff) this.fileChanged(doc.uri);
       }
     });
   }
 
-  dispose(): void {
+  override dispose(): void {
     this.stripListener.dispose();
-    this.changed.dispose();
+    super.dispose();
   }
 
-  async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
+  protected async textOf(uri: vscode.Uri): Promise<string> {
+    // Tabs kept over a window reload ask before their dump is loaded again.
+    await this.session.restored;
     const source = this.session.source;
     const address = addressOfUri(uri);
     if (!source || address?.generation !== this.session.generation) {

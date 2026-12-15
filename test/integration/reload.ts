@@ -1,0 +1,201 @@
+import * as assert from 'node:assert/strict';
+import { appendFile, copyFile, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import * as vscode from 'vscode';
+import { saveState } from '../../src/core/nav/savedState';
+import type { ExtensionApi } from '../../src/extension';
+
+const settle = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What the editors showed before the reload, to compare with after it. */
+interface Before {
+  tabs: string[][];
+  dump: string;
+  diff: string[];
+  view: string;
+  shown: string[];
+  cursor: number;
+}
+
+const RUN_KEY = 'run';
+const BEFORE_KEY = 'before';
+
+/**
+ * A window reload keeps the extension's editors. This runs each time the
+ * window opens: it opens the editors, checks they came back after a reload,
+ * then changes the dump and checks after another reload that its old tabs
+ * don't show the new one. runReload.ts reads the result.
+ */
+export async function run(state: vscode.Memento): Promise<void> {
+  const steps = [openEditors, checkEditors, checkChangedDump];
+  const index = state.get(RUN_KEY, 0);
+  let result = 'ok';
+  try {
+    await steps[index]!(state);
+    if (index + 1 < steps.length) {
+      await state.update(RUN_KEY, index + 1);
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
+      return;
+    }
+  } catch (error) {
+    result = `step ${index}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`;
+  }
+  await writeFile(process.env['RELOAD_RESULT']!, result);
+  await vscode.commands.executeCommand('workbench.action.quit');
+}
+
+async function activated(): Promise<ExtensionApi> {
+  const found = vscode.extensions.getExtension<ExtensionApi>('mlir-pass-lens.mlir-pass-lens');
+  assert.ok(found, 'extension is installed');
+  return found.activate();
+}
+
+const dumpFile = () => join(vscode.workspace.workspaceFolders![0]!.uri.fsPath, 'follow.mlir');
+
+/** The tabs of each group, the active one marked. */
+const tabs = () =>
+  vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => `${t.isActive ? '*' : ''}${t.label}`));
+
+async function diffTexts(): Promise<string[]> {
+  const input = vscode.window.tabGroups.all
+    .flatMap((g) => g.tabs)
+    .map((t) => t.input)
+    .find((i) => i instanceof vscode.TabInputTextDiff);
+  assert.ok(input, 'the diff is open');
+  const sides = [input.original, input.modified].map((u) => vscode.workspace.openTextDocument(u));
+  return (await Promise.all(sides)).map((d) => d.getText());
+}
+
+/** Focus and expansions of the active navigation view. */
+function viewState(api: ExtensionApi): string {
+  const view = api.navigation.activeView();
+  assert.ok(view, 'a navigation view is active');
+  return JSON.stringify([view.source.label, view.collapsed, saveState(view.graph, view.state)]);
+}
+
+/** The lines on screen in the active editor: folded ones aren't. */
+function shownLines(): string[] {
+  const editor = vscode.window.activeTextEditor!;
+  return editor.visibleRanges.flatMap((r) =>
+    editor.document.getText(new vscode.Range(r.start.line, 0, r.end.line + 1, 0)).split('\n'),
+  );
+}
+
+const shows = (lines: string[], op: string) => lines.some((l) => l.includes(op));
+
+async function openTab(group: 'First' | 'Second', index: number): Promise<void> {
+  await vscode.commands.executeCommand(`workbench.action.focus${group}EditorGroup`);
+  await vscode.commands.executeCommand('workbench.action.openEditorAtIndex', index);
+  await settle(1000);
+}
+
+async function openEditors(state: vscode.Memento): Promise<void> {
+  const api = await activated();
+  const fixtures = join(__dirname, '../../../test/fixtures');
+  await copyFile(join(fixtures, 'single/follow.mlir'), dumpFile());
+  await vscode.commands.executeCommand('mlirPassLens.openDumpFile', vscode.Uri.file(dumpFile()));
+  const passItem = (pass: string) => ({
+    kind: 'entry',
+    entry: api.session.entries.find((e) => e.primary.header.passArg === pass)!,
+    dimmed: false,
+  });
+  // A dump, a diff, and a view of the dump.
+  await vscode.commands.executeCommand('mlirPassLens.openPass', passItem('cse'));
+  await vscode.commands.executeCommand('workbench.action.keepEditor');
+  const { document: dump } = vscode.window.activeTextEditor!;
+  await vscode.commands.executeCommand('mlirPassLens.diffWithPrevious', passItem('canonicalize'));
+  await vscode.commands.executeCommand('workbench.action.keepEditor');
+  const diff = await diffTexts();
+  const mulf = dump
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('arith.mulf'));
+  await navigate(dump.uri, mulf);
+  // A view of a plain file, expanded further and collapsed, with its graph beside.
+  await navigate(vscode.Uri.file(join(fixtures, 'nav/chain.mlir')), 4); // %1
+  const view = vscode.window.activeTextEditor!;
+  const subf = view.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('arith.subf'));
+  view.selection = new vscode.Selection(subf, 3, subf, 3);
+  await vscode.commands.executeCommand('mlirPassLens.expandConsumers');
+  await vscode.commands.executeCommand('mlirPassLens.collapseIr');
+  await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
+  await settle(1000);
+  const shown = shownLines();
+  assert.ok(shows(shown, 'arith.negf') && !shows(shown, '%unused'), shown.join('\n'));
+  const before: Before = {
+    tabs: tabs(),
+    dump: dump.getText(),
+    diff,
+    view: viewState(api),
+    shown,
+    cursor: view.selection.active.line,
+  };
+  assert.equal(before.tabs.flat().length, 6, JSON.stringify(before.tabs));
+  await state.update(BEFORE_KEY, before);
+}
+
+async function navigate(uri: vscode.Uri, line: number): Promise<void> {
+  const editor = await vscode.window.showTextDocument(uri, { preview: false });
+  editor.selection = new vscode.Selection(line, 3, line, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  await settle();
+}
+
+async function checkEditors(state: vscode.Memento): Promise<void> {
+  const before = state.get<Before>(BEFORE_KEY)!;
+  const api = await activated();
+  await settle(3000);
+  assert.deepEqual(tabs(), before.tabs);
+  assert.deepEqual(await diffTexts(), before.diff);
+  // The view in front: its focus, expansions and folds.
+  assert.equal(viewState(api), before.view);
+  assert.deepEqual(shownLines(), before.shown);
+  assert.equal(vscode.window.activeTextEditor?.selection.active.line, before.cursor, 'cursor');
+  // Its graph is drawn again.
+  await vscode.commands.executeCommand('workbench.action.focusSecondEditorGroup');
+  const svg = join(dumpFile(), '../graph.svg');
+  const window = vscode.window as { showSaveDialog: typeof vscode.window.showSaveDialog };
+  const { showSaveDialog } = window;
+  window.showSaveDialog = async () => vscode.Uri.file(svg);
+  try {
+    await vscode.commands.executeCommand('mlirPassLens.exportGraphSvg');
+  } finally {
+    window.showSaveDialog = showSaveDialog;
+  }
+  assert.ok((await readFile(svg, 'utf8')).includes('arith.negf'), 'the graph shows the view');
+  // The view still works, its folds too.
+  await vscode.commands.executeCommand('workbench.action.focusFirstEditorGroup');
+  await vscode.commands.executeCommand('mlirPassLens.resetView');
+  await settle();
+  assert.ok(!shows(shownLines(), 'arith.negf'), 'Reset View folds what was expanded');
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await settle();
+  assert.deepEqual(shownLines(), before.shown);
+  // Tabs behind others come back when they are shown: the dump, and the view of it.
+  await openTab('First', 0);
+  assert.equal(vscode.window.activeTextEditor?.document.getText(), before.dump);
+  await openTab('First', 1);
+  assert.equal(api.navigation.activeView()?.source.label, 'cse');
+  assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%1');
+  await appendFile(
+    dumpFile(),
+    '// -----// IR Dump After Inline (inline) //----- //\nfunc.func @g() {\n  return\n}\n',
+  );
+}
+
+/** The dump file has other dumps now: the old one's tabs say so instead of showing a new one. */
+async function checkChangedDump(state: vscode.Memento): Promise<void> {
+  const api = await activated();
+  await settle(3000);
+  assert.ok(api.session.entries.some((e) => e.primary.header.passArg === 'inline'));
+  assert.deepEqual(tabs().flat().length, state.get<Before>(BEFORE_KEY)!.tabs.flat().length);
+  assert.match(vscode.window.activeTextEditor!.document.getText(), /no longer loaded/);
+  await openTab('First', 0);
+  assert.match(vscode.window.activeTextEditor!.document.getText(), /no longer loaded/);
+  // A view of another file is not affected.
+  await openTab('First', 3);
+  assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%1');
+}

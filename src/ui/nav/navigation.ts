@@ -41,6 +41,7 @@ import {
   visibleNodes,
 } from '../../core/nav/navState';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
+import { loadState } from '../../core/nav/savedState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import type { GraphOptions, Value } from '../../core/ssa/graph';
 import { GraphCache } from '../../core/ssa/graphCache';
@@ -57,6 +58,7 @@ import { type HoverPosition, type LevelsLink, navHover } from './navHover';
 import type { NodeAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
+import { SavedViews } from './savedViews';
 
 /** Labels of the Trace to Focus questions. */
 const QUESTIONS = {
@@ -121,9 +123,13 @@ interface HiddenDefinition {
 
 /** Opens navigation views and keeps them in step with their state and source. */
 export class Navigation implements vscode.Disposable {
-  readonly documents = new NavDocumentProvider();
+  readonly documents = new NavDocumentProvider((uri) => this.viewFor(uri));
   private readonly disposables: vscode.Disposable[] = [];
-  private nextId = 1;
+  private readonly saved: SavedViews;
+  /** Views from before a window reload being made again, by URI. */
+  private readonly restoring = new Map<string, Promise<NavView | undefined>>();
+  /** Views whose tab is still to open. */
+  private readonly opening = new Set<NavView>();
   private readonly pending = new WeakMap<NavView, Promise<void>>();
   /** A hidden definition the definition provider pointed at; revealed if the cursor goes there. */
   private hiddenDefinition: HiddenDefinition | undefined;
@@ -136,7 +142,11 @@ export class Navigation implements vscode.Disposable {
   /** A view got a new state (or, after a source edit, a new graph). */
   readonly onDidUpdateView = this.updated.event;
 
-  constructor(private readonly session: Session) {
+  constructor(
+    private readonly session: Session,
+    workspaceState: vscode.Memento,
+  ) {
+    this.saved = new SavedViews(workspaceState);
     this.updateDumpContext(vscode.window.activeTextEditor);
     this.status.command = 'mlirPassLens.viewActions';
     this.status.tooltip = 'Navigation view actions';
@@ -172,11 +182,11 @@ export class Navigation implements vscode.Disposable {
       vscode.window.onDidChangeVisibleTextEditors((editors) => {
         for (const editor of editors) this.decorate(editor);
       }),
-      vscode.workspace.registerTextDocumentContentProvider(NAV_SCHEME, this.documents),
       vscode.workspace.onDidCloseTextDocument((doc) => {
-        if (doc.uri.scheme !== NAV_SCHEME) return;
-        this.documents.get(doc.uri)?.folds.dispose();
-        this.documents.remove(doc.uri);
+        if (doc.uri.scheme === NAV_SCHEME) this.dropClosed();
+      }),
+      vscode.window.tabGroups.onDidChangeTabs((e) => {
+        if (e.closed.length > 0) this.dropClosed();
       }),
       vscode.workspace.onDidChangeTextDocument((e) => this.sourceChanged(e.document)),
       vscode.commands.registerCommand('mlirPassLens.navigateValue', async () => {
@@ -558,6 +568,7 @@ export class Navigation implements vscode.Disposable {
     if (!editor || !view) return undefined;
     return this.enqueue(view, async () => {
       view.collapsed = collapsed;
+      this.saved.save(view);
       this.updateHistoryContext();
       await this.syncFolds(editor, view);
       if (collapsed) await view.folds.foldAll(editor);
@@ -744,10 +755,84 @@ export class Navigation implements vscode.Disposable {
     const title = `${focusName} · ${source.label}`.replace(/[/\\]/g, '_');
     // A .mlir path lets the MLIR language extension highlight the view.
     const name = title.endsWith('.mlir') ? title : `${title}.mlir`;
-    const uri = vscode.Uri.from({ scheme: NAV_SCHEME, path: `/${this.nextId++}/${name}` });
+    const uri = vscode.Uri.from({
+      scheme: NAV_SCHEME,
+      path: `/${this.saved.nextNumber()}/${name}`,
+    });
+    return this.makeView(uri, source, cache, initialState(cache.graph, focus));
+  }
+
+  private makeView(uri: vscode.Uri, source: NavSource, cache: GraphCache, state: NavState) {
     const folds = new GapFolds((task) => this.enqueue(view, task));
-    const view: NavView = new NavView(uri, source, cache, initialState(cache.graph, focus), folds);
+    const view: NavView = new NavView(uri, source, cache, state, folds);
     return view;
+  }
+
+  /**
+   * The view of a navigation document. One open before the window reloaded is
+   * made again from its source and its saved state, when its tab or its graph
+   * first shows; undefined if it is closed, or its dump is no longer loaded.
+   */
+  viewFor(uri: vscode.Uri): Promise<NavView | undefined> {
+    const key = uri.toString();
+    const view = this.documents.get(uri);
+    if (view) return Promise.resolve(view);
+    let restoring = this.restoring.get(key);
+    if (!restoring) {
+      restoring = this.restoreView(uri).finally(() => this.restoring.delete(key));
+      this.restoring.set(key, restoring);
+    }
+    return restoring;
+  }
+
+  private async restoreView(uri: vscode.Uri): Promise<NavView | undefined> {
+    const saved = this.saved.get(uri);
+    if (!saved) return undefined;
+    const source = vscode.Uri.parse(saved.source);
+    let text: string;
+    try {
+      if (source.scheme === DUMP_SCHEME) {
+        await this.session.restored;
+        if (!dumpOfUri(this.session, source)) return undefined;
+      }
+      text = (await vscode.workspace.openTextDocument(source)).getText();
+    } catch {
+      // The file is gone: the tab says the view is closed.
+      return undefined;
+    }
+    const lines = text.split(/\r?\n/);
+    const range = dumpRangeAt(lines, Math.min(saved.startLine, lines.length - 1));
+    const cache = new GraphCache(lines.slice(range.start, range.end + 1).join('\n'), {
+      memory: saved.memory,
+    });
+    const view = this.makeView(
+      uri,
+      { uri: source, startLine: range.start, label: saved.label },
+      cache,
+      // Without its focus (the file changed meanwhile), a view with none.
+      loadState(cache.graph, saved.state) ?? initialState(cache.graph, undefined),
+    );
+    view.collapsed = saved.collapsed;
+    view.folds.expectRestored(view.foldedGaps);
+    this.documents.add(view);
+    return view;
+  }
+
+  /** Forgets the views no tab or document shows any more, the ones not made again yet too. */
+  private dropClosed(): void {
+    const shown = new Set([
+      ...vscode.workspace.textDocuments.map((d) => d.uri.toString()),
+      ...vscode.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .flatMap((t) => (t.input instanceof vscode.TabInputText ? [t.input.uri.toString()] : [])),
+      ...[...this.opening].map((view) => view.uri.toString()),
+    ]);
+    for (const view of this.documents.all()) {
+      if (shown.has(view.uri.toString())) continue;
+      view.folds.dispose();
+      this.documents.remove(view.uri);
+    }
+    this.saved.retain((uri) => shown.has(uri));
   }
 
   /**
@@ -761,12 +846,19 @@ export class Navigation implements vscode.Disposable {
     inPlace = false,
   ): Promise<void> {
     this.documents.add(view);
+    this.saved.save(view);
     const beside = !inPlace && readSetting('navigation.openBeside', false);
-    const doc = await vscode.workspace.openTextDocument(view.uri);
-    const editor = await vscode.window.showTextDocument(doc, {
-      viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
-      preview: false,
-    });
+    this.opening.add(view);
+    let editor: vscode.TextEditor;
+    try {
+      const doc = await vscode.workspace.openTextDocument(view.uri);
+      editor = await vscode.window.showTextDocument(doc, {
+        viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
+        preview: false,
+      });
+    } finally {
+      this.opening.delete(view);
+    }
     this.decorate(editor);
     this.updateStatus();
     this.updateHistoryContext();
@@ -921,6 +1013,7 @@ export class Navigation implements vscode.Disposable {
     if (options.record ?? true) view.history.record(view.state, cursorLine);
     const before = view.state;
     const textChanged = view.setState(state);
+    this.saved.save(view);
     // Before the editor catches up: that may wait for the view's tab, the graph needn't.
     this.updated.fire(view);
     // A new text is a new graph (a source edit): the old state doesn't compare.

@@ -6,6 +6,7 @@ describe('graphHtml', () => {
     cspSource: 'https://webview.example',
     nonce: 'abc123',
     scriptUri: 'https://webview.example/dist/graph.js?a=1&b="2"',
+    view: 'mlir-pass-lens-nav:/3/"x".mlir',
   });
   const csp = /content="([^"]*)"/.exec(html)![1]!;
 
@@ -21,5 +22,9 @@ describe('graphHtml', () => {
       '<script nonce="abc123" src="https://webview.example/dist/graph.js?a=1&amp;b=&quot;2&quot;">',
     );
     expect(html).toContain('<style nonce="abc123">');
+  });
+
+  it('names the view it draws, escaped, for the page to save', () => {
+    expect(html).toContain('<body data-view="mlir-pass-lens-nav:/3/&quot;x&quot;.mlir">');
   });
 });

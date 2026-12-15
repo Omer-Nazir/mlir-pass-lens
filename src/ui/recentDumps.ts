@@ -1,11 +1,16 @@
 import * as vscode from 'vscode';
 import { isRecord } from '../core/typeGuards';
 import { setContext } from './contextKeys';
-import type { Session } from './session';
+import type { Load, Session } from './session';
 
 export interface RecentDump {
   kind: 'file' | 'folder';
   path: string;
+}
+
+/** The dump open in a workspace, and which load of it its tabs show. */
+export interface OpenDump extends RecentDump {
+  load?: Load;
 }
 
 const RECENT_KEY = 'mlirPassLens.recentDumps';
@@ -27,7 +32,11 @@ export class RecentDumps implements vscode.Disposable {
   ) {
     this.listener = session.onDidChange(() => {
       const source = session.source;
-      void this.setOpen(source && { kind: source.kind, path: source.path });
+      const { generation, contents } = session;
+      void this.setOpen(
+        source && { kind: source.kind, path: source.path },
+        source && { generation, contents },
+      );
     });
     this.updateContext();
   }
@@ -38,9 +47,12 @@ export class RecentDumps implements vscode.Disposable {
   }
 
   /** The dump open when this workspace's window last closed. */
-  lastOpen(): RecentDump | undefined {
+  lastOpen(): OpenDump | undefined {
     const stored: unknown = this.workspace.get(OPEN_KEY);
-    return isRecentDump(stored) ? stored : undefined;
+    if (!isRecentDump(stored)) return undefined;
+    const { kind, path } = stored;
+    const load: unknown = 'load' in stored ? stored.load : undefined;
+    return isLoad(load) ? { kind, path, load } : { kind, path };
   }
 
   async remove(path: string): Promise<void> {
@@ -51,8 +63,8 @@ export class RecentDumps implements vscode.Disposable {
     this.updateContext();
   }
 
-  private async setOpen(dump: RecentDump | undefined): Promise<void> {
-    await this.workspace.update(OPEN_KEY, dump);
+  private async setOpen(dump: RecentDump | undefined, load: Load | undefined): Promise<void> {
+    await this.workspace.update(OPEN_KEY, dump && { ...dump, load });
     if (!dump) return;
     const rest = this.list().filter((d) => d.path !== dump.path);
     await this.global.update(RECENT_KEY, [dump, ...rest].slice(0, MAX_RECENT));
@@ -66,6 +78,14 @@ export class RecentDumps implements vscode.Disposable {
   dispose(): void {
     this.listener.dispose();
   }
+}
+
+function isLoad(value: unknown): value is Load {
+  return (
+    isRecord(value) &&
+    typeof value['generation'] === 'number' &&
+    typeof value['contents'] === 'string'
+  );
 }
 
 function isRecentDump(value: unknown): value is RecentDump {

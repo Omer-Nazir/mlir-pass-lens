@@ -55,6 +55,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- Reloading the window, or closing and reopening it, no longer closes the
+  extension's editors. Dumps, diffs, navigation views and graphs come back
+  where they were; a navigation view keeps its focus, expansions and collapsed
+  IR, but not its undo history
+  ([#33](https://github.com/omernazir-10xe/mlir-pass-lens/issues/33)).
 - A block label (`^bb0(%u: f32):`) that declares a shown argument is
   highlighted whole, as signatures and loop headers are, in the colour of
   its argument closest to the focus. Before, only the argument's name was
