@@ -1,10 +1,58 @@
 import type { BadgeWay } from '../core/nav/actions';
 import type { GraphNode } from '../core/graph/graphModel';
+import { badgeText } from '../ui/nav/badgeText';
 
-/** A node's tooltip: its full summary, then each value's type on a line of its own. */
-export function tooltipText(node: Pick<GraphNode, 'summary' | 'types'>): string {
+/**
+ * A node's tooltip: where it stands to the focus, its full summary, then each
+ * value's type on a line of its own.
+ */
+export function tooltipText(
+  node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels'>,
+): string {
   const types = node.types.flatMap((t) => (t.type ? [`${t.name} : ${t.type}`] : []));
-  return types.length > 0 ? `${node.summary}\n\n${types.join('\n')}` : node.summary;
+  return [standing(node), node.summary, types.join('\n')].filter(Boolean).join('\n\n');
+}
+
+/**
+ * The navigation view's badge and what it says, as neighbouring shades are
+ * hard to tell apart: `▲2  Producer, 2 steps before the focus`. Empty for a
+ * node the view leaves unmarked.
+ */
+function standing({ tint, loopLevels }: Pick<GraphNode, 'tint' | 'loopLevels'>): string {
+  const meaning = meaningOf(tint, loopLevels);
+  return meaning && `${badgeText({ ...tint, chainEnd: false })}  ${meaning}`;
+}
+
+function meaningOf(tint: GraphNode['tint'], loopLevels: GraphNode['loopLevels']): string {
+  switch (tint.role) {
+    case 'focus':
+      return 'Focus';
+    case 'producer':
+      return `Producer, ${place(tint, 'before')}`;
+    case 'consumer':
+      return `Consumer, ${place(tint, 'after')}`;
+    case 'loop':
+      // In a loop node's opened region only the nearer level is known.
+      return loopLevels
+        ? `On a loop through the focus: ${steps(loopLevels.producer)} before it, ${steps(loopLevels.consumer)} after it`
+        : 'On a loop through the focus';
+    case 'related':
+      return 'Related: neither a producer nor a consumer of the focus';
+    case 'plain':
+      return '';
+  }
+}
+
+/** How far from the focus; for a node numbered inside an opened region, how far the region's op is. */
+function place(tint: GraphNode['tint'], side: 'before' | 'after'): string {
+  const level = tint.level ?? 0;
+  if (!tint.steps) return `${steps(level)} ${side} the focus`;
+  if (level === 0) return "in the focus's own region";
+  return `in the region of an op ${steps(level)} ${side} the focus`;
+}
+
+function steps(count: number): string {
+  return count === 1 ? '1 step' : `${count} steps`;
 }
 
 /** What a click on a node's arrow does that way. */

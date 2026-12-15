@@ -141,7 +141,7 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   navigation view is visible beside the graph, its cursor goes to the node;
   otherwise a panel below the graph shows the node's code and the alias
   definitions it uses. Click empty space to select the focus again. Hover a
-  node for its full text and types. The small arrow above a node expands or
+  node for its level (`▲2  Producer, 2 steps before the focus`), full text and types. The small arrow above a node expands or
   collapses its producers and the one below its consumers (hollow while
   expanded, as in the navigation view); they show on the selected node, on a node under the pointer or
   near its arrows, and on an open region's box while the pointer is inside it; right-click a node for

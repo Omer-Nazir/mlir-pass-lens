@@ -4,6 +4,7 @@ import {
   boundValue,
   carriedFrom,
   consumerPoints,
+  loopLevels,
   type Node,
   nodeKey,
   memoryWriters,
@@ -41,6 +42,8 @@ export interface GraphNode {
   focus: boolean;
   /** How the navigation view colours it: its role to the focus, and its level. */
   tint: Tint;
+  /** A loop node's level each way; its tint has only the nearer. */
+  loopLevels: { producer: number; consumer: number } | undefined;
   traced: boolean;
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
   summary: string;
@@ -113,6 +116,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       region: state.opened.has(id) ? 'open' : canOpenRegion(state, node) ? 'closed' : undefined,
       focus: id === focusKey,
       tint: nodeTint(graph, state, node),
+      loopLevels: state.focus && loopLevels(graph, state.focus.node, node),
       traced: traced?.has(id) ?? false,
       summary: summary(graph, node),
       types: definedTyped(graph, node),
