@@ -34,6 +34,11 @@ export interface NavState {
   hidden: ReadonlyMap<string, Node>;
   /** Region ops the user opened, by node key: their bodies are shown while they are. */
   opened: ReadonlyMap<string, Op>;
+  /**
+   * Earlier foci, by node key: walks start from them too, so Focus Here on a
+   * shown node keeps what they showed. Only those the focus's walk doesn't reach.
+   */
+  anchors: ReadonlyMap<string, Node>;
 }
 
 export function focusOnValue(value: Value): Focus {
@@ -54,6 +59,8 @@ export function sameState(a: NavState, b: NavState): boolean {
     return false;
   if (a.opened.size !== b.opened.size || [...a.opened.keys()].some((k) => !b.opened.has(k)))
     return false;
+  if (a.anchors.size !== b.anchors.size || [...a.anchors.keys()].some((k) => !b.anchors.has(k)))
+    return false;
   return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
@@ -73,11 +80,12 @@ export function initialState(graph: SsaGraph, focus: Focus | undefined): NavStat
     trace: undefined,
     hidden: new Map(),
     opened: new Map(),
+    anchors: new Map(),
   };
 }
 
 /**
- * The focus, the traced ops, what expanded points reach from them, and the
+ * The focus, the traced ops, the anchors, what expanded points reach from them, and the
  * bodies of opened region ops; hidden nodes stop the walk.
  */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
@@ -104,8 +112,11 @@ function sameTrace(a: TraceSpec | undefined, b: TraceSpec | undefined): boolean 
 /** A step on the way from the focus to a node: which way the edge went. */
 interface Step {
   node: Node;
-  /** `trace`: the node is on the trace; `region`: in the body of an opened region op. */
-  direction: 'producer' | 'consumer' | 'trace' | 'region';
+  /**
+   * `trace`: the node is on the trace; `region`: in the body of an opened
+   * region op; `anchor`: an earlier focus, kept by Focus Here.
+   */
+  direction: 'producer' | 'consumer' | 'trace' | 'region' | 'anchor';
 }
 
 /** How a visible node was reached from the focus (for the hover); empty for the focus. */
@@ -148,17 +159,23 @@ function search(graph: SsaGraph, state: NavState): Reach {
   const visible = new Map<string, Node>([[nodeKey(focus), focus]]);
   const via = new Map<string, Step & { from: Node }>();
   // Breadth-first from the focus, so each node is reached by a shortest path.
-  // Traced nodes are starting points too, so expansion points on them work;
-  // they join after the focus's own search, so the focus keeps credit.
+  // Traced nodes and anchors are starting points too, so expansion points on
+  // them work; they join after the focus's own search, so the focus keeps credit.
   const queue = [focus];
-  const traced = [...(traceOf(graph, state)?.nodes.values() ?? [])];
+  const later: { node: Node; direction: 'trace' | 'anchor' }[] = [
+    ...[...(traceOf(graph, state)?.nodes.values() ?? [])].map((node) => ({
+      node,
+      direction: 'trace' as const,
+    })),
+    ...[...state.anchors.values()].map((node) => ({ node, direction: 'anchor' as const })),
+  ];
   for (let i = 0; ; i++) {
     if (i === queue.length) {
-      for (const node of traced.splice(0)) {
+      for (const { node, direction } of later.splice(0)) {
         const key = nodeKey(node);
         if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, node);
-        via.set(key, { node, direction: 'trace', from: focus });
+        via.set(key, { node, direction, from: focus });
         queue.push(node);
       }
       if (i === queue.length) break;

@@ -194,7 +194,9 @@ function appendMenu(
             ? '→'
             : step.direction === 'region'
               ? '⊞'
-              : '⋯ trace ⋯';
+              : step.direction === 'anchor'
+                ? '⋯ earlier focus ⋯'
+                : '⋯ trace ⋯';
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);

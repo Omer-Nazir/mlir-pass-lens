@@ -15,6 +15,7 @@ import {
   targetAt,
   toggleWay,
 } from '../../src/core/nav/actions';
+import { nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState, sameState, visibleNodes } from '../../src/core/nav/navState';
 import { rebaseState } from '../../src/core/nav/rebase';
@@ -75,8 +76,38 @@ describe('navigation actions', () => {
     expect(state.focus!.value!.name).toBe('%2');
     // %2 is expanded both ways now; the old %3 points are still reachable through %2's consumers.
     expect(visibleLines(state)).toEqual([1, 2, 3, 4, 5]);
+    // The return wasn't shown: the view starts afresh around it.
     const far = focusHere(graph, state, focusOfTarget(graph, at(6, 2)));
     expect(visibleLines(far)).toEqual([5, 6]);
+    expect(far.anchors.size).toBe(0);
+  });
+
+  it('keeps everything shown on Focus Here on a shown node', () => {
+    let state = start(4); // %3: shows %2, %0, %4
+    state = expandConsumers(graph, state, at(5, 2)); // %4's users: the return
+    const before = visibleLines(state);
+    expect(before).toEqual([1, 3, 4, 5, 6]);
+    // The walk from the return goes up to %4 only; %3 stays as an anchor, with what it showed.
+    const moved = focusHere(graph, state, focusOfTarget(graph, at(6, 2)));
+    expect(nodeKey(moved.focus!.node)).toBe(nodeKey(at(6, 2).node));
+    expect(visibleLines(moved)).toEqual(before);
+    expect([...moved.anchors.keys()]).toEqual([nodeKey(at(4, 2).node)]);
+    // Reset View starts afresh around the new focus.
+    expect(visibleLines(resetView(graph, moved))).toEqual([5, 6]);
+  });
+
+  it('keeps no anchor the new focus reaches on its own', () => {
+    const state = expandProducers(graph, start(4), at(3, 2));
+    const moved = focusHere(graph, state, focusOfTarget(graph, at(3, 2)));
+    expect(moved.anchors.size).toBe(0);
+  });
+
+  it('keeps traced nodes on Focus Here', () => {
+    const traced: NavState = { ...start(5), trace: { kind: 'directed', target: at(2, 2).node } };
+    expect(visibleLines(traced)).toEqual([2, 3, 4, 5, 6]); // %4, %3, return; traced %2, %1
+    const moved = focusHere(graph, traced, focusOfTarget(graph, at(4, 2)));
+    expect(moved.trace).toBeUndefined();
+    expect(visibleLines(moved)).toEqual([1, 2, 3, 4, 5, 6]); // %0 from %3's producers; %1 kept
   });
 
   it('resets to the initial state of the current focus', () => {
