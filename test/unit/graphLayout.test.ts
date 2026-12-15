@@ -278,6 +278,88 @@ describe('layoutGraph', () => {
     expect(new Set(crossings).size).toBe(1);
   });
 
+  it('makes an open box at least as wide as its header, and no taller than its body needs', async () => {
+    const text = [
+      'func.func @f(%a: tensor<4xf32>) -> tensor<4xf32> {', // 0
+      '  %0 = flow.dispatch.region -> (tensor<4xf32>) {', // 1
+      '    %1 = scf.for %i = %a to %a step %a iter_args(%acc = %a) -> (tensor<4xf32>) {', // 2
+      '      %2 = arith.negf %acc : tensor<4xf32>', // 3
+      '      scf.yield %2 : tensor<4xf32>', // 4
+      '    }', // 5
+      '    flow.return %1 : tensor<4xf32>', // 6
+      '  }', // 7
+      '  return %0 : tensor<4xf32>', // 8
+      '}', // 9
+    ];
+    const graph = buildGraph(text.join('\n'));
+    const on = (line: number) => ({
+      node: { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! } as const,
+      value: undefined,
+      operand: undefined,
+    });
+    let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
+    state = openRegion(openRegion(state, on(1)), on(2));
+    state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
+    const model = graphModel(graph, state);
+    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
+    const outer = id('%0 = flow.dispatch.region');
+    const inner = id('%1 = scf.for');
+    const widths = new Map([
+      [outer, 600],
+      [inner, 500],
+    ]);
+    const place = (minWidth: (id: string) => number) =>
+      layoutGraph(
+        model,
+        () => ({ width: 40, height: 24 }),
+        new ELK(),
+        (n, args) => ({
+          header: 24,
+          minWidth: 'owner' in n ? 0 : minWidth(n.id),
+          strip: args.length > 0 ? 20 : 0,
+          portGap: args.length > 0 ? 30 : 0,
+        }),
+      );
+    const narrow = await place(() => 0);
+    const layout = await place((box) => widths.get(box)!);
+    expect([...layout.regions].sort()).toEqual([outer, inner].sort());
+    for (const [box, width] of widths) {
+      // The body alone is narrower than the header.
+      expect(narrow.boxes.get(box)!.width).toBeLessThan(width);
+      expect(layout.boxes.get(box)!.width).toBeGreaterThanOrEqual(width);
+      expect(layout.boxes.get(box)!.height).toBeLessThan(width);
+    }
+  });
+
+  it('makes an open box with only arguments to show at least as wide as its header', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%init: f32, %lb: index, %ub: index, %s: index) -> f32 {', // 0
+        '  %r = scf.for %i = %lb to %ub step %s iter_args(%acc = %init) -> (f32) {', // 1
+        '    %m = arith.negf %acc : f32', // 2
+        '    scf.yield %m : f32', // 3
+        '  }', // 4
+        '  return %r : f32', // 5
+        '}', // 6
+      ].join('\n'),
+    );
+    const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
+    let state = initialState(graph, focusAt(graph, 1, 3)!); // %r
+    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    const { nodes, edges } = graphModel(graph, state);
+    const shown = nodes.filter((n) => ['%r = scf.for', '%acc'].includes(n.label));
+    expect(shown).toHaveLength(2);
+    const layout = await layoutGraph(
+      { nodes: shown, edges },
+      () => ({ width: 40, height: 24 }),
+      new ELK(),
+      () => ({ header: 24, minWidth: 300, strip: 20, portGap: 30 }),
+    );
+    const box = layout.boxes.get(shown.find((n) => n.kind === 'op')!.id)!;
+    expect([...layout.regions]).toHaveLength(1);
+    expect(box.width).toBeGreaterThanOrEqual(300);
+  });
+
   it('draws a loop-carried value out of the loop box and back in at its argument', async () => {
     const graph = buildGraph(
       [
