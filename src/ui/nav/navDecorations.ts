@@ -101,7 +101,6 @@ export class NavDecorations implements vscode.Disposable {
     }),
     { isWholeLine: true, overviewRulerLane: vscode.OverviewRulerLane.Center },
   );
-  private readonly argument = new TintTypes((background) => ({ backgroundColor: background }));
   private readonly regionBar = new TintTypes((_, foreground) => ({ borderColor: foreground }), {
     isWholeLine: true,
     borderStyle: 'solid',
@@ -153,13 +152,6 @@ export class NavDecorations implements vscode.Disposable {
     this.regionBar.set(
       editor,
       [...styles.regionBars].map(([line, tint]) => [tint, whole(line)]),
-    );
-    this.argument.set(
-      editor,
-      // On a line tinted whole (a signature), the badge alone marks the argument.
-      styles.argumentBadges
-        .filter((a) => !styles.roleLines.has(a.line))
-        .map((a) => [a, new vscode.Range(a.line, a.start, a.line, a.end)]),
     );
     // One marker per line, however many captured names it has.
     const markers = new Map(styles.useSites.map((u) => [u.line, u.role]));
@@ -248,7 +240,7 @@ export class NavDecorations implements vscode.Disposable {
   }
 
   dispose(): void {
-    for (const types of [this.line, this.argument, this.regionBar, this.useSiteMarker]) {
+    for (const types of [this.line, this.regionBar, this.useSiteMarker]) {
       types.dispose();
     }
     this.blanks.dispose();

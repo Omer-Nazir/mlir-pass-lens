@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expandProducers, targetAt } from '../../src/core/nav/actions';
+import { expandConsumers, expandProducers, openRegion, targetAt } from '../../src/core/nav/actions';
 import { computeLevels, computeRoles, nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { lineStyles } from '../../src/core/nav/lineStyles';
@@ -176,7 +176,7 @@ describe('lineStyles', () => {
     expect(summary).toMatchObject({ role: 'producer', level: 1 });
   });
 
-  it('tints a signature line in its strongest argument tint, but not a block label', () => {
+  it('tints a signature line in its strongest argument tint, but not the block label of a closed region', () => {
     const SIGNATURE = [
       'func.func @g(%a: f32, %b: f32) -> f32 {', // 0
       '  %x = arith.negf %a : f32', // 1
@@ -196,6 +196,49 @@ describe('lineStyles', () => {
     expect(styles.roleLines.get(at(0))).toEqual({ role: 'producer', level: 1 });
     expect(styles.context.has(at(0))).toBe(false);
     expect(styles.roleLines.has(at(3))).toBe(false);
+  });
+
+  describe('block labels', () => {
+    const GENERIC = [
+      'func.func @g(%a: f32, %b: f32) -> f32 {', // 0
+      '  %y = linalg.generic ins(%a : f32) outs(%b : f32) {', // 1
+      '  ^bb0(%in: f32,', // 2
+      '       %out: f32):', // 3
+      '    %n = arith.negf %in : f32', // 4
+      '    %s = arith.addf %n, %out : f32', // 5
+      '    linalg.yield %s : f32', // 6
+      '  } -> f32', // 7
+      '  return %y : f32', // 8
+      '}', // 9
+    ];
+    const graph = buildGraph(GENERIC.join('\n'));
+    const stylesOf = (state: ReturnType<typeof initialState>) => {
+      const { lines, rendered } = layoutView(graph, state);
+      const styles = lineStyles(graph, state, lines, rendered);
+      const at = (l: number) => rendered.docLineOf.get(l)!;
+      return { styles, role: (l: number) => styles.roleLines.get(at(l)), at };
+    };
+
+    it('tints all of a label in its strongest argument tint, with the op around it hidden', () => {
+      let state = initialState(graph, focusAt(graph, 5, 5)!); // %s
+      state = expandProducers(graph, state, targetAt(graph, 5, 5)!); // %n, %out
+      state = expandProducers(graph, state, targetAt(graph, 4, 5)!); // %in, level 2
+      const { styles, role, at } = stylesOf(state);
+      expect(role(1)).toBeUndefined();
+      expect(styles.regionBars.has(at(2))).toBe(false);
+      expect(role(2)).toEqual({ role: 'producer', level: 1 }); // %out's, not %in's
+      expect(role(3)).toEqual({ role: 'producer', level: 1 });
+    });
+
+    it('tints a label with the rest of an opened region', () => {
+      let state = initialState(graph, focusAt(graph, 0, 14)!); // %a
+      state = expandConsumers(graph, state, targetAt(graph, 0, 14)!);
+      state = openRegion(state, targetAt(graph, 1, 3)!);
+      const { role } = stylesOf(state);
+      expect(role(1)).toEqual({ role: 'consumer', level: 1 });
+      expect(role(2)).toEqual({ role: 'consumer', level: 1, steps: [1] });
+      expect(role(4)).toEqual({ role: 'consumer', level: 1, steps: [2] });
+    });
   });
 });
 

@@ -55,6 +55,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- A block label (`^bb0(%u: f32):`) that declares a shown argument is
+  highlighted whole, as signatures and loop headers are, in the colour of
+  its argument closest to the focus. Before, only the argument's name was
+  ([#31](https://github.com/omernazir-10xe/mlir-pass-lens/issues/31)).
 - The flash on lines an expansion shows fades out evenly instead of
   flickering. It swapped one decoration for the next at each step, and a
   frame drawn between the two had no highlight; now it is a stack of
