@@ -32,7 +32,7 @@ import {
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
-import { neighbourhood } from './selection';
+import { clicked, neighbourhood, type Selection } from './selection';
 import { animate } from './transitions';
 import { tooltipText, wayTooltip } from './tooltipText';
 
@@ -40,6 +40,9 @@ declare function acquireVsCodeApi(): {
   postMessage(message: FromWebview): void;
   setState(state: SavedGraph): void;
 };
+
+/** How far apart the two clicks of a double-click may be. */
+const DOUBLE_CLICK_SLOP = 5;
 
 const api = acquireVsCodeApi();
 const elk = new ELK();
@@ -66,10 +69,11 @@ const codePanel = new CodePanel(document.body);
 const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);
+  tapped = undefined;
   if (!node) {
     // Empty space: the focus is selected again; the view stays where the user put it.
     const focus = focusOf(shown?.model);
-    select(focus);
+    select(clicked(selection, undefined, focus));
     if (focus !== undefined) api.postMessage({ type: 'select', id: focus });
     return;
   }
@@ -86,25 +90,37 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
     api.postMessage({ type: 'toggle', id: node.id, way });
     return;
   }
-  select(node.id);
+  tapped = { id: node.id, x, y };
+  select(clicked(selection, node.id, focusOf(shown?.model)));
   api.postMessage({ type: 'select', id: node.id });
+});
+/** The last click, if it was on a node itself and not on its arrows or chevron. */
+let tapped: { id: string; x: number; y: number } | undefined;
+// On the document: the first click may open the code panel over the node, so the second lands on that.
+document.addEventListener('dblclick', (e) => {
+  const tap = tapped;
+  tapped = undefined;
+  if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
+  // Already the focus: its two clicks may have left only its direct ones coloured.
+  if (tap.id === focusOf(shown?.model)) return select({ id: tap.id, direct: false });
+  api.postMessage({ type: 'act', id: tap.id, action: 'focusHere' });
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
-/** The node the colours are about: the focus until another is clicked. */
-let selected: string | undefined;
+/** What the colours are about: the focus until another node is clicked. */
+let selection: Selection = { id: undefined, direct: false };
 
 function focusOf(model: GraphModel | undefined): string | undefined {
   return model?.nodes.find((n) => n.focus)?.id;
 }
 
-function select(id: string | undefined): void {
-  selected = id;
+function select(next: Selection): void {
+  selection = next;
   paintAs(theme());
 }
 
 function paintAs(kind: ThemeKind): void {
-  if (shown) paint(layer, neighbourhood(shown.model.nodes, shown.layout.edges, selected), kind);
+  if (shown) paint(layer, neighbourhood(shown.model.nodes, shown.layout.edges, selection), kind);
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
@@ -163,8 +179,9 @@ async function show(model: GraphModel): Promise<void> {
     drawScene(layer, model, layout, metrics);
     const focus = focusOf(model);
     // A new focus is selected; otherwise the selection stays while it is shown.
-    const keep = focus === focusOf(previous?.model) && model.nodes.some((n) => n.id === selected);
-    select(keep ? selected : focus);
+    const keep =
+      focus === focusOf(previous?.model) && model.nodes.some((n) => n.id === selection.id);
+    select(keep ? selection : { id: focus, direct: false });
     // Code of a node no longer drawn would be about nothing on screen.
     if (!model.nodes.some((n) => n.id === codePanel.id)) codePanel.hide();
     setStatus('');
@@ -303,7 +320,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 new MutationObserver(() => {
   if (!shown) return;
   drawScene(layer, shown.model, shown.layout, editorMetrics());
-  select(selected);
+  select(selection);
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 api.postMessage({ type: 'ready' });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Tint } from '../../src/core/nav/nodeTint';
-import { neighbourhood } from '../../src/webview/selection';
+import { clicked, neighbourhood } from '../../src/webview/selection';
 
 const EDGES = [
   { source: 'a', target: 'b' },
@@ -24,7 +24,7 @@ const NODES = [
 
 describe('neighbourhood', () => {
   it('marks every producer, consumer and loop node of the selected focus at its level', () => {
-    const { marks, edges, focus } = neighbourhood(NODES, EDGES, 'c');
+    const { marks, edges, focus } = neighbourhood(NODES, EDGES, { id: 'c', direct: false });
     expect(Object.fromEntries(marks)).toEqual({
       a: { role: 'producer', level: 2 },
       b: { role: 'producer', level: 1 },
@@ -37,8 +37,18 @@ describe('neighbourhood', () => {
     expect(focus).toBeUndefined();
   });
 
+  it('marks only the direct ones of the focus when asked to', () => {
+    const { marks, focus } = neighbourhood(NODES, EDGES, { id: 'c', direct: true });
+    expect(Object.fromEntries(marks)).toEqual({
+      b: { role: 'producer', level: 1 },
+      c: { role: 'selected' },
+      d: { role: 'consumer', level: 1 },
+    });
+    expect(focus).toBeUndefined();
+  });
+
   it('marks only what the edges of another selected node come from and go to, and names the focus', () => {
-    const { marks, edges, focus } = neighbourhood(NODES, EDGES, 'b');
+    const { marks, edges, focus } = neighbourhood(NODES, EDGES, { id: 'b', direct: false });
     expect(Object.fromEntries(marks)).toEqual({
       a: { role: 'producer', level: 1 },
       b: { role: 'selected' },
@@ -50,11 +60,35 @@ describe('neighbourhood', () => {
   });
 
   it('keeps a node on both sides of a selected node a producer', () => {
-    const { marks } = neighbourhood(NODES, [...EDGES, { source: 'c', target: 'b' }], 'b');
+    const { marks } = neighbourhood(NODES, [...EDGES, { source: 'c', target: 'b' }], {
+      id: 'b',
+      direct: false,
+    });
     expect(marks.get('c')).toEqual({ role: 'producer', level: 1 });
   });
 
   it('marks nothing without a selection', () => {
-    expect(neighbourhood(NODES, EDGES, undefined).marks.size).toBe(0);
+    expect(neighbourhood(NODES, EDGES, { id: undefined, direct: false }).marks.size).toBe(0);
+  });
+});
+
+describe('clicked', () => {
+  it('switches the selected focus between all and only the direct ones', () => {
+    const all = { id: 'c', direct: false };
+    const direct = clicked(all, 'c', 'c');
+    expect(direct).toEqual({ id: 'c', direct: true });
+    expect(clicked(direct, 'c', 'c')).toEqual(all);
+  });
+
+  it('selects another node, and then the focus with all again', () => {
+    const other = clicked({ id: 'c', direct: true }, 'b', 'c');
+    expect(other).toEqual({ id: 'b', direct: false });
+    expect(clicked(other, 'b', 'c')).toEqual(other);
+    expect(clicked(other, 'c', 'c')).toEqual({ id: 'c', direct: false });
+  });
+
+  it('selects the focus with all on a click on empty space', () => {
+    expect(clicked({ id: 'c', direct: true }, undefined, 'c')).toEqual({ id: 'c', direct: false });
+    expect(clicked({ id: 'b', direct: false }, undefined, undefined).id).toBeUndefined();
   });
 });
