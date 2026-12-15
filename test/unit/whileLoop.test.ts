@@ -91,6 +91,30 @@ describe('scf.while', () => {
     expect(roles.get(nodeKey(arg(graph, '%init')))).toBe('producer');
   });
 
+  it('marks the yield as a producer with the argument it carries into, in an opened region', () => {
+    const graph = buildGraph(WHILE.join('\n'));
+    const tintsFrom = (line: number, column: number) => {
+      let state = initialState(graph, focusAt(graph, line, column)!);
+      state = openRegion(state, { node: opAt(graph, 1), value: undefined, operand: undefined });
+      return (node: Node) => nodeTint(graph, state, node);
+    };
+    const own = tintsFrom(1, 3); // %res
+    expect(own(opAt(graph, 3))).toEqual({ role: 'producer', level: 0, steps: [1] }); // scf.condition
+    expect(own(arg(graph, '%arg1'))).toEqual({ role: 'producer', level: 0, steps: [2] });
+    expect(own(opAt(graph, 7))).toEqual({ role: 'producer', level: 0, steps: [2] }); // scf.yield
+    expect(own(opAt(graph, 6))).toEqual({ role: 'producer', level: 0, steps: [3] }); // %next
+    const below = tintsFrom(9, 3); // %out
+    expect(below(opAt(graph, 7))).toEqual({ role: 'producer', level: 1, steps: [2] });
+    // From above, the data goes through the yield: one step on from %next.
+    const above = tintsFrom(0, 14); // %init
+    const { steps } = above(opAt(graph, 6));
+    expect(above(opAt(graph, 7))).toEqual({
+      role: 'consumer',
+      level: 1,
+      steps: [steps![0]! + 1],
+    });
+  });
+
   it('walks consumers from the before region into the do region and out of the loop', () => {
     const graph = buildGraph(WHILE.join('\n'));
     const roles = computeRoles(graph, opAt(graph, 2)); // %c
@@ -216,7 +240,7 @@ describe('scf.while', () => {
     expect(steps(arg(graph, '%arg1'))).toEqual([2]);
     expect(steps(opAt(graph, 6))).toEqual([3]); // %next
     expect(steps(arg(graph, '%arg2'))).toEqual([4]);
-    expect(steps(opAt(graph, 7))).toBeUndefined(); // scf.yield: not on the way out
+    expect(steps(opAt(graph, 7))).toEqual([2]); // scf.yield: with %arg1, which it carries into
   });
 
   it('matches by position among several values, and is told apart from scf.if', () => {

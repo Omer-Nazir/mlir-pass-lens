@@ -95,6 +95,7 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   numbered on from the op's level: in a consumer at ▼1, from where the value
   comes in (▼1.1, ▼1.2, …); in a producer at ▲2, back from where the result
   leaves (▲2.1, ▲2.2, …). A region opened inside it adds a step (▼1.3.1).
+  A loop's `scf.yield` counts with the argument it carries its value into.
   The rest of the body is left unmarked. Region arguments show the operand
   they stand for (`%in: f32 ← %3`); Ctrl+click the label to go to it.
   Inside a loop, an `iter_args` argument's producers are its initial value

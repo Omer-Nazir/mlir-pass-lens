@@ -139,6 +139,16 @@ export function carriedFrom(
 }
 
 /**
+ * The terminator carrying a value into a loop's argument. Producer walks go
+ * from the argument to that value, past the terminator, which is on the
+ * data's path all the same.
+ */
+export function carrierOf(graph: SsaGraph, node: Node): Node | undefined {
+  const from = node.kind === 'argument' ? carriedFrom(graph, node.value) : undefined;
+  return from && { kind: 'op', op: from.terminator };
+}
+
+/**
  * The arguments a value is carried into: the reverse of `carriedValue`. Only
  * from inside the loop: a value from outside that the loop yields is used
  * by the loop, as its operands are.
@@ -256,6 +266,8 @@ interface RoleMap {
   producerLevels: Map<string, number>;
   /** The fewest steps down to each node the consumer walk reaches. */
   consumerLevels: Map<string, number>;
+  /** Terminators carrying a value into an argument the producer walk reaches, at its level. */
+  carriers: Map<string, number>;
 }
 
 const rolesByGraph = new WeakMap<SsaGraph, Map<string, RoleMap>>();
@@ -305,6 +317,15 @@ export function directionLevels(
   return { producers: map.producerLevels, consumers: map.consumerLevels };
 }
 
+/**
+ * The level of a terminator the producer walk passes by: that of the nearest
+ * argument it carries a value into (`carrierOf`). Not a role, as no walk, and
+ * so no trace, goes through the terminator.
+ */
+export function carrierLevel(graph: SsaGraph, focus: Node, node: Node): number | undefined {
+  return roleMap(graph, focus).carriers.get(nodeKey(node));
+}
+
 /** A loop node's level each way (`↻1` for `%next` is producer 2, consumer 1); undefined for other nodes. */
 export function loopLevels(
   graph: SsaGraph,
@@ -325,13 +346,17 @@ function roleMap(graph: SsaGraph, focus: Node): RoleMap {
   const cached = byFocus.get(nodeKey(focus));
   if (cached) return cached;
   // Breadth first, so a node's level is its shortest distance from the focus.
-  const walk = (neighbours: (n: Node) => Node[]): Map<string, number> => {
+  const walk = (
+    neighbours: (n: Node) => Node[],
+    visit?: (node: Node, level: number) => void,
+  ): Map<string, number> => {
     const levels = new Map<string, number>();
     const seen = new Set([nodeKey(focus)]);
     let frontier = [focus];
     for (let level = 1; frontier.length > 0; level++) {
       const next: Node[] = [];
       for (const node of frontier) {
+        visit?.(node, level - 1);
         for (const neighbour of neighbours(node)) {
           const key = nodeKey(neighbour);
           if (seen.has(key)) continue;
@@ -344,7 +369,16 @@ function roleMap(graph: SsaGraph, focus: Node): RoleMap {
     }
     return levels;
   };
-  const producerLevels = walk((n) => producerNeighbours(graph, n));
+  const carriers = new Map<string, number>();
+  const producerLevels = walk(
+    (n) => producerNeighbours(graph, n),
+    (node, level) => {
+      const carrier = carrierOf(graph, node);
+      const key = carrier && nodeKey(carrier);
+      // The nearest argument it carries into comes first.
+      if (key !== undefined && !carriers.has(key)) carriers.set(key, Math.max(level, 1));
+    },
+  );
   const consumerLevels = walk((n) => consumerNeighbours(graph, n));
   const roles = new Map<string, Role>([[nodeKey(focus), 'focus']]);
   const levels = new Map<string, number>();
@@ -359,7 +393,7 @@ function roleMap(graph: SsaGraph, focus: Node): RoleMap {
     roles.set(key, 'consumer');
     levels.set(key, level);
   }
-  const map: RoleMap = { roles, levels, producerLevels, consumerLevels };
+  const map: RoleMap = { roles, levels, producerLevels, consumerLevels, carriers };
   byFocus.set(nodeKey(focus), map);
   return map;
 }
