@@ -87,6 +87,7 @@ Keys in a navigation view:
 | Alt+Up / Alt+Down             | Expand producers / consumers of the op at the cursor |
 | Alt+Shift+Up / Alt+Shift+Down | Collapse them again                                  |
 | Enter                         | _Focus Here_: make the op at the cursor the focus    |
+| Space                         | _Select_ the op at the cursor, or unselect it        |
 | Ctrl+Z / Ctrl+Y               | Undo / redo                                          |
 | F12 / Ctrl+click              | Go to the definition, showing it if it is hidden     |
 
@@ -97,10 +98,15 @@ back into the plain file.
 
 Hover a result name for its actions. Here, on the producer `%16`: the first
 line says how it reaches the focus, then ▲ / ▼ _Expand_ (or _Collapse_),
-_Focus_, _Trace_ (every op on the paths between it and the focus) and
-_Hide_ (fold it away until an expansion reaches it again). On the focus,
-the hover expands several levels at once: 1, 3, 5, All or a number you
-enter.
+_Focus_, _Trace_ (every op on the paths between it and the focus; the rest
+fades until _Clear Trace_), _Hide_ (fold it away until an expansion reaches
+it again) and _Select_. On the focus, the hover opens the graph and expands
+several levels at once: 1, 3, 5, All or a number you enter.
+
+_Select_ answers "what feeds this op, and who uses it?" without moving the
+focus: only the op's direct producers and consumers are coloured, and the
+focus keeps a green outline. _Unselect_ brings the colours back. Space does
+both for the op at the cursor.
 
 ![The hover on %16 with its actions](images/hover.png)
 
@@ -132,7 +138,8 @@ In the graph:
   and its consumers orange, fading with each step.
 - Click a node to select it: it turns green, its direct producers blue and
   its direct consumers orange, and the navigation view's cursor goes to it.
-  The focus keeps a green outline. Click empty space to go back to it.
+  The focus keeps a green outline. Click empty space to go back to it. The
+  navigation view selects the same op.
 - Click the focus again to see only its direct producers and consumers, and
   once more for all of them.
 - Double-click a node to make it the focus.
@@ -140,8 +147,8 @@ In the graph:
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
-- Right-click a node for _Focus Here_, _Trace to Focus_, _Hide_ and the
-  region actions.
+- Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
+  _Hide_ and the region actions.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
 - The _Export Graph_ button in the graph's title bar saves the whole graph as
   SVG or PNG, or copies it as PNG: transparent, light or dark.

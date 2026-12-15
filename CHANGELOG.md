@@ -22,9 +22,25 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   selected focus switches between all its producers and consumers and only
   the direct ones
   ([#43](https://github.com/omernazir-10xe/mlir-pass-lens/issues/43)).
+- _Select_ in the navigation view's hover and right-click menu, or Space for
+  the op under the cursor: colours the op's direct producers and consumers
+  without changing the focus, which keeps a green outline, or what is shown.
+  _Unselect_, or Space again, goes back. The view and its graph share the
+  selection
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
+- _Clear Trace_ in the right-click menu of a traced node in the graph
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
+- The focus's hover has a _Graph_ link
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 
 ### Changed
 
+- While there is a trace, everything off it loses its colour and fades, in the
+  navigation view and the graph. Selecting an op shows that op's colours
+  instead until it is unselected
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
+- _Open in Graph_ on the focus keeps the view's trace
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - The graph's _Export SVG…_ and _Export PNG…_ buttons are one _Export Graph_
   menu: save as SVG, save as PNG or copy as PNG, each transparent, light or
   dark, whatever the current theme

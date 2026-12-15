@@ -81,8 +81,13 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   a time (Alt+Up / Alt+Down), collapse, _Focus Here_ (Enter), undo/redo (Ctrl+Z
   / Ctrl+Y), and F12 or Ctrl+click inside the view. Hover a result name for ▲ / ▼ Expand or
   Collapse, Focus, Trace and Hide, which sends the op to a gap until an
-  expansion reaches it again. On the focus, the hover also expands producers or
-  consumers several levels at once: 1, 3, 5, All or a number you enter.
+  expansion reaches it again. On the focus, the hover also opens the graph and
+  expands producers or consumers several levels at once: 1, 3, 5, All or a
+  number you enter.
+  _Select_ in the hover, or Space for the op under the cursor, colours that
+  op (●) and its direct producers and consumers instead, in the graph too.
+  The focus stays, with a green outline, and nothing is expanded or moved;
+  _Unselect_, or Space again, brings the focus's colours back.
   The scrollbar marks where the focus, its producers and consumers sit in the
   dump, in their colours, and the trace's ops in a lane of their own.
 - **Regions**: walks never go into a region on their own, but they come out:
@@ -118,7 +123,8 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   a focus. The new view takes the old one's place.
 - **Trace to Focus**: shows every op on every path between a value and the
   focus, or when they aren't connected that way, their nearest common source or
-  meeting point.
+  meeting point. Everything else loses its colour and fades, in the view and
+  its graph, until _Clear Trace_ (or while another op is selected).
 - **View as Graph** (title bar of a navigation view, or the Command Palette):
   draws what the view shows as a data-flow graph beside it,
   producers above, consumers below. **Open in Graph** (right-click in any
@@ -138,7 +144,7 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   colours: producers blue, consumers orange and loop nodes purple, fading with
   each step from the focus, and related ops uncoloured. Click a node to select
   it: only its direct producers (blue) and consumers (orange) are coloured
-  then, and the focus keeps a green outline; if the
+  then, and the focus keeps a green outline, here and in the navigation view; if the
   navigation view is visible beside the graph, its cursor goes to the node;
   otherwise a panel below the graph shows the node's code and the alias
   definitions it uses. Click empty space to select the focus again,
@@ -148,7 +154,7 @@ _Show Dump Flags_ in the extension lists every flag and what it gives.
   collapses its producers and the one below its consumers (hollow while
   expanded, as in the navigation view); they show on the selected node, on a node under the pointer or
   near its arrows, and on an open region's box while the pointer is inside it; right-click a node for
-  Focus Here, Trace to Focus, Hide, Open or Close Region, and on the focus
+  Focus Here, Trace to Focus, Clear Trace, Hide, Open or Close Region, and on the focus
   Levels. An op with a region carries a › chevron; clicking it opens the region as a
   box around the op's body, with a strip under its header naming each
   argument beside the line that carries its value in (one line per value,
