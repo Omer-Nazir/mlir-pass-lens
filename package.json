@@ -1152,20 +1152,20 @@
         "id": "mlirPassLens.relatedBackground",
         "description": "Navigation view: line background of related ops.",
         "defaults": {
-          "dark": "#a970ff1a",
-          "light": "#a970ff1f",
-          "highContrast": "#a970ff40",
-          "highContrastLight": "#a970ff1f"
+          "dark": "#8080801f",
+          "light": "#8080801f",
+          "highContrast": "#80808040",
+          "highContrastLight": "#8080801f"
         }
       },
       {
         "id": "mlirPassLens.relatedForeground",
         "description": "Navigation view: related badge and region bar.",
         "defaults": {
-          "dark": "#a970ff",
-          "light": "#7a3dd1",
-          "highContrast": "#c9a3ff",
-          "highContrastLight": "#7a3dd1"
+          "dark": "#a0a0a0",
+          "light": "#6a6a6a",
+          "highContrast": "#c8c8c8",
+          "highContrastLight": "#5a5a5a"
         }
       },
       {

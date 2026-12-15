@@ -5,10 +5,11 @@ import { levelColors, SHADES, shadeOf, tintShade } from '../../src/ui/nav/levelC
 const alpha = (color: string) => parseInt(color.slice(7), 16);
 
 describe('levelColors', () => {
-  it('keeps producers blue and consumers orange at every level', () => {
+  it('keeps producers blue, consumers orange and loop nodes purple at every level', () => {
     for (let shade = 1; shade <= SHADES; shade++) {
       expect(levelColors('producer', shade, 'dark').background.slice(0, 7)).toBe('#3794ff');
       expect(levelColors('consumer', shade, 'dark').foreground.slice(0, 7)).toBe('#ff8c00');
+      expect(levelColors('loop', shade, 'dark').foreground.slice(0, 7)).toBe('#a970ff');
     }
   });
 

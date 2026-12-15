@@ -22,8 +22,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 ### Changed
 
 - A node that is both a producer and a consumer of the focus, because a loop
-  carries a value around through it, is a loop node: badge `↻` in pink, at
-  the nearer of its two levels, marked in pink in the scrollbar. Clicking
+  carries a value around through it, is a loop node: badge `↻` in purple, at
+  the nearer of its two levels, marked in purple in the scrollbar. Clicking
   the badge expands both ways (or collapses both once both are expanded),
   and the hover gives the level each way. Before, the first walk to reach
   it decided, so it showed only as a producer
@@ -47,6 +47,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - The badge at the end of a chain is a hollow triangle with a bar across its
   tip, matching the other producer and consumer badges, instead of `⊤` or `⊥`
   ([#27](https://github.com/omernazir-10xe/mlir-pass-lens/issues/27)).
+- Related ops (badge `◇`), which no data connects to the focus, are grey in
+  the navigation view instead of purple, as they are neutral in the graph.
+  The `mlirPassLens.relatedBackground` and `mlirPassLens.relatedForeground`
+  theme colours still set them
+  ([#29](https://github.com/omernazir-10xe/mlir-pass-lens/issues/29)).
 
 ### Fixed
 
