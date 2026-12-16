@@ -21,15 +21,8 @@ import { paint } from './paint';
 import { PanZoom } from './panZoom';
 import { steadyNode } from './viewport';
 import { regionAt } from './regionAt';
-import {
-  arrowMarker,
-  drawScene,
-  junctionNameSize,
-  type Metrics,
-  nodeSize,
-  regionFrame,
-  SVG_NS,
-} from './scene';
+import { arrowMarker, drawScene, SVG_NS } from './scene';
+import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';

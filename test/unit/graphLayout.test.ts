@@ -1,12 +1,21 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { graphModel } from '../../src/core/graph/graphModel';
-import { expandLevels, expandProducers, hideNode, openRegion } from '../../src/core/nav/actions';
+import {
+  expandLevels,
+  expandProducers,
+  expandRegions,
+  hideNode,
+  openRegion,
+  wholeGraph,
+} from '../../src/core/nav/actions';
 import { type Node, nodeOfValue } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { layoutGraph } from '../../src/webview/layout';
+import { junctionNameSize, NAME_GAP, nodeSize, regionFrame } from '../../src/webview/sizes';
+import { fixtureBytes } from './fixture';
 
 const TEXT = [
   'func.func @d(%a: f32) -> f32 {',
@@ -745,6 +754,41 @@ describe('layoutGraph', () => {
       '%acc',
     ]);
   });
+
+  it.each([7.8, 8.4, 9.6, 10.2])(
+    'overlaps no two names in a strip, with characters %f px wide',
+    async (charWidth) => {
+      const graph = buildGraph(new TextDecoder().decode(fixtureBytes('nav/loop.mlir')));
+      const whole = wholeGraph(graph, initialState(graph, undefined));
+      const model = graphModel(graph, expandRegions(graph, whole, 'all'));
+      const metrics = { measure: (text: string) => text.length * charWidth, lineHeight: 18 };
+      const layout = await layoutGraph(
+        model,
+        (node, loopVariable) => nodeSize(node, metrics, loopVariable),
+        new ELK(),
+        (node, names) => regionFrame(node, metrics, names),
+        (name) => junctionNameSize(name, metrics),
+      );
+      const boxes = new Set([...layout.strips.keys(), ...layout.bounds.map((b) => b.box)]);
+      // func.func, both scf.for and both regions of scf.while.
+      expect(boxes.size).toBe(5);
+      const overlaps: string[] = [];
+      for (const box of boxes) {
+        const names = [
+          ...(layout.strips.get(box) ?? []).flatMap(({ name, x }) =>
+            x === undefined ? [] : [{ name, x }],
+          ),
+          ...layout.bounds.filter((b) => b.box === box).map(({ role, x }) => ({ name: role, x })),
+        ].sort((a, b) => a.x - b.x);
+        names.slice(1).forEach((next, i) => {
+          const { name, x } = names[i]!;
+          // A name starts after its own line, and ends before the next one.
+          if (x + NAME_GAP + metrics.measure(name) > next.x) overlaps.push(`${name} ${next.name}`);
+        });
+      }
+      expect(overlaps).toEqual([]);
+    },
+  );
 });
 
 /** Whether a point lies on a path of horizontal and vertical segments. */

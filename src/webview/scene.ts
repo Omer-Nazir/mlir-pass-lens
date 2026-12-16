@@ -9,111 +9,28 @@ import type {
   Section,
   StripName,
 } from './layout';
+import {
+  CHEVRON,
+  chevronRoom,
+  headerSize,
+  type Metrics,
+  NAME_GAP,
+  nodeSize,
+  PAD_X,
+  PIN,
+  pinRoom,
+  ROUND_PAD,
+  stripOf,
+} from './sizes';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** Text metrics of the editor font, which node boxes are sized in. */
-export interface Metrics {
-  measure: (text: string) => number;
-  lineHeight: number;
-}
-
-const PAD_X = 8;
-const PAD_Y = 4;
-/** More room at each end of a loop variable's node, which is round there. */
-const ROUND_PAD = 7;
-/** A region toggle's chevron: its box, and the gap before the label. */
-const CHEVRON = 10;
-const CHEVRON_GAP = 5;
 /** A way arrow's half width and height, and its distance in from the node's right end. */
 const ARROW_HALF = 5;
 const ARROW_HEIGHT = 7;
 const ARROW_INSET = 12;
 /** How near the pointer comes to an arrow before it shows. */
 const ARROW_REACH = 8;
-
-/** A pinned node's mark: its box, and the gap before the label. */
-const PIN = 10;
-const PIN_GAP = 4;
-
-/** Room for the chevron before a region op's label. */
-function chevronRoom(node: GraphNode): number {
-  return node.region ? CHEVRON + CHEVRON_GAP : 0;
-}
-
-/** Room for the pin before a pinned node's label. */
-function pinRoom(node: GraphNode): number {
-  return node.pinned ? PIN + PIN_GAP : 0;
-}
-
-/** The width of a node's one line: region chevron, pin and label. */
-function lineWidth(node: GraphNode, metrics: Metrics): number {
-  return chevronRoom(node) + pinRoom(node) + metrics.measure(node.label);
-}
-
-/** A node's box; a loop's variable has round ends, and room for them. */
-export function nodeSize(
-  node: GraphNode,
-  metrics: Metrics,
-  loopVariable = false,
-): { width: number; height: number } {
-  return {
-    width: Math.ceil(lineWidth(node, metrics) + 2 * (PAD_X + (loopVariable ? ROUND_PAD : 0))),
-    height: Math.ceil(metrics.lineHeight + 2 * PAD_Y),
-  };
-}
-
-/**
- * A region box's header (the node's own line) and, if it has names to show
- * (its arguments, a loop's start, step and end), the strip for them, with the lines into the box far enough apart for the
- * widest name to fit beside its line. A section's header is its name, kept
- * clear of the lines into it; without a name it has none.
- */
-export function regionFrame(
-  node: GraphNode | Section,
-  metrics: Metrics,
-  names: readonly string[] = [],
-): RegionFrame {
-  const { width, height } = headerSize(node, metrics);
-  const label = 'owner' in node && width > 0 ? width : 0;
-  if (names.length === 0) return { header: height, label, minWidth: width, strip: 0, portGap: 0 };
-  const widest = Math.max(...names.map((name) => metrics.measure(name)));
-  return {
-    header: height,
-    label,
-    minWidth: width,
-    strip: stripHeight(metrics),
-    portGap: Math.ceil(widest + 3 * NAME_GAP),
-  };
-}
-
-/** A region box's header: its node's line; a section's: its name, if it has one. */
-function headerSize(
-  node: GraphNode | Section,
-  metrics: Metrics,
-): { width: number; height: number } {
-  if (!('owner' in node)) return nodeSize(node, metrics);
-  if (node.name === '') return { width: 0, height: 0 };
-  return {
-    width: Math.ceil(metrics.measure(node.name) + 2 * PAD_X),
-    height: Math.ceil(metrics.lineHeight + 2 * PAD_Y),
-  };
-}
-
-function stripHeight(metrics: Metrics): number {
-  return Math.ceil(metrics.lineHeight + 2 * PAD_Y);
-}
-
-/** Where a region's (or section's) strip is: under its header. */
-function stripOf(
-  node: GraphNode | Section,
-  metrics: Metrics,
-): Pick<RegionFrame, 'header' | 'strip'> {
-  return { header: headerSize(node, metrics).height, strip: stripHeight(metrics) };
-}
-
-/** Room between an argument's line and its name, and between names placed one after another. */
-const NAME_GAP = 5;
 
 /** An arrowhead edges share, by id; added once to the SVG's defs. */
 export function arrowMarker(id: string, headClass: string): SVGMarkerElement {
@@ -342,14 +259,6 @@ function edgeName(x: number, y: number, content: string, edges: readonly number[
   name.setAttribute('class', 'junction-name');
   name.dataset['edges'] = edges.join(' ');
   return name;
-}
-
-/** The room a junction's value name takes beside its line. */
-export function junctionNameSize(
-  name: string,
-  metrics: Metrics,
-): { width: number; height: number } {
-  return { width: Math.ceil(metrics.measure(name) + 2 * NAME_GAP), height: metrics.lineHeight };
 }
 
 /**
