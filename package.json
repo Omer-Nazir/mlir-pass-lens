@@ -898,7 +898,7 @@
         },
         {
           "command": "mlirPassLens.showAllIr",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus && mlirPassLens.irCollapsed",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed",
           "group": "navigation@1"
         },
         {

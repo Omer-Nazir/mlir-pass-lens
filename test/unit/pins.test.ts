@@ -113,7 +113,7 @@ describe('a pinned op', () => {
     expect(has(unpinNode(pinned, target(op('%2'))), '%2')).toBe(false);
     expect(has(unpinAll(pinned), '%2')).toBe(false);
     expect(has(resetView(graph, pinned), '%2')).toBe(false);
-    const hidden = hideNode(pinned, target(op('%2')));
+    const hidden = hideNode(graph, pinned, target(op('%2')));
     expect(has(hidden, '%2')).toBe(false);
     expect(hidden.pinned.size).toBe(0);
   });
@@ -149,7 +149,7 @@ describe('an op pinned in a region', () => {
 
   it('stays in its box when the region closes, also in the whole graph', () => {
     const opened = openRegion(start('%out'), outer);
-    for (const open of [opened, unfocus(graph, opened)]) {
+    for (const open of [opened, unfocus(graph, opened), wholeGraph(graph, opened)]) {
       const pinned = pin(open, '%next');
       const closed = pinsAlone(graph, pinned, closeRegion(graph, pinned, outer));
       expect([has(closed, '%next'), has(closed, '%s'), has(closed, '%m')]).toEqual([
@@ -170,23 +170,5 @@ describe('an op pinned in a region', () => {
     expect(has(state, '%q')).toBe(true);
     const closed = pinsAlone(graph, state, closeRegion(graph, state, outer));
     expect([has(closed, '%in'), has(closed, '%q')]).toEqual([true, false]);
-  });
-});
-
-describe('Unfocus', () => {
-  const { graph, start, pin, refocus, has } = loop;
-
-  it('shows all of the IR with no focus, and keeps the pins for the next one', () => {
-    const none = unfocus(graph, pin(start('%out'), '%out'));
-    expect(none.focus).toBeUndefined();
-    const unpinned = unpinAll(none);
-    expect(sameState(unpinned, wholeGraph(graph, initialState(graph, undefined)))).toBe(true);
-    const next = refocus(none, '%q');
-    expect([has(next, '%q'), has(next, '%out'), has(next, '%res')]).toEqual([true, true, false]);
-  });
-
-  it('does nothing without a focus', () => {
-    const none = initialState(graph, undefined);
-    expect(unfocus(graph, none)).toBe(none);
   });
 });

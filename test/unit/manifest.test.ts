@@ -213,6 +213,13 @@ describe('package.json contributions', () => {
     for (const m of graph) expect(m.when).not.toContain('hasFocus');
   });
 
+  it('keeps Show All IR in the title bar of a collapsed view after Unfocus', () => {
+    const titleBar = menus['editor/title'] as Contribution[];
+    const showAll = titleBar.find((m) => m.command === 'mlirPassLens.showAllIr');
+    expect(showAll?.when).toContain('irCollapsed');
+    expect(showAll?.when).not.toContain('hasFocus');
+  });
+
   it('uses the mlirPassLens prefix for views', () => {
     for (const view of Object.values(views).flat()) expect(view.id).toMatch(/^mlirPassLens\./);
   });

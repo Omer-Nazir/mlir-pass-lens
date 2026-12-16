@@ -47,7 +47,7 @@ describe('a view without a focus', () => {
     });
     expect(expandProducers(graph, none, target)).toBe(none);
     expect(expandLevels(graph, none, target.node, 'consumers', 'all')).toBe(none);
-    expect(hideNode(none, target)).toBe(none);
+    expect(hideNode(graph, none, target)).toBe(none);
     expect(resetView(graph, none)).toBe(none);
     expect(traceOptions(graph, none, target.node, false)).toEqual({ kind: 'none' });
   });

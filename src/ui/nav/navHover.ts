@@ -210,7 +210,7 @@ function appendMenu(
             : step.direction === 'region'
               ? '⊞'
               : step.direction === 'anchor'
-                ? '⋯ earlier focus ⋯'
+                ? '⋯ not connected ⋯'
                 : step.direction === 'pin'
                   ? '⋯ pinned ⋯'
                   : '⋯ trace ⋯';

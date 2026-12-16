@@ -1,4 +1,5 @@
 import type { SsaGraph, Value } from '../ssa/graph';
+import { connect } from './connect';
 import {
   boundValue,
   consumerPoints,
@@ -15,12 +16,11 @@ import {
   producerPoints,
 } from './dataflow';
 import { nameAt, opAtLine } from './focusAt';
-import { bodyOpCount, enclosingOps, opsWithBody, topLevel } from './regions';
+import { bodyOpCount, enclosingOps, opsWithBody } from './regions';
 import {
   type Focus,
   focusOnValue,
   initialPoints,
-  initialState,
   isEmpty,
   type NavState,
   sameState,
@@ -65,8 +65,8 @@ function withPoints(
 
 /** Adds expansion points; what they reach is shown again, also nodes the user hid. */
 function expand(graph: SsaGraph, state: NavState, add: Point[]): NavState {
-  // Nothing is reached before there is a focus to reach it from.
-  if (!state.focus) return state;
+  // Without a focus, there may be nothing to reach it from, or nothing left to show.
+  if (!state.focus && (isEmpty(state) || state.whole)) return state;
   const next = withPoints(state, add);
   const reached = new Set(add.flatMap((p) => pointTargets(graph, p)).map(nodeKey));
   if (![...state.hidden.keys()].some((k) => reached.has(k))) return next;
@@ -98,16 +98,53 @@ function exitPoints(graph: SsaGraph, node: Node): Point[] {
   return consumerPoints(graph, node).filter((p) => p.kind === 'exit' || p.kind === 'memory');
 }
 
-/** Hide: the node goes to a gap, with what is reached only through it. The focus can't be hidden. */
-export function hideNode(state: NavState, target: Target): NavState {
+/**
+ * Hide: the node goes to a gap, with what is reached only through it. Without a
+ * focus to reach things from, only with what is in it. The focus can't be hidden.
+ */
+export function hideNode(graph: SsaGraph, state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
   const isFocus = state.focus !== undefined && key === nodeKey(state.focus.node);
   if (isEmpty(state) || isFocus || state.hidden.has(key)) return state;
-  return {
-    ...state,
-    hidden: new Map([...state.hidden, [key, target.node]]),
-    pinned: new Map([...state.pinned].filter(([k]) => k !== key)),
+  const from = rooted(graph, state, target.node);
+  const hidden: NavState = {
+    ...from,
+    hidden: new Map([...from.hidden, [key, target.node]]),
+    pinned: new Map([...from.pinned].filter(([k]) => k !== key)),
   };
+  if (state.focus) return hidden;
+  const within = insideOf(key);
+  return connect(
+    graph,
+    hidden,
+    shownBut(graph, state, (node) => !within(node)),
+  );
+}
+
+/** The nodes a view shows, other than by a pin alone, that `keep` asks for. */
+function shownBut(
+  graph: SsaGraph,
+  state: NavState,
+  keep: (node: Node) => boolean = () => true,
+): Map<string, Node> {
+  return new Map([...visibleNodes(graph, unpinAll(state))].filter(([, node]) => keep(node)));
+}
+
+/** Whether a node is in a region of the op with this key. */
+function insideOf(key: string): (node: Node) => boolean {
+  return (node) => enclosingOps(node).some((op) => nodeKey({ kind: 'op', op }) === key);
+}
+
+/**
+ * The same view with everything hung from the focus, or without one from `node`,
+ * so that collapsing or hiding there takes what depends on it. The whole
+ * graph is shown by its open regions instead.
+ */
+function rooted(graph: SsaGraph, state: NavState, node: Node): NavState {
+  if (state.anchors.size === 0 || state.whole) return state;
+  const key = nodeKey(node);
+  const anchors = new Map<string, Node>(state.focus ? [] : [[key, node]]);
+  return connect(graph, { ...state, anchors }, shownBut(graph, state));
 }
 
 /** Pin: the node stays shown, whatever happens to the focus, levels, regions and expansions. */
@@ -146,10 +183,16 @@ export function pinsAlone(graph: SsaGraph, before: NavState, after: NavState): N
   };
 }
 
-/** Unfocus: all of the IR, with nothing marked, as before there was a focus. Pins stay. */
+/** Unfocus: the view shows what it did, with nothing marked. A trace, which leads to the focus, goes. */
 export function unfocus(graph: SsaGraph, state: NavState): NavState {
   if (!state.focus) return state;
-  return wholeGraph(graph, { ...initialState(graph, undefined), pinned: state.pinned });
+  const { node } = state.focus;
+  const anchors = new Map([[nodeKey(node), node]]);
+  return connect(
+    graph,
+    { ...state, focus: undefined, trace: undefined, anchors },
+    shownBut(graph, state),
+  );
 }
 
 /**
@@ -181,7 +224,8 @@ export function wholeGraph(graph: SsaGraph, state: NavState): NavState {
     ...state,
     hidden: new Map(),
     opened: new Map(opsWithBody(graph).map((op) => [nodeKey({ kind: 'op', op }), op])),
-    anchors: new Map(topLevel(graph).map((node) => [nodeKey(node), node])),
+    anchors: new Map(),
+    whole: true,
   };
 }
 
@@ -197,61 +241,70 @@ export function closeRegion(graph: SsaGraph, state: NavState, target: Target): N
     ...state,
     opened: new Map([...state.opened].filter(([k]) => k !== key)),
   };
-  const inside = (node: Node): boolean =>
-    enclosingOps(node).some((op) => nodeKey({ kind: 'op', op }) === key);
-  // Without a focus, the whole graph: only open regions show what is in them.
-  if (!state.focus || inside(state.focus.node)) return closed;
+  const inside = insideOf(key);
+  if (state.focus && inside(state.focus.node)) return closed;
   const traced = traceOf(graph, state);
-  return keepShown(
+  return connect(
     graph,
-    state,
     {
       ...closed,
       trace: traced && [...traced.nodes.values()].some(inside) ? undefined : state.trace,
       anchors: new Map([...state.anchors].filter(([, node]) => !inside(node))),
     },
-    (node) => !inside(node),
+    shownBut(graph, state, (node) => !inside(node)),
   );
 }
 
 /**
- * `after`, with the nodes `before` showed that `keep` asks for shown still: those nothing
- * reaches any more become anchors. Nearest the focus first, as one can reach the next.
+ * Without the expansion points `remove` asks for, and what only they showed,
+ * also when an earlier focus had shown it. The same state if there are none.
  */
-function keepShown(
+function collapse(
   graph: SsaGraph,
-  before: NavState,
-  after: NavState,
-  keep: (node: Node) => boolean,
+  state: NavState,
+  node: Node,
+  remove: (p: Point) => boolean,
 ): NavState {
-  let state = after;
-  for (const [key, node] of visibleNodes(graph, before)) {
-    if (!keep(node) || visibleNodes(graph, state).has(key)) continue;
-    state = { ...state, anchors: new Map([...state.anchors, [key, node]]) };
-  }
-  return state;
+  const key = nodeKey(node);
+  const from = rooted(graph, state, node);
+  const after = withPoints(from, [], (p) => nodeKey(pointOwner(p)) === key && remove(p));
+  return after.points.size === from.points.size ? state : after;
 }
 
-export function collapseProducers(state: NavState, target: Target): NavState {
-  const key = nodeKey(target.node);
-  return withPoints(state, [], (p) => !isConsumerPoint(p) && nodeKey(pointOwner(p)) === key);
+export function collapseProducers(graph: SsaGraph, state: NavState, target: Target): NavState {
+  return collapse(graph, state, target.node, (p) => !isConsumerPoint(p));
 }
 
-export function collapseOperand(state: NavState, target: Target): NavState {
+export function collapseOperand(graph: SsaGraph, state: NavState, target: Target): NavState {
   if (!target.operand) return state;
-  const key = pointKey({ kind: 'operand', op: target.operand.op.op, slot: target.operand.slot });
-  return withPoints(state, [], (p) => pointKey(p) === key);
+  const { op, slot } = target.operand;
+  const point: Point = { kind: 'operand', op: op.op, slot };
+  const key = pointKey(point);
+  const shown = new Set(pointTargets(graph, point).map(nodeKey));
+  return collapse(
+    graph,
+    state,
+    op,
+    (p) =>
+      pointKey(p) === key ||
+      (p.kind === 'link' && p.way === 'producers' && shown.has(nodeKey(p.to))),
+  );
 }
 
 export function collapseConsumers(graph: SsaGraph, state: NavState, target: Target): NavState {
   const values = new Set(consumerValues(graph, target));
-  const key = nodeKey(target.node);
-  return withPoints(
-    state,
-    [],
-    (p) =>
-      (p.kind === 'consumers' && values.has(p.value)) ||
-      ((p.kind === 'exit' || p.kind === 'memory') && nodeKey(pointOwner(p)) === key),
+  // On one of several results, the others' consumers stay.
+  const others = new Set(
+    definedValues(graph, target.node)
+      .filter((value) => value.uses.length > 0 && !values.has(value))
+      .flatMap((value) => pointTargets(graph, { kind: 'consumers', value }).map(nodeKey)),
+  );
+  return collapse(graph, state, target.node, (p) =>
+    p.kind === 'consumers'
+      ? values.has(p.value)
+      : p.kind === 'link'
+        ? p.way === 'consumers' && !others.has(nodeKey(p.to))
+        : isConsumerPoint(p),
   );
 }
 
@@ -281,7 +334,7 @@ export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: Bad
   const whole: Target = { node, value: undefined, operand: undefined };
   if (isExpanded(state, node, way)) {
     return way === 'producers'
-      ? collapseProducers(state, whole)
+      ? collapseProducers(graph, state, whole)
       : collapseConsumers(graph, state, whole);
   }
   return way === 'producers'
@@ -296,7 +349,7 @@ export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: Bad
 export function toggleLoop(graph: SsaGraph, state: NavState, node: Node): NavState {
   const whole: Target = { node, value: undefined, operand: undefined };
   if (isExpanded(state, node, 'producers') && isExpanded(state, node, 'consumers')) {
-    return collapseConsumers(graph, collapseProducers(state, whole), whole);
+    return collapseConsumers(graph, collapseProducers(graph, state, whole), whole);
   }
   return expandConsumers(graph, expandProducers(graph, state, whole), whole);
 }
@@ -368,12 +421,17 @@ export function showLevels(
     ...state,
     points: new Map([...state.points].filter(([, point]) => keeps(point))),
     trace: traced && [...traced.nodes.keys()].some(tooFar) ? undefined : state.trace,
-    anchors: new Map([...state.anchors].filter(([k]) => other.has(k))),
+    anchors: new Map(),
+    whole: false,
   };
   const chosen = expandLevels(graph, near, node, way, levels);
   return onlyReached(
     graph,
-    keepShown(graph, state, chosen, (shown) => other.has(nodeKey(shown))),
+    connect(
+      graph,
+      chosen,
+      shownBut(graph, state, (shown) => other.has(nodeKey(shown))),
+    ),
   );
 }
 
@@ -404,46 +462,36 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
 
 /**
  * Focus Here: the new focus is expanded both ways. On a shown node the view
- * keeps everything it showed: the old focus and the traced nodes become
- * anchors, which walks start from too. On a node not shown, only expansion
- * points reachable from it stay. Either way, points no longer reached are dropped.
- * The first focus starts over: not with the regions of the whole graph open.
+ * keeps everything it showed, hung from the new focus as if it had been
+ * expanded from there. On a node not shown, only expansion points reachable
+ * from it stay. Either way, points no longer reached are dropped. From the
+ * whole graph without a focus, the view starts over with this one.
  */
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
   const focusKey = nodeKey(focus.node);
-  // Reachability counts the new focus's own expansion in both directions.
-  const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
-  // The new focus is always shown.
-  const hidden = new Map([...state.hidden].filter(([k]) => k !== focusKey));
+  const startsOver = !state.focus && (state.whole || isEmpty(state));
+  const keeps = !startsOver && visibleNodes(graph, state).has(focusKey);
   const next: NavState = {
     ...state,
     focus,
-    points,
-    hidden,
-    opened: state.focus ? state.opened : new Map(),
+    // Reachability counts the new focus's own expansion in both directions.
+    points: new Map([...state.points, ...initialPoints(graph, focus.node)]),
+    // The new focus is always shown.
+    hidden: new Map([...state.hidden].filter(([k]) => k !== focusKey)),
+    opened: startsOver ? new Map() : state.opened,
     trace: undefined,
     anchors: new Map(),
+    whole: state.whole && keeps,
   };
-  const anchors = new Map<string, Node>();
-  if (state.focus && visibleNodes(graph, state).has(focusKey)) {
-    const kept = [
-      ...state.anchors.values(),
-      state.focus.node,
-      ...(traceOf(graph, state)?.nodes.values() ?? []),
-    ];
-    // An anchor the new focus's own walk reaches adds nothing.
-    const own = visibleNodes(graph, next);
-    for (const node of kept) if (!own.has(nodeKey(node))) anchors.set(nodeKey(node), node);
-  }
-  return onlyReached(graph, { ...next, anchors });
+  return onlyReached(graph, connect(graph, next, keeps ? shownBut(graph, state) : new Map()));
 }
 
 /**
- * Reset View: the current focus back in its initial state; without one, the whole
- * graph if one is drawn. Pins go too.
+ * Reset View: the current focus back in its initial state, without pins. Without
+ * a focus only the whole graph has one to go back to.
  */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
-  if (!state.focus) return isEmpty(state) ? state : wholeGraph(graph, unpinAll(state));
+  if (!state.focus) return state.whole ? wholeGraph(graph, unpinAll(state)) : state;
   return {
     ...state,
     points: initialPoints(graph, state.focus.node),
@@ -451,6 +499,7 @@ export function resetView(graph: SsaGraph, state: NavState): NavState {
     hidden: new Map(),
     opened: new Map(),
     anchors: new Map(),
+    whole: false,
     pinned: new Map(),
   };
 }
@@ -580,8 +629,8 @@ export function applicableActions(
     expandProducers: changes(expandProducers(graph, state, target)),
     expandOperand: target.operand !== undefined && changes(expandProducers(graph, state, target)),
     expandConsumers: changes(expandConsumers(graph, state, target)),
-    collapseProducers: changes(collapseProducers(state, onNode)),
-    collapseOperand: changes(collapseOperand(state, target)),
+    collapseProducers: changes(collapseProducers(graph, state, onNode)),
+    collapseOperand: changes(collapseOperand(graph, state, target)),
     collapseConsumers: changes(collapseConsumers(graph, state, target)),
     notFocus: !state.focus || nodeKey(target.node) !== nodeKey(state.focus.node),
     onOperand: target.operand !== undefined,

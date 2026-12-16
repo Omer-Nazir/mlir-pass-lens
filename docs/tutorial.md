@@ -157,7 +157,9 @@ In the graph:
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, draws
-  all of the IR around the focus. _Unfocus_ on the focus drops it.
+  all of the IR around the focus.
+- _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
+  producer and consumer colours.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
 - The _Export Graph_ button in the graph's title bar saves the whole graph as
   SVG or PNG, or copies it as PNG: transparent, light or dark.

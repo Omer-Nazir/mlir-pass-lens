@@ -70,7 +70,7 @@ describe('the whole graph, without a focus', () => {
     expect(canOpenRegion(closed, inner.node)).toBe(true);
     expect(labels(openRegion(closed, inner))).toEqual(labels(whole));
     // An op goes with what is in it.
-    const hidden = hideNode(whole, inner);
+    const hidden = hideNode(graph, whole, inner);
     expect(shows(hidden, '%q = ')).toBe(false);
     expect(shows(hidden, '%next = ')).toBe(true);
     expect(labels(resetView(graph, hidden))).toEqual(labels(whole));

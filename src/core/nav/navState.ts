@@ -13,7 +13,7 @@ import {
   pointTargets,
   producerPoints,
 } from './dataflow';
-import { regionBody } from './regions';
+import { regionBody, topLevel } from './regions';
 
 /** What the view is about: a value, or an op without results. */
 export interface Focus {
@@ -24,7 +24,10 @@ export interface Focus {
 
 /** The state of a navigation view. Treated as immutable. */
 export interface NavState {
-  /** Undefined until one is chosen: the view shows all IR with nothing marked (as a graph: `wholeGraph`). */
+  /**
+   * Undefined until one is chosen, when the view shows all IR with nothing marked (as a
+   * graph: `wholeGraph`), and after Unfocus, when the view shows what it did.
+   */
   focus: Focus | undefined;
   /** Producer and consumer expansion points, by point key. */
   points: ReadonlyMap<string, Point>;
@@ -35,11 +38,12 @@ export interface NavState {
   /** Region ops the user opened, by node key: their bodies are shown while they are. */
   opened: ReadonlyMap<string, Op>;
   /**
-   * Earlier foci, by node key: walks start from them too, so Focus Here on a
-   * shown node keeps what they showed. Only those the focus's walk doesn't reach.
-   * For the whole graph, the top-level ops.
+   * Other nodes walks start from, by node key: the last focus after Unfocus, and
+   * shown nodes that no data flow connects to the rest (see `connect`).
    */
   anchors: ReadonlyMap<string, Node>;
+  /** The whole graph: walks start from every top-level op too. */
+  whole: boolean;
   /** Nodes the user pinned, by node key: shown whatever else changes, and never hidden. */
   pinned: ReadonlyMap<string, Node>;
 }
@@ -56,7 +60,7 @@ export function sameState(a: NavState, b: NavState): boolean {
   } else if (a.focus.value !== b.focus.value || nodeKey(a.focus.node) !== nodeKey(b.focus.node)) {
     return false;
   }
-  if (!sameTrace(a.trace, b.trace)) return false;
+  if (!sameTrace(a.trace, b.trace) || a.whole !== b.whole) return false;
   if (a.points.size !== b.points.size) return false;
   if (a.hidden.size !== b.hidden.size || [...a.hidden.keys()].some((k) => !b.hidden.has(k)))
     return false;
@@ -86,18 +90,19 @@ export function initialState(graph: SsaGraph, focus: Focus | undefined): NavStat
     hidden: new Map(),
     opened: new Map(),
     anchors: new Map(),
+    whole: false,
     pinned: new Map(),
   };
 }
 
 /** Whether the state has nothing to walk from: a view with no focus, before a graph of it is opened. */
 export function isEmpty(state: NavState): boolean {
-  return !state.focus && state.anchors.size === 0;
+  return !state.focus && !state.whole && state.anchors.size === 0;
 }
 
 /**
- * The focus, the traced ops, the anchors, the pinned ops, what expanded points reach from them, and the
- * bodies of opened region ops; hidden nodes stop the walk.
+ * The focus, the traced ops, the anchors, the pinned ops, what expanded points reach
+ * from them, and the bodies of opened region ops; hidden nodes stop the walk.
  */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
   return reach(graph, state).nodes;
@@ -125,7 +130,7 @@ interface Step {
   node: Node;
   /**
    * `trace`: the node is on the trace; `region`: in the body of an opened
-   * region op; `anchor`: an earlier focus, kept by Focus Here; `pin`: pinned.
+   * region op; `anchor`: one of the other starting points; `pin`: pinned.
    */
   direction: 'producer' | 'consumer' | 'trace' | 'region' | 'anchor' | 'pin';
 }
@@ -157,16 +162,38 @@ function reach(graph: SsaGraph, state: NavState): Reach {
   return result;
 }
 
-function search(graph: SsaGraph, state: NavState): Reach {
-  const focus = state.focus?.node;
-  if (isEmpty(state)) return { nodes: new Map(), via: new Map() };
-  const byOwner = new Map<string, Point[]>();
-  for (const point of state.points.values()) {
+const ownersByPoints = new WeakMap<NavState['points'], Map<string, Point[]>>();
+
+function pointsByOwner(points: NavState['points']): Map<string, Point[]> {
+  let byOwner = ownersByPoints.get(points);
+  if (byOwner) return byOwner;
+  byOwner = new Map();
+  for (const point of points.values()) {
     const owner = nodeKey(pointOwner(point));
     const list = byOwner.get(owner);
     if (list) list.push(point);
     else byOwner.set(owner, [point]);
   }
+  ownersByPoints.set(points, byOwner);
+  return byOwner;
+}
+
+/** One step of the walk: what a shown node's expansion points and open region show. */
+export function reachedFrom(graph: SsaGraph, state: NavState, node: Node): Step[] {
+  const steps: Step[] = [];
+  for (const point of pointsByOwner(state.points).get(nodeKey(node)) ?? []) {
+    const direction = isConsumerPoint(point) ? 'consumer' : 'producer';
+    for (const target of pointTargets(graph, point)) steps.push({ node: target, direction });
+  }
+  if (node.kind === 'op' && state.opened.has(nodeKey(node)))
+    for (const inner of regionBody(graph, node.op))
+      steps.push({ node: inner, direction: 'region' });
+  return steps;
+}
+
+function search(graph: SsaGraph, state: NavState): Reach {
+  const focus = state.focus?.node;
+  if (isEmpty(state)) return { nodes: new Map(), via: new Map() };
   const visible = new Map<string, Node>(focus && [[nodeKey(focus), focus]]);
   const via = new Map<string, Step & { from: Node }>();
   // Breadth-first from the focus, so each node is reached by a shortest path.
@@ -178,7 +205,10 @@ function search(graph: SsaGraph, state: NavState): Reach {
       node,
       direction: 'trace' as const,
     })),
-    ...[...state.anchors.values()].map((node) => ({ node, direction: 'anchor' as const })),
+    ...[...state.anchors.values(), ...(state.whole ? topLevel(graph) : [])].map((node) => ({
+      node,
+      direction: 'anchor' as const,
+    })),
     ...[...state.pinned.values()].map((node) => ({ node, direction: 'pin' as const })),
   ];
   for (let i = 0; ; i++) {
@@ -200,13 +230,8 @@ function search(graph: SsaGraph, state: NavState): Reach {
       via.set(key, { node: target, direction, from: node });
       queue.push(target);
     };
-    for (const point of byOwner.get(nodeKey(node)) ?? []) {
-      const direction = isConsumerPoint(point) ? 'consumer' : 'producer';
-      for (const target of pointTargets(graph, point)) reached(target, direction);
-    }
-    if (node.kind === 'op' && state.opened.has(nodeKey(node))) {
-      for (const inner of regionBody(graph, node.op)) reached(inner, 'region');
-    }
+    for (const { node: target, direction } of reachedFrom(graph, state, node))
+      reached(target, direction);
   }
   return { nodes: visible, via };
 }

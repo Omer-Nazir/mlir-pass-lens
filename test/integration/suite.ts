@@ -671,6 +671,12 @@ export async function run(): Promise<void> {
   // After each, the graph takes the keyboard back, which the next command needs.
   // The graph's title bar: everything around the focus. Unfocus works from the graph and the view.
   await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+  await vscode.commands.executeCommand('mlirPassLens.unfocus');
+  await settle();
+  assert.equal(wholeFocus(), undefined);
+  assert.deepEqual(drawn(), [unused.label, mulfNode.label], 'Unfocus keeps what is shown');
+  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+  await settle();
   await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
   await settle();
   assert.equal(drawn().length, everything, 'everything around the focus');

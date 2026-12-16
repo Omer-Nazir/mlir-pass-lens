@@ -705,7 +705,11 @@ describe('layoutGraph', () => {
   it('names no start, step or end of a loop drawn without its variable: its lines end at its box', async () => {
     const { layout, id } = await nested((graph, state) => {
       const value = graph.values.find((v) => v.name === '%i')!;
-      return hideNode(state, { node: nodeOfValue(value), value: undefined, operand: undefined });
+      return hideNode(graph, state, {
+        node: nodeOfValue(value),
+        value: undefined,
+        operand: undefined,
+      });
     });
     const outer = id('%r = scf.for');
     expect(layout.joins.map((j) => j.variable)).toEqual([id('%j')]);
@@ -718,7 +722,11 @@ describe('layoutGraph', () => {
     const hide = (names: string[]) => (graph: SsaGraph, state: NavState) =>
       names.reduce((s, name) => {
         const value = graph.values.find((v) => v.name === name)!;
-        return hideNode(s, { node: nodeOfValue(value), value: undefined, operand: undefined });
+        return hideNode(graph, s, {
+          node: nodeOfValue(value),
+          value: undefined,
+          operand: undefined,
+        });
       }, state);
     const one = await nested(hide(['%c0', '%c1']));
     const join = one.layout.joins.find((j) => j.variable === one.id('%i'))!;

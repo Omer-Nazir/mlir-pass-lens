@@ -115,12 +115,13 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
   const traced = traceOf(graph, state)?.nodes;
   const focusKey = state.focus && nodeKey(state.focus.node);
   const ordered = inOrder(visible);
+  // All of it is shown, and nothing is about a focus.
+  const nothingToExpand = !state.focus && state.whole;
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
     const parent = enclosingVisible(visible, node);
-    // Expanding starts from a focus: without one there is nothing to expand.
-    const ways: BadgeWay[] = !state.focus
+    const ways: BadgeWay[] = nothingToExpand
       ? []
       : [
           ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),

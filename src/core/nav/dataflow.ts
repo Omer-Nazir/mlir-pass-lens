@@ -27,7 +27,8 @@ export function nodeOfValue(value: Value): Node {
  * loop carries into it). Consumer points are values (results, or a block
  * argument; also on to the loop arguments they are carried into), an op
  * whose values leave its region (on to the region's owner), or an op whose
- * writes to memory others read.
+ * writes to memory others read. A link is one edge, either way: it keeps a
+ * node shown next to another when the focus moves (`connect`).
  */
 export type Point =
   | { kind: 'producers'; op: Op }
@@ -35,10 +36,12 @@ export type Point =
   | { kind: 'argumentProducer'; value: Value }
   | { kind: 'consumers'; value: Value }
   | { kind: 'exit'; op: Op }
-  | { kind: 'memory'; op: Op };
+  | { kind: 'memory'; op: Op }
+  | { kind: 'link'; from: Node; to: Node; way: 'producers' | 'consumers' };
 
 /** Whether a point leads to consumers rather than producers. */
 export function isConsumerPoint(point: Point): boolean {
+  if (point.kind === 'link') return point.way === 'consumers';
   return point.kind === 'consumers' || point.kind === 'exit' || point.kind === 'memory';
 }
 
@@ -66,6 +69,8 @@ export function pointKey(point: Point): string {
       return `X:${point.op.id}`;
     case 'memory':
       return `M:${point.op.id}`;
+    case 'link':
+      return `L:${point.way}:${nodeKey(point.from)}>${nodeKey(point.to)}`;
   }
 }
 
@@ -81,6 +86,8 @@ export function pointOwner(point: Point): Node {
       return { kind: 'argument', value: point.value };
     case 'consumers':
       return nodeOfValue(point.value);
+    case 'link':
+      return point.from;
   }
 }
 
@@ -196,6 +203,8 @@ export function pointTargets(graph: SsaGraph, point: Point): Node[] {
     }
     case 'memory':
       return uniqueNodes(memoryReaders(graph, point.op).map((d) => ({ kind: 'op', op: d.op })));
+    case 'link':
+      return [point.to];
   }
 }
 

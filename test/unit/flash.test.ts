@@ -29,7 +29,7 @@ describe('flashNodes', () => {
   it('flashes nothing when nothing is expanded', () => {
     const start = initialState(graph, focusAt(graph, 4, 2)!);
     const expanded = expandProducers(graph, start, at(3));
-    expect(flashNodes(graph, expanded, collapseProducers(expanded, at(3))).size).toBe(0);
+    expect(flashNodes(graph, expanded, collapseProducers(graph, expanded, at(3))).size).toBe(0);
     expect(flashNodes(graph, start, start).size).toBe(0);
   });
 });
