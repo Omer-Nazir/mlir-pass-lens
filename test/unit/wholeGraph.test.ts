@@ -5,10 +5,13 @@ import {
   closeRegion,
   focusHere,
   focusOfTarget,
+  focusOnly,
   hideNode,
   openRegion,
+  pinNode,
   resetView,
   targetAt,
+  unfocus,
   wholeGraph,
 } from '../../src/core/nav/actions';
 import { nodeKey } from '../../src/core/nav/dataflow';
@@ -76,11 +79,20 @@ describe('the whole graph, without a focus', () => {
     expect(labels(resetView(graph, hidden))).toEqual(labels(whole));
   });
 
-  it('gives way to the first focus, which starts as it does in any view', () => {
-    const focus = focusOfTarget(graph, at('%out = '));
-    const focused = focusHere(graph, whole, focus);
-    expect(labels(focused)).toEqual(labels(initialState(graph, focus)));
-    expect(focused.opened.size).toBe(0);
+  it('stays whole, in the same order, when an op gets the focus, also after Unfocus', () => {
+    const focused = focusHere(graph, whole, focusOfTarget(graph, at('%out = ')));
+    expect(labels(focused)).toEqual(labels(whole));
+    const again = focusHere(graph, unfocus(graph, focused), focusOfTarget(graph, at('%q = ')));
+    expect(labels(again)).toEqual(labels(whole));
+    expect(again.focus?.value?.name).toBe('%q');
+  });
+
+  it('keeps closed regions and hidden ops when an op gets the focus', () => {
+    const inner = at('%in = scf.for');
+    for (const state of [closeRegion(graph, whole, inner), hideNode(graph, whole, inner)])
+      expect(labels(focusHere(graph, state, focusOfTarget(graph, at('%next = '))))).toEqual(
+        labels(state),
+      );
   });
 
   it('takes in the ops a source edit adds, and keeps closed regions closed', () => {
@@ -111,6 +123,19 @@ describe('the whole graph, without a focus', () => {
 describe('the whole graph around a focus', () => {
   const focus = focusOfTarget(graph, at('%out = '));
   const around = wholeGraph(graph, initialState(graph, focus));
+
+  it('goes but for the focus and pins with Show Only Focus, and the focus expands again', () => {
+    const only = focusOnly(around);
+    expect(labels(only)).toEqual(['%out = arith.addf']);
+    expect(graphModel(graph, only).nodes[0]?.ways).toEqual(['producers', 'consumers']);
+    const pinned = focusOnly(pinNode(graph, around, at('%q = ')));
+    expect(labels(pinned)).toHaveLength(2);
+    expect(shows(pinned, '%q = ')).toBe(true);
+    // A region op in focus closes.
+    const loop = focusHere(graph, whole, focusOfTarget(graph, at('%in = scf.for')));
+    expect(labels(focusOnly(loop))).toHaveLength(1);
+    expect(focusOnly(whole)).toBe(whole);
+  });
 
   it('shows everything with the focus and its roles', () => {
     expect(labels(around)).toEqual(labels(whole));

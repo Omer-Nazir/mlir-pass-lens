@@ -157,7 +157,9 @@ In the graph:
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, draws
-  all of the IR around the focus.
+  all of the IR around the focus. It stays whole when you focus another op.
+- _Show Only Focus_, by right-clicking empty space, leaves just the focus and
+  pinned ops. Expand from there with the focus's arrows.
 - _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
   producer and consumer colours.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.

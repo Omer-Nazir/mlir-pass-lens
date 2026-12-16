@@ -102,6 +102,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   border: 1px solid var(--vscode-editorWidget-border); border-radius: 4px; font-family: var(--vscode-font-family); }
 #size-guard button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer;
   background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-family: inherit; }
+#size-guard button + button { margin-left: 8px; }
 #size-guard button:hover { background: var(--vscode-button-hoverBackground); }
 #code-panel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 40vh; overflow: auto; z-index: 1;
   background: var(--vscode-editor-background); border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }

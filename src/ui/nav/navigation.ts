@@ -14,6 +14,7 @@ import {
   expandConsumers,
   expandProducers,
   focusHere,
+  focusOnly,
   focusOfTarget,
   hideNode,
   openRegion,
@@ -105,6 +106,7 @@ const actions: Record<string, Action> = {
 /** The actions on a view as a whole, from its graph's menus. */
 const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
   showWholeGraph: (v) => wholeGraph(v.graph, v.state),
+  showOnlyFocus: (v) => focusOnly(v.state),
   unfocus: (v) => unfocus(v.graph, v.state),
   unpinAll: (v) => unpinAll(v.state),
 };

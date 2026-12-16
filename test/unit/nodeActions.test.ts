@@ -51,7 +51,11 @@ describe('node actions', () => {
   it('offers what applies to the view on empty space', () => {
     const on = (...nodes: GraphNode[]) => viewEntries(nodes).map((e) => e.label);
     expect(on(NODE)).toEqual(['Show Whole Graph']);
-    expect(on(NODE, { ...NODE, focus: true })).toEqual(['Show Whole Graph', 'Unfocus']);
+    expect(on(NODE, { ...NODE, focus: true })).toEqual([
+      'Show Whole Graph',
+      'Show Only Focus',
+      'Unfocus',
+    ]);
     expect(on({ ...NODE, pinned: true })).toEqual(['Show Whole Graph', 'Unpin All']);
   });
 

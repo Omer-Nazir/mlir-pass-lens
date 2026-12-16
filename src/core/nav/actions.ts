@@ -463,14 +463,13 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
 /**
  * Focus Here: the new focus is expanded both ways. On a shown node the view
  * keeps everything it showed, hung from the new focus as if it had been
- * expanded from there. On a node not shown, only expansion points reachable
- * from it stay. Either way, points no longer reached are dropped. From the
- * whole graph without a focus, the view starts over with this one.
+ * expanded from there; the whole graph stays whole. On a node not shown, only
+ * expansion points reachable from it stay. Either way, points no longer
+ * reached are dropped.
  */
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
   const focusKey = nodeKey(focus.node);
-  const startsOver = !state.focus && (state.whole || isEmpty(state));
-  const keeps = !startsOver && visibleNodes(graph, state).has(focusKey);
+  const keeps = visibleNodes(graph, state).has(focusKey);
   const next: NavState = {
     ...state,
     focus,
@@ -478,12 +477,24 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
     points: new Map([...state.points, ...initialPoints(graph, focus.node)]),
     // The new focus is always shown.
     hidden: new Map([...state.hidden].filter(([k]) => k !== focusKey)),
-    opened: startsOver ? new Map() : state.opened,
     trace: undefined,
     anchors: new Map(),
     whole: state.whole && keeps,
   };
   return onlyReached(graph, connect(graph, next, keeps ? shownBut(graph, state) : new Map()));
+}
+
+/** Show Only Focus: everything else goes, but pins. The focus's arrows bring its neighbours back. */
+export function focusOnly(state: NavState): NavState {
+  if (!state.focus) return state;
+  return {
+    ...state,
+    points: new Map(),
+    trace: undefined,
+    opened: new Map(),
+    anchors: new Map(),
+    whole: false,
+  };
 }
 
 /**

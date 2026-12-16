@@ -258,7 +258,8 @@ export class GraphPanel implements vscode.Disposable {
     if (this.guarded) {
       // Nothing will be drawn to export.
       this.exporting?.fail(NOT_DRAWN);
-      this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT });
+      const hasFocus = this.view.state.focus !== undefined;
+      this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT, hasFocus });
     } else {
       const model = graphModel(this.view.graph, this.view.state);
       this.send({ type: 'show', model, selection: this.selection() });

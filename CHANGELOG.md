@@ -59,6 +59,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - _Unfocus_ drops the focus, from the right-click menu of the graph or the
   navigation view. What is shown stays as it is
   ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Show Only Focus_, in the right-click menu of the graph's empty space,
+  collapses everything but the focus and pinned ops. A graph too large to
+  draw offers it too
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
 
 ### Changed
 

@@ -651,12 +651,15 @@ export async function run(): Promise<void> {
   for (let i = 0; i < 50 && drawn().length === 0; i++) await settle();
   assert.equal(drawn().length, everything, 'every op and argument is in the graph');
   assert.equal(wholeView.history.canUndo, false, 'drawing it is no change to undo');
-  // Its first focus narrows it to the op's neighbours; undo draws everything again.
+  // A focus keeps it all; Show Only Focus leaves the op, and undo draws everything again.
   const mulfNode = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
     n.label.startsWith('%1 = '),
   )!;
   await api.navigation.nodeCommand(wholeView, mulfNode.id, { kind: 'focusHere' });
-  assert.ok(drawn().length < everything && drawn().includes(mulfNode.label), drawn().join());
+  assert.equal(drawn().length, everything, 'nothing goes with the first focus');
+  await api.navigation.viewCommand(wholeView, 'showOnlyFocus');
+  assert.deepEqual(drawn(), [mulfNode.label]);
+  await api.navigation.stepHistory(wholeView, 'undo');
   await api.navigation.stepHistory(wholeView, 'undo');
   assert.equal(drawn().length, everything, 'the whole graph again');
   // Read through a function: an assertion would narrow the property for the rest of the test.
@@ -667,6 +670,7 @@ export async function run(): Promise<void> {
     n.label.startsWith('%unused'),
   )!;
   await api.navigation.nodeCommand(wholeView, unused.id, { kind: 'focusHere' });
+  await api.navigation.viewCommand(wholeView, 'showOnlyFocus');
   assert.deepEqual(drawn(), [unused.label, mulfNode.label]);
   // After each, the graph takes the keyboard back, which the next command needs.
   // The graph's title bar: everything around the focus. Unfocus works from the graph and the view.

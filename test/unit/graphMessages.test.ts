@@ -72,11 +72,8 @@ describe('graph messages', () => {
     expect(parseToWebview({ type: 'export' })).toBeUndefined();
     expect(parseToWebview({ type: 'export', ...request, target: 'jpg' })).toBeUndefined();
     expect(parseToWebview({ type: 'export', ...request, background: 'red' })).toBeUndefined();
-    expect(parseToWebview({ type: 'tooLarge', nodes: 2980, limit: 1000 })).toEqual({
-      type: 'tooLarge',
-      nodes: 2980,
-      limit: 1000,
-    });
+    const tooLarge = { type: 'tooLarge', nodes: 2980, limit: 1000, hasFocus: true };
+    expect(parseToWebview(tooLarge)).toEqual(tooLarge);
     expect(parseToWebview({ type: 'tooLarge', nodes: -1, limit: 1000 })).toBeUndefined();
     expect(parseToWebview({ type: 'tooLarge', nodes: '2980', limit: 1000 })).toBeUndefined();
   });
@@ -128,6 +125,8 @@ describe('graph messages', () => {
     expect(parseFromWebview(pin)).toEqual(pin);
     const unfocus = { type: 'view', action: 'unfocus' };
     expect(parseFromWebview(unfocus)).toEqual(unfocus);
+    const only = { type: 'view', action: 'showOnlyFocus' };
+    expect(parseFromWebview(only)).toEqual(only);
     expect(parseFromWebview({ type: 'view', action: 'hide' })).toBeUndefined();
     const request = { target: 'svg', background: 'light' };
     const exported = { type: 'exported', ...request, data: '<svg/>' };

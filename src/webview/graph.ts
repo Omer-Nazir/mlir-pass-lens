@@ -60,11 +60,15 @@ const status = document.createElement('div');
 status.id = 'status';
 document.body.append(svg, status);
 const tooltip = new Tooltip(document.body);
-const guard = new SizeGuard(document.body, (nodes) => {
-  // The model takes a moment to arrive: say what is coming meanwhile.
-  setStatus(`Laying out ${nodes.toLocaleString('en-US')} nodes…`);
-  api.postMessage({ type: 'drawAnyway' });
-});
+const guard = new SizeGuard(
+  document.body,
+  (nodes) => {
+    // The model takes a moment to arrive: say what is coming meanwhile.
+    setStatus(`Laying out ${nodes.toLocaleString('en-US')} nodes…`);
+    api.postMessage({ type: 'drawAnyway' });
+  },
+  () => api.postMessage({ type: 'view', action: 'showOnlyFocus' }),
+);
 const menu = new NodeMenu(document.body, (message) => api.postMessage(message));
 const codePanel = new CodePanel(document.body);
 const panZoom = new PanZoom(svg, layer, (x, y) => {
@@ -330,7 +334,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     layer.replaceChildren();
     setStatus('');
     tooltip.hide();
-    guard.show(message.nodes, message.limit);
+    guard.show(message.nodes, message.limit, message.hasFocus);
   } else if (message?.type === 'code') {
     const { code } = message;
     const node = code && shown?.model.nodes.find((n) => n.id === code.id);

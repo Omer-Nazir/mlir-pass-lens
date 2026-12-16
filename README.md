@@ -100,7 +100,8 @@ flag does.
   the IR. Double-click an op to focus it.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
   focus, collapse or close regions.
-- _Show Whole Graph_ (title bar) draws all of the IR around the focus.
+- _Show Whole Graph_ (title bar) draws all of the IR around the focus;
+  _Show Only Focus_ (right-click empty space) leaves just the focus.
 - _Unfocus_ (right-click) drops the focus and keeps what is shown.
 - The graph keeps up with the view, including undo.
 - Click a node to select it, double-click to focus it, right-click for more.

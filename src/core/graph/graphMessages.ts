@@ -26,7 +26,7 @@ export type NodeAction =
   | 'unpin';
 
 /** What the graph's menus can do to the view as a whole. */
-export type ViewAction = 'showWholeGraph' | 'unfocus' | 'unpinAll';
+export type ViewAction = 'showWholeGraph' | 'showOnlyFocus' | 'unfocus' | 'unpinAll';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -45,7 +45,7 @@ export type LevelsChoice = number | 'all' | 'custom';
 /**
  * Extension to webview: draw this model, with this node selected; or another
  * node was selected in the navigation view; or the view shows more nodes than
- * a quick layout allows (draw nothing, offer to draw anyway); or send the
+ * a quick layout allows (draw nothing, offer to draw anyway or only the focus); or send the
  * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
  * navigation view beside it shows the node, so hide it), coloured when an
  * MLIR grammar is installed; or new colours for the code shown (the theme
@@ -54,7 +54,7 @@ export type LevelsChoice = number | 'all' | 'custom';
 export type ToWebview =
   | { type: 'show'; model: GraphModel; selection: Selection }
   | { type: 'selection'; selection: Selection }
-  | { type: 'tooLarge'; nodes: number; limit: number }
+  | { type: 'tooLarge'; nodes: number; limit: number; hasFocus: boolean }
   | ({ type: 'export' } & ExportRequest)
   | { type: 'code'; code: NodeCode | undefined; colors?: CodeColors }
   | { type: 'recolor'; id: string; colors: CodeColors };
@@ -101,8 +101,10 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
     return { type: 'show', model: data['model'], selection: data['selection'] };
   if (data['type'] === 'selection' && isSelection(data['selection']))
     return { type: 'selection', selection: data['selection'] };
-  if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit']))
-    return { type: 'tooLarge', nodes: data['nodes'], limit: data['limit'] };
+  if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit'])) {
+    const { nodes, limit, hasFocus } = data;
+    return { type: 'tooLarge', nodes, limit, hasFocus: hasFocus === true };
+  }
   if (data['type'] === 'export' && isTarget(data['target']) && isBackground(data['background']))
     return { type: 'export', target: data['target'], background: data['background'] };
   // Posting drops an undefined field: no code at all means none.
@@ -181,6 +183,7 @@ const ACTIONS: readonly unknown[] = [
 
 const VIEW_ACTIONS: readonly unknown[] = [
   'showWholeGraph',
+  'showOnlyFocus',
   'unfocus',
   'unpinAll',
 ] satisfies ViewAction[];

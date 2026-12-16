@@ -77,7 +77,8 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
 /** The menu of the empty space around the nodes, also inside a region's box. */
 export function viewEntries(nodes: readonly Pick<GraphNode, 'focus' | 'pinned'>[]): MenuEntry[] {
   const entries = [viewEntry('Show Whole Graph', 'showWholeGraph')];
-  if (nodes.some((n) => n.focus)) entries.push(viewEntry('Unfocus', 'unfocus'));
+  if (nodes.some((n) => n.focus))
+    entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
   if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));
   return entries;
 }
