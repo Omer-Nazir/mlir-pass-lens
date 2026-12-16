@@ -98,6 +98,10 @@ flag does.
   _Open in Graph_ (right-click) does the same for the op under the cursor.
 - With no focus, or from a plain `.mlir` file, _View as Graph_ draws all of
   the IR. Double-click an op to focus it.
+- Right-click an op and _Pin_ it to keep it in the graph while you move the
+  focus, collapse or close regions.
+- _Show Whole Graph_ (title bar) draws all of the IR around the focus;
+  _Unfocus_ (right-click) drops the focus.
 - The graph keeps up with the view, including undo.
 - Click a node to select it, double-click to focus it, right-click for more.
   Without the navigation view beside it, the node's code shows below the

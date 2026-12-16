@@ -142,9 +142,12 @@ describe('package.json contributions', () => {
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
   });
 
-  it("puts the graph's exports in one menu in its title bar", () => {
+  it('puts Show Whole Graph and one menu of exports in the title bar of a graph', () => {
     const titleBar = menus['editor/title']!.filter((m) => m.when?.includes('mlirPassLens.graph'));
-    expect(titleBar.map((m) => m.submenu)).toEqual(['mlirPassLens.graphExport']);
+    expect(titleBar.map((m) => m.command ?? m.submenu)).toEqual([
+      'mlirPassLens.showWholeGraph',
+      'mlirPassLens.graphExport',
+    ]);
     expect(menus['mlirPassLens.graphExport']!.map((m) => m.command).sort()).toEqual(
       [...ids].filter((id) => /\.(save|copy)Graph/.test(id)).sort(),
     );

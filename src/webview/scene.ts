@@ -32,14 +32,23 @@ const ARROW_INSET = 12;
 /** How near the pointer comes to an arrow before it shows. */
 const ARROW_REACH = 8;
 
+/** A pinned node's mark: its box, and the gap before the label. */
+const PIN = 10;
+const PIN_GAP = 4;
+
 /** Room for the chevron before a region op's label. */
 function chevronRoom(node: GraphNode): number {
   return node.region ? CHEVRON + CHEVRON_GAP : 0;
 }
 
-/** The width of a node's one line: region chevron and label. */
+/** Room for the pin before a pinned node's label. */
+function pinRoom(node: GraphNode): number {
+  return node.pinned ? PIN + PIN_GAP : 0;
+}
+
+/** The width of a node's one line: region chevron, pin and label. */
 function lineWidth(node: GraphNode, metrics: Metrics): number {
-  return chevronRoom(node) + metrics.measure(node.label);
+  return chevronRoom(node) + pinRoom(node) + metrics.measure(node.label);
 }
 
 /** A node's box; a loop's variable has round ends, and room for them. */
@@ -191,13 +200,14 @@ export function drawScene(
     if (box && !layout.regions.has(node.id))
       nodes.append(drawNode(node, box, loopVariables.has(node.id)));
   }
+  const pinned = new Set(model.nodes.filter((n) => n.pinned).map((n) => n.id));
   for (const id of stripped) {
     const box = layout.boxes.get(id);
     const owner = layout.sections.get(id) ?? model.nodes.find((n) => n.id === id);
     if (!box || !owner) continue;
     const names = layout.strips.get(id) ?? [];
     const bounds = layout.bounds.filter((b) => b.box === id);
-    nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics));
+    nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics, pinned));
   }
   layer.replaceChildren(regions, edges, heads, nodes);
 }
@@ -354,6 +364,7 @@ function stripNames(
   box: Box,
   frame: Pick<RegionFrame, 'header' | 'strip'>,
   metrics: Metrics,
+  pinned: ReadonlySet<string>,
 ): SVGElement[] {
   const y = box.y + frame.header + frame.strip / 2;
   // Names with no line of their own start after the last name that has one.
@@ -370,7 +381,10 @@ function stripNames(
       next += width + 2 * NAME_GAP;
     }
     const g = document.createElementNS(SVG_NS, 'g');
-    g.setAttribute('class', `node arg${n.used ? '' : ' unused'}`);
+    g.setAttribute(
+      'class',
+      `node arg${n.used ? '' : ' unused'}${pinned.has(n.id) ? ' pinned' : ''}`,
+    );
     g.dataset['id'] = n.id;
     const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
     hit.setAttribute('class', 'arg-hit');
@@ -417,11 +431,27 @@ function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
   });
 }
 
-/** A node's line: region chevron, then label. */
-function lineOf(node: GraphNode, height: number): SVGElement[] {
-  const label = text(PAD_X + chevronRoom(node), height / 2, node.label);
+/** A node's line from `left` on: region chevron, pin, then label. */
+function lineOf(node: GraphNode, height: number, left = PAD_X): SVGElement[] {
+  const line: SVGElement[] = [];
+  if (node.region) line.push(chevron(node.region, height));
+  const afterChevron = left + chevronRoom(node);
+  if (node.pinned) line.push(pin(afterChevron, height));
+  const label = text(afterChevron + pinRoom(node), height / 2, node.label);
   label.setAttribute('class', 'label');
-  return node.region ? [chevron(node.region, height), label] : [label];
+  return [...line, label];
+}
+
+/** A pushpin: it marks a pinned node, and takes no click of its own. */
+function pin(x: number, height: number): SVGPathElement {
+  const y = height / 2 - PIN / 2;
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute(
+    'd',
+    `M ${x + 2.5} ${y} h 5 M ${x + 3.5} ${y} v 3.5 L ${x + 1.5} ${y + 6} h 7 L ${x + 6.5} ${y + 3.5} v -3.5 M ${x + 5} ${y + 6} v 4`,
+  );
+  path.setAttribute('class', 'pin');
+  return path;
 }
 
 /**
@@ -457,10 +487,9 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  const line = lineOf(node, box.height);
+  const line = lineOf(node, box.height, PAD_X + (loopVariable ? ROUND_PAD : 0));
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
-    for (const part of line) part.setAttribute('x', String(PAD_X + ROUND_PAD));
   }
   g.append(base, tint, ...line, ...wayArrows(node, box));
   return g;

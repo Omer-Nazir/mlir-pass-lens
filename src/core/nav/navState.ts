@@ -40,6 +40,8 @@ export interface NavState {
    * For the whole graph, the top-level ops.
    */
   anchors: ReadonlyMap<string, Node>;
+  /** Nodes the user pinned, by node key: shown whatever else changes, and never hidden. */
+  pinned: ReadonlyMap<string, Node>;
 }
 
 export function focusOnValue(value: Value): Focus {
@@ -62,6 +64,8 @@ export function sameState(a: NavState, b: NavState): boolean {
     return false;
   if (a.anchors.size !== b.anchors.size || [...a.anchors.keys()].some((k) => !b.anchors.has(k)))
     return false;
+  if (a.pinned.size !== b.pinned.size || [...a.pinned.keys()].some((k) => !b.pinned.has(k)))
+    return false;
   return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
@@ -82,6 +86,7 @@ export function initialState(graph: SsaGraph, focus: Focus | undefined): NavStat
     hidden: new Map(),
     opened: new Map(),
     anchors: new Map(),
+    pinned: new Map(),
   };
 }
 
@@ -91,7 +96,7 @@ export function isEmpty(state: NavState): boolean {
 }
 
 /**
- * The focus, the traced ops, the anchors, what expanded points reach from them, and the
+ * The focus, the traced ops, the anchors, the pinned ops, what expanded points reach from them, and the
  * bodies of opened region ops; hidden nodes stop the walk.
  */
 export function visibleNodes(graph: SsaGraph, state: NavState): Map<string, Node> {
@@ -120,9 +125,9 @@ interface Step {
   node: Node;
   /**
    * `trace`: the node is on the trace; `region`: in the body of an opened
-   * region op; `anchor`: an earlier focus, kept by Focus Here.
+   * region op; `anchor`: an earlier focus, kept by Focus Here; `pin`: pinned.
    */
-  direction: 'producer' | 'consumer' | 'trace' | 'region' | 'anchor';
+  direction: 'producer' | 'consumer' | 'trace' | 'region' | 'anchor' | 'pin';
 }
 
 /** How a visible node was reached from the focus (for the hover); empty for the focus. */
@@ -165,15 +170,16 @@ function search(graph: SsaGraph, state: NavState): Reach {
   const visible = new Map<string, Node>(focus && [[nodeKey(focus), focus]]);
   const via = new Map<string, Step & { from: Node }>();
   // Breadth-first from the focus, so each node is reached by a shortest path.
-  // Traced nodes and anchors are starting points too, so expansion points on
+  // Traced nodes, anchors and pinned nodes are starting points too, so expansion points on
   // them work; they join after the focus's own search, so the focus keeps credit.
   const queue = focus ? [focus] : [];
-  const later: { node: Node; direction: 'trace' | 'anchor' }[] = [
+  const later: { node: Node; direction: 'trace' | 'anchor' | 'pin' }[] = [
     ...[...(traceOf(graph, state)?.nodes.values() ?? [])].map((node) => ({
       node,
       direction: 'trace' as const,
     })),
     ...[...state.anchors.values()].map((node) => ({ node, direction: 'anchor' as const })),
+    ...[...state.pinned.values()].map((node) => ({ node, direction: 'pin' as const })),
   ];
   for (let i = 0; ; i++) {
     if (i === queue.length) {

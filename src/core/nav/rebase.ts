@@ -52,6 +52,11 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
   const anchors = new Map<string, Node>();
   const starts = whole ? topLevel(to) : [...state.anchors.values()].map(node);
   for (const moved of starts) if (moved) anchors.set(nodeKey(moved), moved);
+  const pinned = new Map<string, Node>();
+  for (const n of state.pinned.values()) {
+    const moved = node(n);
+    if (moved) pinned.set(nodeKey(moved), moved);
+  }
   return {
     ...state,
     focus,
@@ -59,6 +64,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     hidden,
     opened,
     anchors,
+    pinned,
     trace: focus && rebaseTrace(to, focus, state.trace, node),
   };
 }
@@ -127,6 +133,7 @@ export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
     hidden: new Map(),
     opened: new Map(),
     anchors: new Map(),
+    pinned: new Map(),
   };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }

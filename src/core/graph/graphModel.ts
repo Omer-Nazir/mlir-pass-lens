@@ -45,6 +45,7 @@ export interface GraphNode {
   /** A loop node's level each way; its tint has only the nearer. */
   loopLevels: { producer: number; consumer: number } | undefined;
   traced: boolean;
+  pinned: boolean;
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
   summary: string;
   types: TypedName[];
@@ -136,6 +137,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       tint: nodeTint(graph, state, node),
       loopLevels: state.focus && loopLevels(graph, state.focus.node, node),
       traced: traced?.has(id) ?? false,
+      pinned: state.pinned.has(id),
       summary: summary(graph, node),
       types: definedTyped(graph, node),
       line: nodeLine(node),

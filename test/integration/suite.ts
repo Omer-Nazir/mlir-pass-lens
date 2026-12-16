@@ -659,6 +659,28 @@ export async function run(): Promise<void> {
   assert.ok(drawn().length < everything && drawn().includes(mulfNode.label), drawn().join());
   await api.navigation.stepHistory(wholeView, 'undo');
   assert.equal(drawn().length, everything, 'the whole graph again');
+  // Read through a function: an assertion would narrow the property for the rest of the test.
+  const wholeFocus = () => wholeView.state.focus?.value?.name;
+  // Pinned, the op stays when the focus moves away, and after Unfocus and the next focus.
+  await api.navigation.nodeCommand(wholeView, mulfNode.id, { kind: 'pin' });
+  const unused = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
+    n.label.startsWith('%unused'),
+  )!;
+  await api.navigation.nodeCommand(wholeView, unused.id, { kind: 'focusHere' });
+  assert.deepEqual(drawn(), [unused.label, mulfNode.label]);
+  // The graph's title bar: everything around the focus. Unfocus works from the graph and the view.
+  await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+  await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
+  assert.equal(drawn().length, everything, 'everything around the focus');
+  assert.equal(wholeFocus(), '%unused', 'the focus stays');
+  await vscode.commands.executeCommand('mlirPassLens.unfocus');
+  assert.equal(wholeFocus(), undefined, 'unfocused from the graph');
+  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+  assert.equal(wholeFocus(), '%unused', 'undone');
+  await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
+  await vscode.commands.executeCommand('mlirPassLens.unfocus', wholeView.uri);
+  assert.equal(wholeFocus(), undefined, 'unfocused from the view');
+  assert.equal(wholeView.state.pinned.size, 1, 'still pinned');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 

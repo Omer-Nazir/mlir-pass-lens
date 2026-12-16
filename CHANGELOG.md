@@ -48,6 +48,17 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   regions open as boxes. It is also in the title bar of a raw `.mlir` editor,
   next to _Navigation View_, and opens the two side by side
   ([#64](https://github.com/omernazir-10xe/mlir-pass-lens/issues/64)).
+- _Pin_ in the graph's right-click menu keeps an op shown, whatever happens to
+  the focus, levels, regions and expansions, until _Unpin_, _Hide_ or _Reset
+  View_. Only the op itself stays, with a pin in its node
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Show Whole Graph_, in the graph's title bar and in the right-click menu of
+  its empty space, shows every op with every region open, around the focus if
+  there is one
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Unfocus_ drops the focus, from the right-click menu of the graph or the
+  navigation view
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
 
 ### Changed
 

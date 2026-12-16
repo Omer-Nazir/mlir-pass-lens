@@ -3,14 +3,15 @@ import type { GraphNode } from '../core/graph/graphModel';
 import { badgeText } from '../ui/nav/badgeText';
 
 /**
- * A node's tooltip: where it stands to the focus, its full summary, then each
+ * A node's tooltip: where it stands to the focus, whether it is pinned, its full summary, then each
  * value's type on a line of its own.
  */
 export function tooltipText(
-  node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels'>,
+  node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned'>,
 ): string {
   const types = node.types.flatMap((t) => (t.type ? [`${t.name} : ${t.type}`] : []));
-  return [standing(node), node.summary, types.join('\n')].filter(Boolean).join('\n\n');
+  const first = [standing(node), node.pinned ? 'Pinned' : ''].filter(Boolean).join('\n');
+  return [first, node.summary, types.join('\n')].filter(Boolean).join('\n\n');
 }
 
 /**

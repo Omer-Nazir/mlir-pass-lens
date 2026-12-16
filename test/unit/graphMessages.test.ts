@@ -15,6 +15,7 @@ const MODEL: GraphModel = {
       tint: { role: 'focus', level: undefined },
       loopLevels: undefined,
       traced: false,
+      pinned: false,
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
@@ -123,6 +124,11 @@ describe('graph messages', () => {
     });
     expect(parseFromWebview({ type: 'select', id: 3, direct: false })).toBeUndefined();
     expect(parseFromWebview({ type: 'select', id: 'op:3' })).toBeUndefined();
+    const pin = { type: 'act', id: 'op:3', action: 'pin' };
+    expect(parseFromWebview(pin)).toEqual(pin);
+    const unfocus = { type: 'view', action: 'unfocus' };
+    expect(parseFromWebview(unfocus)).toEqual(unfocus);
+    expect(parseFromWebview({ type: 'view', action: 'hide' })).toBeUndefined();
     const request = { target: 'svg', background: 'light' };
     const exported = { type: 'exported', ...request, data: '<svg/>' };
     expect(parseFromWebview(exported)).toEqual(exported);

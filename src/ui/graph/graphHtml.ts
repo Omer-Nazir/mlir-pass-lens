@@ -63,6 +63,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .region-toggle { cursor: pointer; }
 #graph .toggle-hit { fill: transparent; stroke: none; }
 #graph .chevron { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#graph .pin { fill: none; stroke: var(--vscode-editor-foreground); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#graph .pinned .arg-name { text-decoration: underline; }
 #graph .region-toggle:hover .chevron { stroke: var(--vscode-editor-foreground) !important; }
 #graph .strip { fill: var(--vscode-editor-foreground); fill-opacity: 0.06; stroke: none; }
 #graph .arg-hit { fill: transparent; stroke: none; }

@@ -3,10 +3,14 @@ import type { GraphNode } from '../../src/core/graph/graphModel';
 import { tooltipText, wayTooltip } from '../../src/webview/tooltipText';
 
 /** Not marked in the navigation view, so nothing about the focus. */
-const PLAIN = { tint: { role: 'plain', level: undefined }, loopLevels: undefined } as const;
+const PLAIN = {
+  tint: { role: 'plain', level: undefined },
+  loopLevels: undefined,
+  pinned: false,
+} as const;
 
 const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
-  tooltipText({ summary: 'op', types: [], tint, loopLevels });
+  tooltipText({ summary: 'op', types: [], tint, loopLevels, pinned: false });
 
 describe('tooltipText', () => {
   it('shows the summary, then each known type on its own line', () => {
@@ -27,6 +31,14 @@ describe('tooltipText', () => {
 
   it('shows the summary alone when no type is known', () => {
     expect(tooltipText({ ...PLAIN, summary: 'func.return', types: [] })).toBe('func.return');
+  });
+
+  it('says a node is pinned, under where it stands', () => {
+    const node = { ...PLAIN, summary: 'op', types: [], pinned: true };
+    expect(tooltipText(node)).toBe('Pinned\n\nop');
+    expect(tooltipText({ ...node, tint: { role: 'focus', level: undefined } })).toBe(
+      '◆  Focus\nPinned\n\nop',
+    );
   });
 
   it('starts with the badge and how far the node is from the focus', () => {

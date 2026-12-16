@@ -16,7 +16,17 @@ import type { NodeCode } from './nodeCode';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction =
-  'focusHere' | 'traceToFocus' | 'clearTrace' | 'hide' | 'openRegion' | 'closeRegion';
+  | 'focusHere'
+  | 'traceToFocus'
+  | 'clearTrace'
+  | 'hide'
+  | 'openRegion'
+  | 'closeRegion'
+  | 'pin'
+  | 'unpin';
+
+/** What the graph's menus can do to the view as a whole. */
+export type ViewAction = 'showWholeGraph' | 'unfocus' | 'unpinAll';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -58,7 +68,7 @@ export interface CodeColors {
 /**
  * Webview to extension: the script listens (send the model), a node was
  * selected, its badge was clicked (expand or collapse that way), a menu
- * action or a number of levels was chosen on it, draw a large graph
+ * action or a number of levels was chosen on it, or an action on the view, draw a large graph
  * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
  * base64, or nothing for a copy), or it failed.
  */
@@ -67,6 +77,7 @@ export type FromWebview =
   | { type: 'select'; id: string; direct: boolean }
   | { type: 'toggle'; id: string; way: BadgeWay }
   | { type: 'act'; id: string; action: NodeAction }
+  | { type: 'view'; action: ViewAction }
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
   | ({ type: 'exported'; data: string } & ExportRequest)
@@ -121,6 +132,8 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
     return { type: 'toggle', id: data['id'], way: data['way'] };
   if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))
     return { type: 'act', id: data['id'], action: data['action'] };
+  if (data['type'] === 'view' && isViewAction(data['action']))
+    return { type: 'view', action: data['action'] };
   if (
     data['type'] === 'levels' &&
     typeof data['id'] === 'string' &&
@@ -162,7 +175,19 @@ const ACTIONS: readonly unknown[] = [
   'hide',
   'openRegion',
   'closeRegion',
+  'pin',
+  'unpin',
 ] satisfies NodeAction[];
+
+const VIEW_ACTIONS: readonly unknown[] = [
+  'showWholeGraph',
+  'unfocus',
+  'unpinAll',
+] satisfies ViewAction[];
+
+function isViewAction(value: unknown): value is ViewAction {
+  return VIEW_ACTIONS.includes(value);
+}
 
 function isWay(value: unknown): value is BadgeWay {
   return WAYS.includes(value);
@@ -222,6 +247,7 @@ function isNode(v: unknown): v is GraphNode {
     isTint(v['tint']) &&
     (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&
     typeof v['traced'] === 'boolean' &&
+    typeof v['pinned'] === 'boolean' &&
     typeof v['summary'] === 'string' &&
     Array.isArray(v['types']) &&
     v['types'].every(isTypedName) &&

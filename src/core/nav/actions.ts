@@ -20,6 +20,7 @@ import {
   type Focus,
   focusOnValue,
   initialPoints,
+  initialState,
   isEmpty,
   type NavState,
   sameState,
@@ -102,7 +103,53 @@ export function hideNode(state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
   const isFocus = state.focus !== undefined && key === nodeKey(state.focus.node);
   if (isEmpty(state) || isFocus || state.hidden.has(key)) return state;
-  return { ...state, hidden: new Map([...state.hidden, [key, target.node]]) };
+  return {
+    ...state,
+    hidden: new Map([...state.hidden, [key, target.node]]),
+    pinned: new Map([...state.pinned].filter(([k]) => k !== key)),
+  };
+}
+
+/** Pin: the node stays shown, whatever happens to the focus, levels, regions and expansions. */
+export function pinNode(graph: SsaGraph, state: NavState, target: Target): NavState {
+  const key = nodeKey(target.node);
+  if (state.pinned.has(key) || !visibleNodes(graph, state).has(key)) return state;
+  return { ...state, pinned: new Map([...state.pinned, [key, target.node]]) };
+}
+
+/** Unpin: the node goes, unless something else shows it. */
+export function unpinNode(state: NavState, target: Target): NavState {
+  const key = nodeKey(target.node);
+  if (!state.pinned.has(key)) return state;
+  return { ...state, pinned: new Map([...state.pinned].filter(([k]) => k !== key)) };
+}
+
+export function unpinAll(state: NavState): NavState {
+  return { ...state, pinned: new Map() };
+}
+
+/**
+ * `after`, a change to `before`, with only the op itself kept by a pin. A pinned
+ * node the change took away but for its pin loses its expansions and its open
+ * region: what they showed goes, as it would have without the pin.
+ */
+export function pinsAlone(graph: SsaGraph, before: NavState, after: NavState): NavState {
+  if (after.pinned.size === 0) return after;
+  const was = visibleNodes(graph, unpinAll(before));
+  const now = visibleNodes(graph, unpinAll(after));
+  const left = new Set([...after.pinned.keys()].filter((key) => was.has(key) && !now.has(key)));
+  if (left.size === 0) return after;
+  return {
+    ...after,
+    points: new Map([...after.points].filter(([, p]) => !left.has(nodeKey(pointOwner(p))))),
+    opened: new Map([...after.opened].filter(([key]) => !left.has(key))),
+  };
+}
+
+/** Unfocus: all of the IR, with nothing marked, as before there was a focus. Pins stay. */
+export function unfocus(graph: SsaGraph, state: NavState): NavState {
+  if (!state.focus) return state;
+  return wholeGraph(graph, { ...initialState(graph, undefined), pinned: state.pinned });
 }
 
 /**
@@ -391,9 +438,12 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
   return onlyReached(graph, { ...next, anchors });
 }
 
-/** Reset View: the current focus back in its initial state; without one, the whole graph if one is drawn. */
+/**
+ * Reset View: the current focus back in its initial state; without one, the whole
+ * graph if one is drawn. Pins go too.
+ */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
-  if (!state.focus) return isEmpty(state) ? state : wholeGraph(graph, state);
+  if (!state.focus) return isEmpty(state) ? state : wholeGraph(graph, unpinAll(state));
   return {
     ...state,
     points: initialPoints(graph, state.focus.node),
@@ -401,6 +451,7 @@ export function resetView(graph: SsaGraph, state: NavState): NavState {
     hidden: new Map(),
     opened: new Map(),
     anchors: new Map(),
+    pinned: new Map(),
   };
 }
 
