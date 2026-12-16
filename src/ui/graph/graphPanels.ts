@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
 import { type ExportBackground, parseSavedGraph } from '../../core/graph/graphMessages';
 import { errorText } from '../session';
-import type { HoverPosition } from '../nav/navHover';
+import { type HoverPosition, hoverPosition } from '../nav/navHover';
 import type { NavView } from '../nav/navView';
 import { GRAPH_VIEW_TYPE, GraphPanel, type GraphPlacement } from './graphPanel';
 import { MlirColors } from './mlirColors';
@@ -28,12 +28,14 @@ export class GraphPanels implements vscode.Disposable {
         for (const panel of this.panels.values()) void panel.recolor();
       }),
       // From the editor title the view's URI comes along; from the palette, the active view.
-      vscode.commands.registerCommand('mlirPassLens.viewAsGraph', (uri?: unknown) =>
-        this.open(uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined),
-      ),
+      // On a raw dump, its navigation view opens first.
+      vscode.commands.registerCommand('mlirPassLens.viewAsGraph', async (uri?: unknown) => {
+        const view = uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined;
+        this.open(view ?? navigation.activeView() ?? (await navigation.openUnfocused()));
+      }),
       // Right-click or a hover's Graph link: the op becomes the focus, then the graph shows.
-      vscode.commands.registerCommand('mlirPassLens.openInGraph', (from?: HoverPosition) =>
-        this.openInGraph(from),
+      vscode.commands.registerCommand('mlirPassLens.openInGraph', (from?: unknown) =>
+        this.openInGraph(hoverPosition(from)),
       ),
       // The graph's Export menu.
       command('mlirPassLens.saveGraphSvgTransparent', () => this.save('svg', 'transparent')),
@@ -61,8 +63,7 @@ export class GraphPanels implements vscode.Disposable {
     ];
   }
 
-  private open(from: NavView | undefined, placement: GraphPlacement = 'beside'): void {
-    const view = from ?? this.navigation.activeView();
+  private open(view: NavView | undefined, placement: GraphPlacement = 'beside'): void {
     if (!view) return;
     const existing = this.panels.get(view);
     if (existing) {

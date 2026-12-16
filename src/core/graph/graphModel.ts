@@ -118,10 +118,13 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
     const parent = enclosingVisible(visible, node);
-    const ways: BadgeWay[] = [
-      ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
-      ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
-    ];
+    // Expanding starts from a focus: without one there is nothing to expand.
+    const ways: BadgeWay[] = !state.focus
+      ? []
+      : [
+          ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
+          ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
+        ];
     return {
       id,
       kind: node.kind,

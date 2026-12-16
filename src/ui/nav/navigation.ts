@@ -29,6 +29,7 @@ import {
   traceOptions,
   expandLevels,
   showLevels,
+  wholeGraph,
 } from '../../core/nav/actions';
 import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
@@ -37,6 +38,7 @@ import type { Question } from '../../core/nav/trace';
 import {
   type Focus,
   initialState,
+  isEmpty,
   type NavState,
   sameState,
   visibleNodes,
@@ -56,7 +58,7 @@ import { Flash } from './flash';
 import { GapFolds } from './gapFolds';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
-import { type HoverPosition, type LevelsLink, navHover } from './navHover';
+import { type HoverPosition, hoverPosition, type LevelsLink, navHover } from './navHover';
 import type { NodeAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
@@ -199,9 +201,9 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.navigateValue', async () => {
         await this.navigateFromEditor();
       }),
-      vscode.commands.registerCommand('mlirPassLens.openNavigationView', () =>
-        this.openUnfocused(),
-      ),
+      vscode.commands.registerCommand('mlirPassLens.openNavigationView', async () => {
+        await this.openUnfocused();
+      }),
       vscode.commands.registerCommand('mlirPassLens.showRawDump', () => this.showRawDump()),
       ...this.registerActions(),
       vscode.commands.registerCommand('mlirPassLens.collapseIr', () => this.setCollapsed(true)),
@@ -211,9 +213,12 @@ export class Navigation implements vscode.Disposable {
 
   /** The view actions as commands, each applied to the target under the cursor or a hover link's. */
   private registerActions(): vscode.Disposable[] {
+    /** A command that acts where a hover link says, else at the cursor. */
+    const command = (id: string, run: (from: HoverPosition | undefined) => unknown) =>
+      vscode.commands.registerCommand(id, (argument?: unknown) => run(hoverPosition(argument)));
     return [
       ...Object.entries(actions).map(([name, action]) =>
-        vscode.commands.registerCommand(`mlirPassLens.${name}`, (from?: HoverPosition) => {
+        command(`mlirPassLens.${name}`, (from) => {
           const view = this.viewAt(from);
           if (view) return this.fromHover(from, () => this.runAction(view, action, from));
         }),
@@ -231,15 +236,15 @@ export class Navigation implements vscode.Disposable {
           );
         });
       }),
-      vscode.commands.registerCommand('mlirPassLens.traceToFocus', (from?: HoverPosition) => {
+      command('mlirPassLens.traceToFocus', (from) => {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.traceToFocus(from));
       }),
-      vscode.commands.registerCommand('mlirPassLens.toggleSelect', (from?: HoverPosition) => {
+      command('mlirPassLens.toggleSelect', (from) => {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.toggleSelect(view, from));
       }),
-      vscode.commands.registerCommand('mlirPassLens.nextConnection', (from?: HoverPosition) => {
+      command('mlirPassLens.nextConnection', (from) => {
         const view = this.viewAt(from);
         if (!view) return;
         return this.fromHover(from, () =>
@@ -249,21 +254,18 @@ export class Navigation implements vscode.Disposable {
           }),
         );
       }),
-      vscode.commands.registerCommand('mlirPassLens.clearTrace', (from?: HoverPosition) => {
+      command('mlirPassLens.clearTrace', (from) => {
         const view = this.viewAt(from);
         if (!view) return;
         return this.fromHover(from, () =>
           this.run(view, () => ({ state: clearTrace(view.state) })),
         );
       }),
-      vscode.commands.registerCommand(
-        'mlirPassLens.openInNewView',
-        async (from?: HoverPosition) => {
-          const view = this.viewAt(from);
-          const target = view && this.targetIn(view, from);
-          if (view && target) await this.openNewView(view, focusOfTarget(view.graph, target));
-        },
-      ),
+      command('mlirPassLens.openInNewView', async (from) => {
+        const view = this.viewAt(from);
+        const target = view && this.targetIn(view, from);
+        if (view && target) await this.openNewView(view, focusOfTarget(view.graph, target));
+      }),
       // Changes no state: VS Code also asks on Ctrl+hover and for Peek. A hidden
       // definition is revealed only once the cursor lands on it (Ctrl+click).
       vscode.languages.registerDefinitionProvider(
@@ -732,9 +734,9 @@ export class Navigation implements vscode.Disposable {
    * Navigation View on a raw dump: a view of the dump at the cursor with no
    * focus yet, in the dump's place, the cursor where it was.
    */
-  private async openUnfocused(): Promise<void> {
+  async openUnfocused(): Promise<NavView | undefined> {
     const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.uri.scheme === NAV_SCHEME) return;
+    if (!editor || editor.document.uri.scheme === NAV_SCHEME) return undefined;
     const doc = editor.document;
     const lines = doc.getText().split(/\r?\n/);
     const cursor = editor.selection.active;
@@ -749,6 +751,19 @@ export class Navigation implements vscode.Disposable {
     await this.open(view, { line: cursor.line - range.start, character: cursor.character }, true);
     // Replaced, unless closing it would lose unsaved edits.
     if (rawTab && !doc.isDirty) await vscode.window.tabGroups.close(rawTab, true);
+    return view;
+  }
+
+  /**
+   * A graph shows a view that has no focus and so nothing to draw: give it all
+   * of the IR. The view looks the same, so there is nothing to undo.
+   */
+  fillEmpty(view: NavView): Promise<void> {
+    return this.run(view, () =>
+      isEmpty(view.state)
+        ? { state: wholeGraph(view.graph, view.state), record: false }
+        : undefined,
+    );
   }
 
   /** Raw Dump on a view: the dump it was made from, in its place, at the same line. */

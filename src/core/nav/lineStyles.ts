@@ -165,7 +165,8 @@ export function lineStyles(
     const own = styles.roleLines.get(line);
     if (!own || (own.dull && !tint.dull)) styles.roleLines.set(line, tint);
   }
-  for (const line of lines.context) {
+  // Without a focus nothing stands out, so nothing around it is dimmed.
+  for (const line of state.focus ? lines.context : []) {
     const at = doc(line);
     if (at !== undefined && !styles.roleLines.has(at)) styles.context.add(at);
   }

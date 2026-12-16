@@ -21,22 +21,26 @@ const NODE: GraphNode = {
   sections: undefined,
 };
 
-const labels = (node: GraphNode) => menuEntries(node).map((e) => e.label);
+const labels = (node: GraphNode) => menuEntries(node, true).map((e) => e.label);
 
 describe('node actions', () => {
   it('offers Focus Here, Trace to Focus and Hide on any node but the focus', () => {
     expect(labels(NODE)).toEqual(['Focus Here', 'Trace to Focus', 'Hide']);
-    expect(menuEntries(NODE)[2]).toEqual({
+    expect(menuEntries(NODE, true)[2]).toEqual({
       kind: 'action',
       label: 'Hide',
       message: { type: 'act', id: 'op:4', action: 'hide' },
     });
   });
 
+  it('offers no trace without a focus', () => {
+    expect(menuEntries(NODE, false).map((e) => e.label)).toEqual(['Focus Here', 'Hide']);
+  });
+
   it('offers Clear Trace on a traced node, the focus too', () => {
     const traced = { ...NODE, traced: true };
     expect(labels(traced)).toEqual(['Focus Here', 'Trace to Focus', 'Hide', 'Clear Trace']);
-    expect(menuEntries(traced)[3]).toEqual({
+    expect(menuEntries(traced, true)[3]).toEqual({
       kind: 'action',
       label: 'Clear Trace',
       message: { type: 'act', id: 'op:4', action: 'clearTrace' },
@@ -48,7 +52,7 @@ describe('node actions', () => {
     const focus = { ...NODE, role: 'focus' as const, focus: true };
     expect(labels(focus)).toEqual(['▲ Levels', '▼ Levels']);
     expect(labels({ ...focus, ways: ['consumers'] })).toEqual(['▼ Levels']);
-    const [up] = menuEntries(focus);
+    const [up] = menuEntries(focus, true);
     expect(up?.kind === 'levels' && up.choices.map((c) => c.label)).toEqual([
       '1',
       '3',

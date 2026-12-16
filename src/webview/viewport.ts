@@ -79,3 +79,25 @@ export function centreOn(view: View, point: { x: number; y: number }, window: Si
     y: window.height / 2 - point.y * view.scale,
   };
 }
+
+/**
+ * The node to keep in place when a graph without a focus is laid out anew: the
+ * one acted on, else the one nearest to `at`, of those in both drawings.
+ */
+export function steadyNode(
+  before: ReadonlyMap<string, { x: number; y: number }>,
+  after: ReadonlyMap<string, unknown>,
+  acted: string | undefined,
+  at: { x: number; y: number },
+): string | undefined {
+  if (acted !== undefined && before.has(acted) && after.has(acted)) return acted;
+  let nearest: string | undefined;
+  let least = Infinity;
+  for (const [id, { x, y }] of before) {
+    const distance = Math.hypot(x - at.x, y - at.y);
+    if (distance >= least || !after.has(id)) continue;
+    nearest = id;
+    least = distance;
+  }
+  return nearest;
+}

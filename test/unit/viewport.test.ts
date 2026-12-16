@@ -7,6 +7,7 @@ import {
   MAX_SCALE,
   MIN_SCALE,
   panBy,
+  steadyNode,
   zoomAt,
 } from '../../src/webview/viewport';
 
@@ -59,5 +60,24 @@ describe('viewport', () => {
   it('centres a content point in the window', () => {
     const view = centreOn({ x: 0, y: 0, scale: 2 }, { x: 50, y: 25 }, { width: 400, height: 300 });
     expect(view).toEqual({ x: 100, y: 100, scale: 2 });
+  });
+});
+
+describe('steadyNode', () => {
+  const before = new Map([
+    ['op:1', { x: 0, y: 0 }],
+    ['op:2', { x: 100, y: 0 }],
+    ['op:3', { x: 100, y: 90 }],
+  ]);
+  const after = new Map([...before].filter(([id]) => id !== 'op:3'));
+
+  it('is the node acted on, while it is in both drawings', () => {
+    expect(steadyNode(before, after, 'op:1', { x: 100, y: 80 })).toBe('op:1');
+  });
+
+  it('is otherwise the nearest one that is in both', () => {
+    expect(steadyNode(before, after, 'op:3', { x: 100, y: 80 })).toBe('op:2');
+    expect(steadyNode(before, after, undefined, { x: 10, y: 0 })).toBe('op:1');
+    expect(steadyNode(before, new Map(), undefined, { x: 10, y: 0 })).toBeUndefined();
   });
 });

@@ -96,6 +96,8 @@ flag does.
 
 - _View as Graph_ draws the navigation view as a data-flow graph beside it.
   _Open in Graph_ (right-click) does the same for the op under the cursor.
+- With no focus, or from a plain `.mlir` file, _View as Graph_ draws all of
+  the IR. Double-click an op to focus it.
 - The graph keeps up with the view, including undo.
 - Click a node to select it, double-click to focus it, right-click for more.
   Without the navigation view beside it, the node's code shows below the

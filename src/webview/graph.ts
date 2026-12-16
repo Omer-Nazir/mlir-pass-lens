@@ -19,6 +19,7 @@ import { menuEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
+import { steadyNode } from './viewport';
 import { regionAt } from './regionAt';
 import {
   arrowMarker,
@@ -70,6 +71,7 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);
   tapped = undefined;
+  acted = node?.id;
   if (!node) {
     // Empty space: the focus is selected again and a trace is cleared; the view
     // stays where the user put it.
@@ -97,6 +99,8 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
 });
 /** The last click, if it was on a node itself and not on its arrows or chevron. */
 let tapped: { id: string; x: number; y: number } | undefined;
+/** The node last clicked or right-clicked: without a focus, it stays where it is when the graph changes. */
+let acted: string | undefined;
 // On the document: the first click may open the code panel over the node, so the second lands on that.
 document.addEventListener('dblclick', (e) => {
   const tap = tapped;
@@ -196,10 +200,18 @@ async function show(model: GraphModel): Promise<void> {
       panZoom.first(layout, after && centre(after));
       return;
     }
-    // A new layout moves everything: the focus stays put on screen, or a new focus is centred.
+    // A new layout moves everything: the focus stays put on screen, a new focus is centred, and
+    // without one, the node acted on stays put.
     const before = focus === undefined ? undefined : previous.layout.boxes.get(focus);
     if (before && after) panZoom.keep(centre(before), centre(after));
     else if (after) panZoom.centre(centre(after));
+    else {
+      // By its corner, where a region's chevron is: its box grows and shrinks.
+      const boxes = previous.layout.boxes;
+      const steady = steadyNode(boxes, layout.boxes, acted, panZoom.middle);
+      const [from, to] = steady === undefined ? [] : [boxes.get(steady), layout.boxes.get(steady)];
+      if (from && to) panZoom.keep(from, to);
+    }
     // What still moved on screen glides there, so the eye can follow it.
     animate(layer, layout, changes(previous.layout, viewBefore, layout, panZoom.current));
   } catch (error) {
@@ -287,9 +299,10 @@ svg.addEventListener('pointermove', (e) => {
 svg.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const node = nodeAt(e.target);
+  acted = node?.id;
   if (!node) return;
   tooltip.hide();
-  menu.show(menuEntries(node), e.clientX, e.clientY);
+  menu.show(menuEntries(node, focusOf(shown?.model) !== undefined), e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => {
   tooltip.hide();

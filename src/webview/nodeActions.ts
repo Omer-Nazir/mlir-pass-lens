@@ -15,11 +15,11 @@ const LEVELS: [string, LevelsChoice][] = [
 ];
 
 /**
- * A node's menu: Focus Here, Trace to Focus and Hide on any node but the
- * focus; Levels each way on the focus; Clear Trace on a traced node; Open or
+ * A node's menu: Focus Here, Trace to Focus (if there is a focus) and Hide on any
+ * node but the focus; Levels each way on the focus; Clear Trace on a traced node; Open or
  * Close Region on a region op.
  */
-export function menuEntries(node: GraphNode): MenuEntry[] {
+export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   const id = node.id;
   const entries: MenuEntry[] = [];
   if (node.focus) {
@@ -34,15 +34,18 @@ export function menuEntries(node: GraphNode): MenuEntry[] {
       });
     }
   } else {
-    entries.push(
-      { kind: 'action', label: 'Focus Here', message: { type: 'act', id, action: 'focusHere' } },
-      {
+    entries.push({
+      kind: 'action',
+      label: 'Focus Here',
+      message: { type: 'act', id, action: 'focusHere' },
+    });
+    if (hasFocus)
+      entries.push({
         kind: 'action',
         label: 'Trace to Focus',
         message: { type: 'act', id, action: 'traceToFocus' },
-      },
-      { kind: 'action', label: 'Hide', message: { type: 'act', id, action: 'hide' } },
-    );
+      });
+    entries.push({ kind: 'action', label: 'Hide', message: { type: 'act', id, action: 'hide' } });
   }
   if (node.traced)
     entries.push({

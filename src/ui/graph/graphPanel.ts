@@ -10,7 +10,7 @@ import {
 import { graphModel } from '../../core/graph/graphModel';
 import { type NodeCode, nodeCode } from '../../core/graph/nodeCode';
 import { nodeKey } from '../../core/nav/dataflow';
-import { visibleNodes } from '../../core/nav/navState';
+import { isEmpty, visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
@@ -240,6 +240,11 @@ export class GraphPanel implements vscode.Disposable {
 
   /** The view as a graph, or past the limit only its size: the model itself is costly then. */
   private post(): void {
+    if (isEmpty(this.view.state)) {
+      // The update that follows draws it.
+      void this.navigation.fillEmpty(this.view);
+      return;
+    }
     const nodes = visibleNodes(this.view.graph, this.view.state).size;
     this.guarded = nodes > NODE_LIMIT && !this.drawLarge;
     if (this.guarded) {
