@@ -34,8 +34,11 @@ const target = (node: Node): Target => ({ node, value: undefined, operand: undef
 const keys = (graph: SsaGraph, state: NavState) => [...visibleNodes(graph, state).keys()].sort();
 
 function on(graph: SsaGraph) {
-  const nodes = [
-    ...visibleNodes(graph, wholeGraph(graph, initialState(graph, undefined))).values(),
+  const nodes: Node[] = [
+    ...graph.structure.ops.map((op): Node => ({ kind: 'op', op })),
+    ...[...graph.blockArguments.values()]
+      .flat()
+      .map((value): Node => ({ kind: 'argument', value })),
   ];
   const start = (node: Node) => initialState(graph, focusOfTarget(graph, target(node)));
   const refocus = (state: NavState, node: Node) =>

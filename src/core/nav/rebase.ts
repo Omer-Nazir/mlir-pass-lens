@@ -3,7 +3,7 @@ import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
-import { otherOpsWithBody } from './regions';
+import { otherOpsWithBody, overviewOps } from './regions';
 import { computeTrace, type TraceSpec } from './trace';
 
 /**
@@ -42,11 +42,13 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = node(n);
     if (moved) hidden.set(nodeKey(moved), moved);
   }
-  // The whole graph has the new ops too, their regions open.
   const opened = new Map<string, Op>();
-  const openOps = state.whole
-    ? otherOpsWithBody(to, otherOpsWithBody(from, state.opened.values()).map(op))
-    : [...state.opened.values()].map(op);
+  const openOps = [...state.opened.values()].map(op);
+  if (state.whole) {
+    // New functions open, as they do in the overview.
+    const closed = new Set(otherOpsWithBody(from, state.opened.values()).map(op));
+    openOps.push(...overviewOps(to).filter((o) => !closed.has(o)));
+  }
   for (const moved of openOps) if (moved) opened.set(nodeKey({ kind: 'op', op: moved }), moved);
   const anchors = new Map<string, Node>();
   for (const n of state.anchors.values()) {

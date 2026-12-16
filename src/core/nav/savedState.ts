@@ -20,7 +20,7 @@ export interface SavedState {
   points: SavedPoint[];
   trace?: { kind: TraceSpec['kind']; target: SavedNode; pick?: SavedNode; skip?: boolean };
   hidden: SavedNode[];
-  /** The open regions, or the closed ones when they are fewer: the whole graph of a large dump opens thousands. */
+  /** The open regions, or the closed ones when they are fewer: a large dump can have thousands open. */
   opened?: string[];
   closed?: string[];
   anchors: SavedNode[];

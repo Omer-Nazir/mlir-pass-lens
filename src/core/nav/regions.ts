@@ -38,6 +38,21 @@ export function otherOpsWithBody(graph: SsaGraph, ops: Iterable<Op | undefined>)
   return opsWithBody(graph).filter((op) => !given.has(op));
 }
 
+/** `func.func`, `util.func`, `llvm.func`, or a plain `func`. */
+const FUNCTION = /(^|\.)func$/;
+
+/**
+ * The regions to open for an overview: the functions and what is around them,
+ * but nothing in a function. The top-level ops when there is no function.
+ */
+export function overviewOps(graph: SsaGraph): Op[] {
+  const functions = opsWithBody(graph).filter((op) => FUNCTION.test(op.name));
+  if (functions.length === 0)
+    return graph.structure.root.blocks.flatMap((b) => b.ops.filter((op) => bodyOpCount(op) > 0));
+  const around = functions.flatMap((op) => enclosingOps({ kind: 'op', op }));
+  return [...new Set([...functions, ...around])];
+}
+
 /** The ops in no region. */
 export function topLevel(graph: SsaGraph): Node[] {
   return graph.structure.root.blocks.flatMap((block) =>

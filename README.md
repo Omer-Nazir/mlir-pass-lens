@@ -96,11 +96,13 @@ flag does.
 
 - _View as Graph_ draws the navigation view as a data-flow graph beside it.
   _Open in Graph_ (right-click) does the same for the op under the cursor.
-- With no focus, or from a plain `.mlir` file, _View as Graph_ draws all of
-  the IR. Double-click an op to focus it.
+- With no focus, or from a plain `.mlir` file, _View as Graph_ draws each
+  function's ops, with the loops and other regions in it closed. Double-click
+  an op to focus it.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
   focus, collapse or close regions.
-- _Show Whole Graph_ (title bar) draws all of the IR around the focus;
+- _Show Whole Graph_ (title bar) adds the rest of the IR around the focus and
+  opens no region it doesn't need to;
   _Show Only Focus_ (right-click empty space) leaves just the focus.
 - _Unfocus_ (right-click) drops the focus and keeps what is shown.
 - The graph keeps up with the view, including undo.

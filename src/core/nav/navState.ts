@@ -42,7 +42,7 @@ export interface NavState {
    * shown nodes that no data flow connects to the rest (see `connect`).
    */
   anchors: ReadonlyMap<string, Node>;
-  /** The whole graph: walks start from every top-level op too. */
+  /** The whole graph: walks start from every top-level op too, and go into the open regions. */
   whole: boolean;
   /** Nodes the user pinned, by node key: shown whatever else changes, and never hidden. */
   pinned: ReadonlyMap<string, Node>;

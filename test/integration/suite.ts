@@ -649,7 +649,11 @@ export async function run(): Promise<void> {
   const drawn = () => graphModel(wholeView.graph, wholeView.state).nodes.map((n) => n.label);
   const everything = wholeView.graph.structure.ops.length + 2; // and the function's two arguments
   for (let i = 0; i < 50 && drawn().length === 0; i++) await settle();
-  assert.equal(drawn().length, everything, 'every op and argument is in the graph');
+  assert.equal(
+    drawn().length,
+    everything,
+    'every op and argument is in the graph: no op in the function has a region',
+  );
   assert.equal(wholeView.history.canUndo, false, 'drawing it is no change to undo');
   // A focus keeps it all; Show Only Focus leaves the op, and undo draws everything again.
   const mulfNode = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
