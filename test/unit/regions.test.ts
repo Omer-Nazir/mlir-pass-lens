@@ -77,7 +77,7 @@ describe('entering regions', () => {
         ...['6:%in', '6:%out', '7', '8'],
       ].sort(),
     );
-    expect(sameState(closeRegion(open, on(2)), state)).toBe(true);
+    expect(sameState(closeRegion(graph, open, on(2)), state)).toBe(true);
   });
 
   it('says how a body node was reached', () => {

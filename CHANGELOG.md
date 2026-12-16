@@ -104,6 +104,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- Closing a region hides everything in it. Ops shown from an earlier focus
+  inside it stayed; a trace that goes into it is cleared now
+  ([#58](https://github.com/omernazir-10xe/mlir-pass-lens/issues/58)).
+- A _Levels_ choice on the focus hides ops that are neither its producers nor
+  its consumers, such as those an earlier focus had shown
+  ([#58](https://github.com/omernazir-10xe/mlir-pass-lens/issues/58)).
 - In an exported graph, the dots where lines part have the lines' colour
   instead of black
   ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).

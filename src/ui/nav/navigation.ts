@@ -92,7 +92,7 @@ const actions: Record<string, Action> = {
   focusHere: focusAction,
   hide: (v, t) => hideNode(v.state, t),
   openRegion: (v, t) => openRegion(v.state, t),
-  closeRegion: (v, t) => closeRegion(v.state, t),
+  closeRegion: (v, t) => closeRegion(v.graph, v.state, t),
 };
 
 /** What the graph does to one of its nodes: its badge, its Levels menu, or another menu action. */
