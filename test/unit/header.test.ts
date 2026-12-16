@@ -91,6 +91,27 @@ describe('parseHeader', () => {
     expect(h.passArg).toBe('iree-op-pipeline-adaptor');
   });
 
+  it('accepts class names with spaces inside brackets', () => {
+    for (const name of [
+      'mlir::iree_compiler::IREE::ARA::(anonymous namespace)::ConvertLinalgToARAPass',
+      '(anonymous namespace)::FooPass',
+      "mlir::`anonymous namespace'::FooPass",
+      'mlir::{anonymous}::FooPass',
+      'mlir::FooPass<mlir::(anonymous namespace)::A, B<int, 4>>',
+    ]) {
+      const parsed = { passName: name, passArg: 'foo', options: '{a=1 b=2}', failed: false };
+      const scope = { opName: 'func.func', symbol: 'f' };
+      const header = (text: string) => parseHeader(`// -----// IR Dump After ${text} //----- //`);
+      expect(header(`${name}: foo{a=1 b=2}`)).toMatchObject(parsed);
+      expect(header(`${name}: foo{a=1 b=2} ('func.func' operation: @f)`)).toMatchObject({
+        ...parsed,
+        scope,
+      });
+      expect(header(`${name} Failed: foo{a=1 b=2}`)).toMatchObject({ ...parsed, failed: true });
+      expect(header(`${name} (foo)`)).toMatchObject({ passName: name, passArg: 'foo' });
+    }
+  });
+
   it('degrades to Unknown pass on unparseable headers', () => {
     for (const line of [
       '// -----// IR Dump Sideways Foo: bar //----- //',

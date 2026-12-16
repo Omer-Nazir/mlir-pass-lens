@@ -129,6 +129,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- A pass whose C++ class name has spaces in it, such as one in an
+  `(anonymous namespace)`, is listed by its name and in its phase instead of
+  as _Unknown pass_
+  ([#76](https://github.com/omernazir-10xe/mlir-pass-lens/issues/76)).
 - In the graph, a closed region around the focus has its › chevron, so it can
   be opened. Before, only undo brought back one closed by hand
   ([#71](https://github.com/omernazir-10xe/mlir-pass-lens/issues/71)).

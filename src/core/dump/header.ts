@@ -86,11 +86,11 @@ export function parseHeader(line: string): DumpHeader {
   const scopeSplit = splitScopeSuffix(rest);
   rest = scopeSplit.rest;
 
-  const nameMatch = /^(\S+?)(:?)(?=\s|$)/.exec(rest);
-  if (!nameMatch?.[1]) return unknown;
-  const passName = nameMatch[1];
-  let colonStyle = nameMatch[2] === ':';
-  rest = rest.slice(nameMatch[0].length).trimStart();
+  const nameToken = rest.slice(0, classNameEnd(rest));
+  let colonStyle = nameToken.endsWith(':');
+  const passName = colonStyle ? nameToken.slice(0, -1) : nameToken;
+  if (!passName) return unknown;
+  rest = rest.slice(nameToken.length).trimStart();
 
   let failed = false;
   const failedMatch = /^Failed(:?)(?=\s|\(|$)/.exec(rest);
@@ -121,6 +121,22 @@ export function parseHeader(line: string): DumpHeader {
     scope: scopeSplit.scope,
     failed,
   };
+}
+
+/**
+ * Where the class name at the start of `text` ends: the first space outside
+ * brackets. C++ names have spaces inside them, as in `(anonymous namespace)::Foo`,
+ * MSVC's `` `anonymous namespace'::Foo `` and `Foo<A, B>`.
+ */
+function classNameEnd(text: string): number {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if ('(<{`'.includes(ch)) depth++;
+    else if (")>}'".includes(ch)) depth--;
+    else if (depth === 0 && /\s/.test(ch)) return i;
+  }
+  return text.length;
 }
 
 const SCOPE_SUFFIX = /\s*\('([^']+)' operation(?::\s*@("(?:[^"\\]|\\.)*"|\S+))?\)$/;
