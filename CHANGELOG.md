@@ -99,6 +99,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- Closing a region hides everything in it. Ops shown from an earlier focus
+  inside it stayed; a trace that goes into it is cleared now
+  ([#58](https://github.com/omernazir-10xe/mlir-pass-lens/issues/58)).
+- A _Levels_ choice on the focus hides ops that are neither its producers nor
+  its consumers, such as those an earlier focus had shown
+  ([#58](https://github.com/omernazir-10xe/mlir-pass-lens/issues/58)).
 - In the graph, the box of an open region op is at least as wide as its
   header, so a long name no longer runs past its right edge, and no longer
   taller than its body needs

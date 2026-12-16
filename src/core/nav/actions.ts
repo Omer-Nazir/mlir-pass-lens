@@ -123,11 +123,50 @@ export function openRegion(state: NavState, target: Target): NavState {
   return { ...state, opened: new Map([...state.opened, [nodeKey(node), node.op]]) };
 }
 
-/** Close Region: the body goes, unless walks reach parts of it on their own. */
-export function closeRegion(state: NavState, target: Target): NavState {
+/**
+ * Close Region: everything in the region goes, also what an earlier focus or a
+ * trace in it kept shown; what they showed outside it stays. Around the focus,
+ * whose own walk is in the region, only the rest of the body goes.
+ */
+export function closeRegion(graph: SsaGraph, state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
   if (!state.opened.has(key)) return state;
-  return { ...state, opened: new Map([...state.opened].filter(([k]) => k !== key)) };
+  const closed = {
+    ...state,
+    opened: new Map([...state.opened].filter(([k]) => k !== key)),
+  };
+  const inside = (node: Node): boolean =>
+    enclosingOps(node).some((op) => nodeKey({ kind: 'op', op }) === key);
+  if (!state.focus || inside(state.focus.node)) return closed;
+  const traced = traceOf(graph, state);
+  return keepShown(
+    graph,
+    state,
+    {
+      ...closed,
+      trace: traced && [...traced.nodes.values()].some(inside) ? undefined : state.trace,
+      anchors: new Map([...state.anchors].filter(([, node]) => !inside(node))),
+    },
+    (node) => !inside(node),
+  );
+}
+
+/**
+ * `after`, with the nodes `before` showed that `keep` asks for shown still: those nothing
+ * reaches any more become anchors. Nearest the focus first, as one can reach the next.
+ */
+function keepShown(
+  graph: SsaGraph,
+  before: NavState,
+  after: NavState,
+  keep: (node: Node) => boolean,
+): NavState {
+  let state = after;
+  for (const [key, node] of visibleNodes(graph, before)) {
+    if (!keep(node) || visibleNodes(graph, state).has(key)) continue;
+    state = { ...state, anchors: new Map([...state.anchors, [key, node]]) };
+  }
+  return state;
 }
 
 export function collapseProducers(state: NavState, target: Target): NavState {
@@ -237,10 +276,10 @@ export function expandLevels(
 
 /**
  * A Levels choice on the focus: that way shows exactly the producers (or
- * consumers) up to `levels` steps away. Farther ones go, with what was
- * expanded from the nearer ones; a trace or an earlier focus that would keep
- * a farther one shown goes too. The other way stays, so a loop node near
- * enough on that side does. `all` only expands.
+ * consumers) up to `levels` steps away. Farther ones go, and so does what is
+ * neither a producer nor a consumer, shown from an expansion or an earlier
+ * focus; a trace that reaches a farther one goes too. The other way stays, so
+ * a loop node near enough on that side does. `all` only expands.
  */
 export function showLevels(
   graph: SsaGraph,
@@ -256,22 +295,23 @@ export function showLevels(
   const own = each[way];
   const other = each[way === 'producers' ? 'consumers' : 'producers'];
   const tooFar = (k: string): boolean => (own.get(k) ?? 0) > levels && !other.has(k);
+  // The other way's walk stays: from the focus, and from nodes that way. This way's is made anew.
   const keeps = (point: Point): boolean => {
     const owner = nodeKey(pointOwner(point));
-    const isThisWay = isConsumerPoint(point) === (way === 'consumers');
-    if (owner === key || other.has(owner)) {
-      if (isThisWay && (owner === key || own.has(owner))) return false;
-    } else if (own.has(owner)) return false;
-    return !pointTargets(graph, point).some((target) => tooFar(nodeKey(target)));
+    return isConsumerPoint(point) !== (way === 'consumers') && (owner === key || other.has(owner));
   };
   const traced = traceOf(graph, state);
   const near: NavState = {
     ...state,
     points: new Map([...state.points].filter(([, point]) => keeps(point))),
     trace: traced && [...traced.nodes.keys()].some(tooFar) ? undefined : state.trace,
-    anchors: new Map([...state.anchors].filter(([k]) => !tooFar(k))),
+    anchors: new Map([...state.anchors].filter(([k]) => other.has(k))),
   };
-  return onlyReached(graph, expandLevels(graph, near, node, way, levels));
+  const chosen = expandLevels(graph, near, node, way, levels);
+  return onlyReached(
+    graph,
+    keepShown(graph, state, chosen, (shown) => other.has(nodeKey(shown))),
+  );
 }
 
 /** Without the expansion points and opened regions nothing shown reaches: they would come back later. */
