@@ -1,4 +1,4 @@
-import type { GraphNode } from '../graph/graphModel';
+import type { GraphEdge, GraphNode } from '../graph/graphModel';
 
 // Only types are imported: the graph webview uses this too, without the SSA graph behind it.
 
@@ -59,18 +59,23 @@ export function toggled(
   return selection?.id === id ? undefined : { id, direct: id === focus };
 }
 
+/** What the colours need of an edge. */
+type EdgeEnds = Pick<GraphEdge, 'source' | 'target'> & Partial<Pick<GraphEdge, 'bound'>>;
+
 /**
  * The nodes the selected node's edges come from and go to. One that is both
- * (a loop) stays a producer, as the way into the selection reads first.
+ * (a loop) stays a producer, as the way into the selection reads first. A loop's
+ * start, step and end go to the loop and to its variable, which they are drawn into.
  */
 export function directMarks(
-  edges: readonly { source: string; target: string }[],
+  edges: readonly EdgeEnds[],
   selected: string,
 ): Pick<Neighbourhood, 'marks' | 'edges'> {
   const marks = new Map<string, Mark>();
   const linked = new Set<number>();
   edges.forEach((edge, index) => {
-    if (edge.target === selected && edge.source !== selected) {
+    const into = edge.target === selected || edge.bound?.variable === selected;
+    if (into && edge.source !== selected) {
       marks.set(edge.source, { role: 'producer', level: 1 });
       linked.add(index);
     }
@@ -94,7 +99,7 @@ export function directMarks(
  */
 export function neighbourhood(
   nodes: readonly Pick<GraphNode, 'id' | 'focus' | 'tint' | 'traced'>[],
-  edges: readonly { source: string; target: string }[],
+  edges: readonly EdgeEnds[],
   { id: selected, direct }: Selection,
 ): Neighbourhood {
   const focus = nodes.find((n) => n.focus)?.id;

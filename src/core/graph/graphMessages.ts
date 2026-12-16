@@ -2,7 +2,15 @@ import { isRecord } from '../typeGuards';
 import type { BadgeWay } from '../nav/actions';
 import type { Selection } from '../nav/selection';
 import type { Tint, TintRole } from '../nav/nodeTint';
-import type { EdgeKind, GraphEdge, GraphModel, GraphNode, TypedName } from './graphModel';
+import type {
+  BoundRole,
+  EdgeKind,
+  GraphEdge,
+  GraphModel,
+  GraphNode,
+  LoopBound,
+  TypedName,
+} from './graphModel';
 import { isStyledText, type StyledText } from '../highlight/styledText';
 import type { NodeCode } from './nodeCode';
 
@@ -276,6 +284,15 @@ function isEdge(value: unknown): value is GraphEdge {
     typeof value['target'] === 'string' &&
     EDGE_KINDS.includes(value['kind']) &&
     typeof value['value'] === 'string' &&
-    (value['operand'] === undefined || typeof value['operand'] === 'string')
+    (value['operand'] === undefined || typeof value['operand'] === 'string') &&
+    (value['bound'] === undefined || isLoopBound(value['bound']))
+  );
+}
+
+const BOUND_ROLES: readonly unknown[] = ['start', 'step', 'end'] satisfies BoundRole[];
+
+function isLoopBound(value: unknown): value is LoopBound {
+  return (
+    isRecord(value) && BOUND_ROLES.includes(value['role']) && typeof value['variable'] === 'string'
   );
 }

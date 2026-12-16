@@ -65,7 +65,7 @@ function resolved(original: Element): Element {
   const names =
     original.localName === 'text'
       ? TEXT_STYLES
-      : original.localName === 'rect' || original.localName === 'path'
+      : ['rect', 'path', 'circle'].includes(original.localName)
         ? SHAPE_STYLES
         : [];
   // Off a trace's path. Read only here: elsewhere it is an animation's.
