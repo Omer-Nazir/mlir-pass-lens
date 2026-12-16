@@ -211,35 +211,72 @@ export function openRegion(graph: SsaGraph, state: NavState, target: Target): Na
   return { ...state, opened: new Map([...state.opened, [nodeKey(node), node.op]]) };
 }
 
+/** How far Expand and Collapse Sub-Regions go: the regions directly in the op, or nested ones too. */
+export type Depth = 'one' | 'all';
+
 /**
- * Expand All Sub-Regions: an op's region and all in it open, at any depth.
- * Without an op, Expand All Regions: those of every op shown.
+ * Expand Sub-Regions: an op's region opens, with those directly in it, or all at
+ * any depth. Without an op, Expand Regions: those of the outermost ops shown, or
+ * of every op.
  */
-export function expandRegions(graph: SsaGraph, state: NavState, within?: Node): NavState {
-  const shown = within ? new Map([[nodeKey(within), within]]) : visibleNodes(graph, state);
+export function expandRegions(
+  graph: SsaGraph,
+  state: NavState,
+  depth: Depth,
+  within?: Node,
+): NavState {
+  const starts = within
+    ? new Set([nodeKey(within)])
+    : new Set(outermost(visibleNodes(graph, state)).map(nodeKey));
   const opened = new Map(state.opened);
   const inside = new Set<Op>();
   // In text order, so an op comes after the one around it.
   for (const op of opsWithBody(graph)) {
     const key = nodeKey({ kind: 'op', op });
     const { owner } = op.block.region;
-    if (!shown.has(key) && !(owner && inside.has(owner))) continue;
-    inside.add(op);
+    const start = starts.has(key);
+    if (!start && !(owner && inside.has(owner))) continue;
+    if (depth === 'all' || (start && within)) inside.add(op);
     opened.set(key, op);
   }
   return opened.size === state.opened.size ? state : { ...state, opened };
 }
 
 /**
- * Collapse All Sub-Regions: the regions in an op close, at any depth, and its
- * own stays open. Without an op, Collapse All Regions: every region closes.
+ * Collapse Sub-Regions: the regions directly in an op close, or all at any
+ * depth, and its own stays open. Without an op, Collapse Regions: those of the
+ * outermost ops shown, or every region. One level leaves the nested regions as
+ * they are, for when the ones around them open again.
  */
-export function collapseRegions(graph: SsaGraph, state: NavState, within?: Node): NavState {
-  const inside = within ? insideOf(nodeKey(within)) : () => true;
+export function collapseRegions(
+  graph: SsaGraph,
+  state: NavState,
+  depth: Depth,
+  within?: Node,
+): NavState {
+  let closing: (op: Op) => boolean;
+  if (within) {
+    const inside = insideOf(nodeKey(within));
+    closing = (op) =>
+      depth === 'all'
+        ? inside({ kind: 'op', op })
+        : within.kind === 'op' && op.block.region.owner === within.op;
+  } else if (depth === 'all') closing = () => true;
+  else {
+    const outer = new Set(outermost(visibleNodes(graph, state)).map(nodeKey));
+    closing = (op) => outer.has(nodeKey({ kind: 'op', op }));
+  }
   return closeRegions(
     graph,
     state,
-    [...state.opened].filter(([, op]) => inside({ kind: 'op', op })).map(([key]) => key),
+    [...state.opened].filter(([, op]) => closing(op)).map(([key]) => key),
+  );
+}
+
+/** The shown nodes that are in no other shown op. */
+function outermost(shown: ReadonlyMap<string, Node>): Node[] {
+  return [...shown.values()].filter(
+    (node) => !enclosingOps(node).some((op) => shown.has(nodeKey({ kind: 'op', op }))),
   );
 }
 

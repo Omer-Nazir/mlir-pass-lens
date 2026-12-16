@@ -447,9 +447,9 @@ export async function run(): Promise<void> {
     )!.id;
     await api.navigation.nodeCommand(regionNav, functionId, { kind: 'collapseSubRegions' });
     assert.equal(openCount(), 1, 'only the function');
-    await api.navigation.viewCommand(regionNav, 'collapseRegions');
+    await api.navigation.viewCommand(regionNav, 'collapseAllRegions');
     assert.equal(openCount(), 0);
-    await api.navigation.nodeCommand(regionNav, functionId, { kind: 'expandSubRegions' });
+    await api.navigation.nodeCommand(regionNav, functionId, { kind: 'expandAllSubRegions' });
     assert.equal(openCount(), 2);
     for (const before of [0, 1, 2]) {
       await api.navigation.stepHistory(regionNav, 'undo');

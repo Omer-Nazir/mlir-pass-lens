@@ -101,8 +101,9 @@ flag does.
   an op to focus it.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
   focus, collapse or close regions.
-- _Collapse All Sub-Regions_ and _Expand All Sub-Regions_ (right-click an op or
-  empty space in its box) close or open every region inside the op.
+- _Collapse Sub-Regions_ and _Expand Sub-Regions_ (right-click an op or empty
+  space in its box) close or open the regions directly inside the op; their
+  _All_ versions go to any depth.
 - _Show Whole Graph_ (title bar) adds the rest of the IR around the focus and
   opens no region it doesn't need to. _Show Only Focus_ (right-click empty
   space) leaves just the focus.

@@ -126,11 +126,22 @@ describe('graph messages', () => {
     expect(parseFromWebview(pin)).toEqual(pin);
     const unfocus = { type: 'view', action: 'unfocus' };
     expect(parseFromWebview(unfocus)).toEqual(unfocus);
-    for (const action of ['showOnlyFocus', 'collapseRegions', 'expandRegions']) {
+    for (const action of [
+      'showOnlyFocus',
+      'collapseRegions',
+      'collapseAllRegions',
+      'expandRegions',
+      'expandAllRegions',
+    ]) {
       const message = { type: 'view', action };
       expect(parseFromWebview(message)).toEqual(message);
     }
-    for (const action of ['collapseSubRegions', 'expandSubRegions']) {
+    for (const action of [
+      'collapseSubRegions',
+      'collapseAllSubRegions',
+      'expandSubRegions',
+      'expandAllSubRegions',
+    ]) {
       const message = { type: 'act', id: 'op:3', action };
       expect(parseFromWebview(message)).toEqual(message);
     }

@@ -109,8 +109,10 @@ const actions: Record<string, Action> = {
 const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
   showWholeGraph: (v) => wholeGraph(v.graph, v.state),
   showOnlyFocus: (v) => focusOnly(v.state),
-  collapseRegions: (v) => collapseRegions(v.graph, v.state),
-  expandRegions: (v) => expandRegions(v.graph, v.state),
+  collapseRegions: (v) => collapseRegions(v.graph, v.state, 'one'),
+  collapseAllRegions: (v) => collapseRegions(v.graph, v.state, 'all'),
+  expandRegions: (v) => expandRegions(v.graph, v.state, 'one'),
+  expandAllRegions: (v) => expandRegions(v.graph, v.state, 'all'),
   unfocus: (v) => unfocus(v.graph, v.state),
   unpinAll: (v) => unpinAll(v.state),
 };
@@ -995,9 +997,21 @@ export class Navigation implements vscode.Disposable {
       case 'clearTrace':
         return this.run(view, () => ({ state: clearTrace(view.state) }));
       case 'collapseSubRegions':
-        return this.runAction(view, (v, t) => collapseRegions(v.graph, v.state, t.node), from);
+        return this.runAction(
+          view,
+          (v, t) => collapseRegions(v.graph, v.state, 'one', t.node),
+          from,
+        );
+      case 'collapseAllSubRegions':
+        return this.runAction(
+          view,
+          (v, t) => collapseRegions(v.graph, v.state, 'all', t.node),
+          from,
+        );
       case 'expandSubRegions':
-        return this.runAction(view, (v, t) => expandRegions(v.graph, v.state, t.node), from);
+        return this.runAction(view, (v, t) => expandRegions(v.graph, v.state, 'one', t.node), from);
+      case 'expandAllSubRegions':
+        return this.runAction(view, (v, t) => expandRegions(v.graph, v.state, 'all', t.node), from);
       case 'pin':
         return this.runAction(view, (v, t) => pinNode(v.graph, v.state, t), from);
       case 'unpin':

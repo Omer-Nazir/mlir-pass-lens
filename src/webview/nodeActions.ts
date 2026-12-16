@@ -1,5 +1,11 @@
-import type { FromWebview, LevelsChoice, ViewAction } from '../core/graph/graphMessages';
+import type {
+  FromWebview,
+  LevelsChoice,
+  NodeAction,
+  ViewAction,
+} from '../core/graph/graphMessages';
 import type { GraphNode } from '../core/graph/graphModel';
+import type { SubRegionWay } from '../core/nav/regions';
 
 /** A menu entry: one action, or a row of level choices for one way. */
 export type MenuEntry =
@@ -75,20 +81,33 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   return entries;
 }
 
+const SUB_REGIONS: [SubRegionWay, string, NodeAction][] = [
+  ['collapse', 'Collapse Sub-Regions', 'collapseSubRegions'],
+  ['collapseAll', 'Collapse All Sub-Regions', 'collapseAllSubRegions'],
+  ['expand', 'Expand Sub-Regions', 'expandSubRegions'],
+  ['expandAll', 'Expand All Sub-Regions', 'expandAllSubRegions'],
+];
+
 function subRegionEntries({ id, subRegions }: GraphNode): MenuEntry[] {
+  return SUB_REGIONS.filter(([way]) => subRegions.includes(way)).map(([, label, action]) => ({
+    kind: 'action',
+    label,
+    message: { type: 'act', id, action },
+  }));
+}
+
+/** For the whole graph: one level is the ops in no box. */
+function regionEntries(nodes: readonly GraphNode[]): MenuEntry[] {
+  const outer = nodes.filter((n) => n.parent === undefined);
   const entries: MenuEntry[] = [];
-  if (subRegions.includes('collapse'))
-    entries.push({
-      kind: 'action',
-      label: 'Collapse All Sub-Regions',
-      message: { type: 'act', id, action: 'collapseSubRegions' },
-    });
-  if (subRegions.includes('expand'))
-    entries.push({
-      kind: 'action',
-      label: 'Expand All Sub-Regions',
-      message: { type: 'act', id, action: 'expandSubRegions' },
-    });
+  if (outer.some((n) => n.region === 'open'))
+    entries.push(viewEntry('Collapse Regions', 'collapseRegions'));
+  if (nodes.some((n) => n.region === 'open'))
+    entries.push(viewEntry('Collapse All Regions', 'collapseAllRegions'));
+  if (outer.some((n) => n.region === 'closed'))
+    entries.push(viewEntry('Expand Regions', 'expandRegions'));
+  if (nodes.some((n) => n.region === 'closed' || n.subRegions.includes('expandAll')))
+    entries.push(viewEntry('Expand All Regions', 'expandAllRegions'));
   return entries;
 }
 
@@ -99,11 +118,7 @@ function subRegionEntries({ id, subRegions }: GraphNode): MenuEntry[] {
  */
 export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntry[] {
   const inBox = nodes.find((n) => n.id === box);
-  const entries = inBox ? subRegionEntries(inBox) : [];
-  if (!inBox && nodes.some((n) => n.region === 'open'))
-    entries.push(viewEntry('Collapse All Regions', 'collapseRegions'));
-  if (!inBox && nodes.some((n) => n.region === 'closed' || n.subRegions.includes('expand')))
-    entries.push(viewEntry('Expand All Regions', 'expandRegions'));
+  const entries = inBox ? subRegionEntries(inBox) : regionEntries(nodes);
   entries.push(viewEntry('Show Whole Graph', 'showWholeGraph'));
   if (nodes.some((n) => n.focus))
     entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));

@@ -38,12 +38,13 @@ export function otherOpsWithBody(graph: SsaGraph, ops: Iterable<Op | undefined>)
   return opsWithBody(graph).filter((op) => !given.has(op));
 }
 
-export type SubRegionWay = 'collapse' | 'expand';
+/** What can be done at once to the regions in an op: to those directly in it, or to all. */
+export type SubRegionWay = 'collapse' | 'collapseAll' | 'expand' | 'expandAll';
 
 /**
- * For each op with region ops in it, at any depth, what Collapse and Expand All
- * Sub-Regions would change: `collapse` with one of them shown open, `expand`
- * with one of them, or its own region, closed.
+ * For each op with region ops in it, what Collapse and Expand (All) Sub-Regions
+ * would change: collapsing with one of them shown open, expanding with one of
+ * them, or the op's own region, closed.
  */
 export function subRegionWays(
   graph: SsaGraph,
@@ -53,12 +54,18 @@ export function subRegionWays(
   const ways = new Map<Op, Set<SubRegionWay>>();
   for (const op of opsWithBody(graph)) {
     const open = isOpen(op);
-    for (const owner of enclosingOps({ kind: 'op', op })) {
+    enclosingOps({ kind: 'op', op }).forEach((owner, i) => {
       let own = ways.get(owner);
-      if (!own) ways.set(owner, (own = new Set(isOpen(owner) ? [] : ['expand'])));
-      if (!open) own.add('expand');
-      else if (isShown(op)) own.add('collapse');
-    }
+      if (!own) ways.set(owner, (own = new Set(isOpen(owner) ? [] : ['expand', 'expandAll'])));
+      const direct = i === 0;
+      if (!open) {
+        own.add('expandAll');
+        if (direct) own.add('expand');
+      } else if (isShown(op)) {
+        own.add('collapseAll');
+        if (direct) own.add('collapse');
+      }
+    });
   }
   return ways;
 }

@@ -1,3 +1,4 @@
+import type { SubRegionWay } from '../nav/regions';
 import { isRecord } from '../typeGuards';
 import type { BadgeWay } from '../nav/actions';
 import type { Selection } from '../nav/selection';
@@ -23,13 +24,22 @@ export type NodeAction =
   | 'openRegion'
   | 'closeRegion'
   | 'collapseSubRegions'
+  | 'collapseAllSubRegions'
   | 'expandSubRegions'
+  | 'expandAllSubRegions'
   | 'pin'
   | 'unpin';
 
 /** What the graph's menus can do to the view as a whole. */
 export type ViewAction =
-  'showWholeGraph' | 'showOnlyFocus' | 'collapseRegions' | 'expandRegions' | 'unfocus' | 'unpinAll';
+  | 'showWholeGraph'
+  | 'showOnlyFocus'
+  | 'collapseRegions'
+  | 'collapseAllRegions'
+  | 'expandRegions'
+  | 'expandAllRegions'
+  | 'unfocus'
+  | 'unpinAll';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -181,7 +191,9 @@ const ACTIONS: readonly unknown[] = [
   'openRegion',
   'closeRegion',
   'collapseSubRegions',
+  'collapseAllSubRegions',
   'expandSubRegions',
+  'expandAllSubRegions',
   'pin',
   'unpin',
 ] satisfies NodeAction[];
@@ -190,7 +202,9 @@ const VIEW_ACTIONS: readonly unknown[] = [
   'showWholeGraph',
   'showOnlyFocus',
   'collapseRegions',
+  'collapseAllRegions',
   'expandRegions',
+  'expandAllRegions',
   'unfocus',
   'unpinAll',
 ] satisfies ViewAction[];
@@ -254,7 +268,7 @@ function isNode(v: unknown): v is GraphNode {
     v['expanded'].every(isWay) &&
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
     Array.isArray(v['subRegions']) &&
-    v['subRegions'].every((way) => way === 'collapse' || way === 'expand') &&
+    v['subRegions'].every((way) => SUB_REGION_WAYS.includes(way)) &&
     typeof v['focus'] === 'boolean' &&
     isTint(v['tint']) &&
     (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&
@@ -270,6 +284,13 @@ function isNode(v: unknown): v is GraphNode {
       (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
   );
 }
+
+const SUB_REGION_WAYS: readonly unknown[] = [
+  'collapse',
+  'collapseAll',
+  'expand',
+  'expandAll',
+] satisfies SubRegionWay[];
 
 const TINT_ROLES: readonly unknown[] = [
   'focus',
