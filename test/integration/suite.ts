@@ -668,14 +668,18 @@ export async function run(): Promise<void> {
   )!;
   await api.navigation.nodeCommand(wholeView, unused.id, { kind: 'focusHere' });
   assert.deepEqual(drawn(), [unused.label, mulfNode.label]);
+  // After each, the graph takes the keyboard back, which the next command needs.
   // The graph's title bar: everything around the focus. Unfocus works from the graph and the view.
   await vscode.commands.executeCommand('workbench.action.focusRightGroup');
   await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
+  await settle();
   assert.equal(drawn().length, everything, 'everything around the focus');
   assert.equal(wholeFocus(), '%unused', 'the focus stays');
   await vscode.commands.executeCommand('mlirPassLens.unfocus');
+  await settle();
   assert.equal(wholeFocus(), undefined, 'unfocused from the graph');
   await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+  await settle();
   assert.equal(wholeFocus(), '%unused', 'undone');
   await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
   await vscode.commands.executeCommand('mlirPassLens.unfocus', wholeView.uri);
