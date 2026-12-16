@@ -120,6 +120,9 @@ export interface RegionFrame {
   portGap: number;
 }
 
+/** Least room between two nodes side by side. */
+const NODE_GAP = 24;
+
 /**
  * Data flows down. Thoroughness 1 more than halves layout time on real
  * dumps (wide graphs with long edges) for a layout about as compact.
@@ -128,7 +131,7 @@ const OPTIONS = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.layered.thoroughness': '1',
-  'elk.spacing.nodeNode': '24',
+  'elk.spacing.nodeNode': String(NODE_GAP),
   'elk.layered.spacing.nodeNodeBetweenLayers': '36',
   'elk.layered.spacing.edgeNodeBetweenLayers': '16',
 };
@@ -397,6 +400,9 @@ export async function layoutGraph(
     ];
     const { header, label = 0, minWidth, strip, portGap } = frame(node ?? sections.get(id)!, names);
     const drawn = inside.filter((c) => argBox(c) === undefined);
+    // ELK (0.11.1) places lines in groups, and keeps two groups only `nodeNode` apart, also
+    // where ports meet: it has to be as wide as `portPort`. The nodes inside keep their own gap.
+    const wideGap = portGap > NODE_GAP;
     // With INCLUDE_CHILDREN and `DOWN`, ELK (0.11.1) takes the minimum size of a box with
     // children as (height, width), and that of a box without as (width, height).
     const minimum = drawn.length > 0 ? [header, minWidth] : [minWidth, header];
@@ -409,6 +415,7 @@ export async function layoutGraph(
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minimum.join(', ')})`,
         ...(portGap > 0 ? { 'elk.spacing.portPort': String(portGap) } : {}),
+        ...(wideGap ? { 'elk.spacing.nodeNode': String(portGap) } : {}),
         ...(label > 0
           ? { 'elk.spacing.portsSurrounding': `[top=0,left=${label},bottom=0,right=0]` }
           : {}),
@@ -424,7 +431,11 @@ export async function layoutGraph(
           layoutOptions: { 'elk.port.side': 'SOUTH' },
         })),
       ],
-      children: drawn.map(elkNode),
+      children: drawn.map((c) =>
+        wideGap
+          ? { ...elkNode(c), individualSpacings: { 'elk.spacing.nodeNode': String(NODE_GAP) } }
+          : elkNode(c),
+      ),
       edges: edgesIn.get(id) ?? [],
     };
   };
