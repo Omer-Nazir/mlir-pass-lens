@@ -49,7 +49,7 @@ function fromInner(): NavState {
 describe('after Focus Here from inside a region', () => {
   it('hides the whole body when the region is closed, and keeps what is outside', () => {
     const state = fromInner();
-    const open = openRegion(state, whole(outer));
+    const open = openRegion(graph, state, whole(outer));
     const closed = closeRegion(graph, open, whole(outer));
     expect(shown(open).some((n) => inside(n, outer))).toBe(true);
     expect(shown(closed).filter((n) => inside(n, outer))).toEqual([]);
@@ -60,13 +60,13 @@ describe('after Focus Here from inside a region', () => {
         .sort(),
     );
     // Opening it again shows the body.
-    expect(shown(openRegion(closed, whole(outer))).some((n) => inside(n, outer))).toBe(true);
+    expect(shown(openRegion(graph, closed, whole(outer))).some((n) => inside(n, outer))).toBe(true);
   });
 
   it('keeps the closed op itself, also when only its body led to it', () => {
     // The while loop is the focus: nothing but the old focus in the outer loop reaches it.
     const state = expandConsumers(graph, fromInner(), whole(op('%out')));
-    const moved = openRegion(refocus(state, op('scf.while')), whole(outer));
+    const moved = openRegion(graph, refocus(state, op('scf.while')), whole(outer));
     const closed = closeRegion(graph, moved, whole(outer));
     expect(shown(closed).filter((n) => inside(n, outer))).toEqual([]);
     expect(shown(closed).map(nodeKey)).toContain(nodeKey(outer));
@@ -76,7 +76,7 @@ describe('after Focus Here from inside a region', () => {
     // %m is in the loop, and feeds the result %out uses.
     const found = traceOptions(graph, start(op('%out')), op('%m'), false);
     if (found.kind !== 'directed') throw new Error(found.kind);
-    const state = openRegion(found.state, whole(outer));
+    const state = openRegion(graph, found.state, whole(outer));
     expect(traceOf(graph, state)!.nodes.has(nodeKey(op('%m')))).toBe(true);
     const closed = closeRegion(graph, state, whole(outer));
     expect(closed.trace).toBeUndefined();
@@ -109,12 +109,15 @@ describe('every move of the focus', () => {
   }
 
   it('closes a region with all in it, and only that', () => {
-    for (const { name, state } of moves())
+    for (const { name, state, focus } of moves())
       for (const region of shown(state)) {
-        if (region.kind !== 'op' || !canOpenRegion(state, region)) continue;
-        const open = openRegion(state, whole(region));
+        if (region.kind !== 'op' || !canOpenRegion(graph, state, region)) continue;
+        const open = openRegion(graph, state, whole(region));
         const closed = closeRegion(graph, open, whole(region));
-        const outside = shown(open).filter((n) => !inside(n, region));
+        // Around the focus, what its own walk shows in the region stays.
+        const outside = inside(focus, region)
+          ? shown(state)
+          : shown(open).filter((n) => !inside(n, region));
         expect(labels(closed), `${name}, ${nodeLabel(graph, region)}`).toEqual(
           outside.map((n) => nodeLabel(graph, n)).sort(),
         );

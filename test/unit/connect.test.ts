@@ -68,7 +68,7 @@ function* views({ graph, nodes, start }: ReturnType<typeof on>): Generator<[stri
     yield [name, state];
     let open = state;
     for (const node of visibleNodes(graph, state).values())
-      if (canOpenRegion(open, node)) open = openRegion(open, target(node));
+      if (canOpenRegion(graph, open, node)) open = openRegion(graph, open, target(node));
     if (open !== state) yield [`${name}, regions open`, open];
   }
 }
@@ -84,7 +84,9 @@ describe.each(FIXTURES)('every earlier focus, then every other (%s)', (_, fixtur
         expect(keys(graph, moved), at).toEqual(expect.arrayContaining(keys(graph, state)));
         // Its own open region stays: only Close Region closes it.
         const own = focus.kind === 'op' && state.opened.has(nodeKey(focus));
-        const alone = own ? keys(graph, openRegion(bare(focus), target(focus))) : [nodeKey(focus)];
+        const alone = own
+          ? keys(graph, openRegion(graph, bare(focus), target(focus)))
+          : [nodeKey(focus)];
         for (const [first, second] of [WAYS, [...WAYS].reverse()] as const) {
           const half = collapse(moved, focus, first!);
           expect(keys(graph, collapse(half, focus, second!)), `${at}, ${first} first`).toEqual(
@@ -171,7 +173,7 @@ describe('in nested and while loops', () => {
     // scf.for in focus and open, an op in it pinned; then the while loop in focus.
     let state = expandLevels(graph, start(scfFor), scfFor, 'consumers', 'all');
     const inLoop = target(op('%next ='));
-    state = pinNode(graph, openRegion(state, target(scfFor)), inLoop);
+    state = pinNode(graph, openRegion(graph, state, target(scfFor)), inLoop);
     state = toggle(refocus(state, scfWhile), scfWhile, 'producers');
     expect([has(state, inLoop.node), has(state, scfFor), has(state, add)]).toEqual([
       true,
@@ -202,7 +204,7 @@ describe('in nested and while loops', () => {
   it('does not bring back a closed region through the op that was in focus there', () => {
     const inner = op('%next =');
     const expanded = expandLevels(graph, start(inner), inner, 'consumers', 'all');
-    const open = openRegion(refocus(expanded, scfWhile), target(scfFor));
+    const open = openRegion(graph, refocus(expanded, scfWhile), target(scfFor));
     const closed = closeRegion(graph, open, target(scfFor));
     expect([has(closed, inner), has(closed, scfFor)]).toEqual([false, true]);
   });

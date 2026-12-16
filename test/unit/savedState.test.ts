@@ -69,7 +69,7 @@ describe('saved view state', () => {
   it('keeps a block argument in focus and an opened region', () => {
     const graph = graphOf(LOOP);
     expectKept(graph, stateAt(graph, 1, LOOP[1]!.indexOf('%acc')), LOOP);
-    const state = openRegion(stateAt(graph, 5), targetAt(graph, 1, 2)!);
+    const state = openRegion(graph, stateAt(graph, 5), targetAt(graph, 1, 2)!);
     expect(state.opened.size).toBe(1);
     expectKept(graph, state, LOOP);
   });

@@ -218,7 +218,7 @@ describe('showLevels', () => {
       let wide = initialState(loop, focus);
       for (const way of ['producers', 'consumers'] as const)
         wide = expandLevels(loop, wide, focus.node, way, 'all');
-      wide = openRegion(wide, targetAt(loop, 2, 2)!);
+      wide = openRegion(loop, wide, targetAt(loop, 2, 2)!);
       for (const way of ['producers', 'consumers'] as const) {
         const other = each[way === 'producers' ? 'consumers' : 'producers'];
         for (const levels of [1, 2, 3]) {

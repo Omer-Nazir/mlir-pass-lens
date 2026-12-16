@@ -15,6 +15,7 @@ import {
 } from '../nav/dataflow';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
+import { type SubRegionWay, subRegionWays } from '../nav/regions';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit, whileLoop } from '../ssa/regionExit';
@@ -39,6 +40,8 @@ export interface GraphNode {
   expanded: BadgeWay[];
   /** A region op that can be opened (`closed`) or closed again (`open`). */
   region: 'closed' | 'open' | undefined;
+  /** What can be done to all the regions in it at once; none without region ops in it. */
+  subRegions: SubRegionWay[];
   focus: boolean;
   /** How the navigation view colours it: its role to the focus, and its level. */
   tint: Tint;
@@ -118,6 +121,13 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
   // All of it is shown, and nothing is about a focus.
   const nothingToExpand = !state.focus && state.whole;
 
+  const keyOf = (op: Op): string => nodeKey({ kind: 'op', op });
+  const subRegions = subRegionWays(
+    graph,
+    (op) => state.opened.has(keyOf(op)),
+    (op) => visible.has(keyOf(op)),
+  );
+
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
     const parent = enclosingVisible(visible, node);
@@ -133,7 +143,12 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       label: label(graph, node),
       ways,
       expanded: ways.filter((way) => isExpanded(state, node, way)),
-      region: state.opened.has(id) ? 'open' : canOpenRegion(state, node) ? 'closed' : undefined,
+      region: state.opened.has(id)
+        ? 'open'
+        : canOpenRegion(graph, state, node)
+          ? 'closed'
+          : undefined,
+      subRegions: node.kind === 'op' ? [...(subRegions.get(node.op) ?? [])] : [],
       focus: id === focusKey,
       tint: nodeTint(graph, state, node),
       loopLevels: state.focus && loopLevels(graph, state.focus.node, node),

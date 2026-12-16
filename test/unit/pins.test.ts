@@ -148,7 +148,7 @@ describe('an op pinned in a region', () => {
   const outer = target(op('%r'));
 
   it('stays in its box when the region closes, also in the whole graph', () => {
-    const opened = openRegion(start('%out'), outer);
+    const opened = openRegion(graph, start('%out'), outer);
     for (const open of [opened, unfocus(graph, opened), wholeGraph(graph, opened)]) {
       const pinned = pin(open, '%next');
       const closed = pinsAlone(graph, pinned, closeRegion(graph, pinned, outer));
@@ -165,8 +165,8 @@ describe('an op pinned in a region', () => {
   });
 
   it('closes its own region when only the pin keeps it', () => {
-    let state = openRegion(start('%out'), outer);
-    state = openRegion(pin(state, '%in'), target(op('%in')));
+    let state = openRegion(graph, start('%out'), outer);
+    state = openRegion(graph, pin(state, '%in'), target(op('%in')));
     expect(has(state, '%q')).toBe(true);
     const closed = pinsAlone(graph, state, closeRegion(graph, state, outer));
     expect([has(closed, '%in'), has(closed, '%q')]).toEqual([true, false]);

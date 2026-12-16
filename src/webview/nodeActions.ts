@@ -1,5 +1,11 @@
-import type { FromWebview, LevelsChoice, ViewAction } from '../core/graph/graphMessages';
+import type {
+  FromWebview,
+  LevelsChoice,
+  NodeAction,
+  ViewAction,
+} from '../core/graph/graphMessages';
 import type { GraphNode } from '../core/graph/graphModel';
+import type { SubRegionWay } from '../core/nav/regions';
 
 /** A menu entry: one action, or a row of level choices for one way. */
 export type MenuEntry =
@@ -17,7 +23,7 @@ const LEVELS: [string, LevelsChoice][] = [
 /**
  * A node's menu: Focus Here, Trace to Focus (if there is a focus) and Hide on any
  * node but the focus; Levels each way on the focus; Pin or Unpin; Clear Trace on a traced node; Open
- * or Close Region on a region op; Unfocus on the focus.
+ * or Close Region on a region op, and all the regions in it; Unfocus on the focus.
  */
 export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   const id = node.id;
@@ -70,13 +76,50 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
       label: 'Close Region',
       message: { type: 'act', id, action: 'closeRegion' },
     });
+  entries.push(...subRegionEntries(node));
   if (node.focus) entries.push(viewEntry('Unfocus', 'unfocus'));
   return entries;
 }
 
-/** The menu of the empty space around the nodes, also inside a region's box. */
-export function viewEntries(nodes: readonly Pick<GraphNode, 'focus' | 'pinned'>[]): MenuEntry[] {
-  const entries = [viewEntry('Show Whole Graph', 'showWholeGraph')];
+const SUB_REGIONS: [SubRegionWay, string, NodeAction][] = [
+  ['collapse', 'Collapse Sub-Regions', 'collapseSubRegions'],
+  ['collapseAll', 'Collapse All Sub-Regions', 'collapseAllSubRegions'],
+  ['expand', 'Expand Sub-Regions', 'expandSubRegions'],
+  ['expandAll', 'Expand All Sub-Regions', 'expandAllSubRegions'],
+];
+
+function subRegionEntries({ id, subRegions }: GraphNode): MenuEntry[] {
+  return SUB_REGIONS.filter(([way]) => subRegions.includes(way)).map(([, label, action]) => ({
+    kind: 'action',
+    label,
+    message: { type: 'act', id, action },
+  }));
+}
+
+/** For the whole graph: one level is the ops in no box. */
+function regionEntries(nodes: readonly GraphNode[]): MenuEntry[] {
+  const outer = nodes.filter((n) => n.parent === undefined);
+  const entries: MenuEntry[] = [];
+  if (outer.some((n) => n.region === 'open'))
+    entries.push(viewEntry('Collapse Regions', 'collapseRegions'));
+  if (nodes.some((n) => n.region === 'open'))
+    entries.push(viewEntry('Collapse All Regions', 'collapseAllRegions'));
+  if (outer.some((n) => n.region === 'closed'))
+    entries.push(viewEntry('Expand Regions', 'expandRegions'));
+  if (nodes.some((n) => n.region === 'closed' || n.subRegions.includes('expandAll')))
+    entries.push(viewEntry('Expand All Regions', 'expandAllRegions'));
+  return entries;
+}
+
+/**
+ * The menu of the empty space around the nodes: what applies to all the regions
+ * of the op whose box it is in, or outside every box to all of the graph's, and
+ * then to the view.
+ */
+export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntry[] {
+  const inBox = nodes.find((n) => n.id === box);
+  const entries = inBox ? subRegionEntries(inBox) : regionEntries(nodes);
+  entries.push(viewEntry('Show Whole Graph', 'showWholeGraph'));
   if (nodes.some((n) => n.focus))
     entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
   if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));

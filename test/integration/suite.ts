@@ -437,6 +437,26 @@ export async function run(): Promise<void> {
       shownLines().some((l) => l.startsWith('%s = arith.addf')),
       'body shown once opened',
     );
+    // From a graph's menus: each opens or closes all regions as one change.
+    const regionNav = api.navigation.activeView()!;
+    const openCount = () => regionNav.state.opened.size;
+    await api.navigation.viewCommand(regionNav, 'showWholeGraph');
+    assert.equal(openCount(), 2, 'the function, and the body already open');
+    const functionId = graphModel(regionNav.graph, regionNav.state).nodes.find((n) =>
+      n.label.startsWith('func.func'),
+    )!.id;
+    await api.navigation.nodeCommand(regionNav, functionId, { kind: 'collapseSubRegions' });
+    assert.equal(openCount(), 1, 'only the function');
+    await api.navigation.viewCommand(regionNav, 'collapseAllRegions');
+    assert.equal(openCount(), 0);
+    await api.navigation.nodeCommand(regionNav, functionId, { kind: 'expandAllSubRegions' });
+    assert.equal(openCount(), 2);
+    for (const before of [0, 1, 2]) {
+      await api.navigation.stepHistory(regionNav, 'undo');
+      assert.equal(openCount(), before, 'one undo each');
+    }
+    await api.navigation.stepHistory(regionNav, 'undo'); // Show Whole Graph
+    await settle();
 
     // Region argument labels are inlay hints; Ctrl+click on one goes to its operand.
     const regionDoc = regionView.document;

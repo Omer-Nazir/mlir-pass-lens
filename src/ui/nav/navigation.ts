@@ -19,6 +19,8 @@ import {
   hideNode,
   openRegion,
   closeRegion,
+  collapseRegions,
+  expandRegions,
   nextConnection,
   resetView,
   type Target,
@@ -99,7 +101,7 @@ const actions: Record<string, Action> = {
   collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
   focusHere: focusAction,
   hide: (v, t) => hideNode(v.graph, v.state, t),
-  openRegion: (v, t) => openRegion(v.state, t),
+  openRegion: (v, t) => openRegion(v.graph, v.state, t),
   closeRegion: (v, t) => closeRegion(v.graph, v.state, t),
 };
 
@@ -107,6 +109,10 @@ const actions: Record<string, Action> = {
 const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
   showWholeGraph: (v) => wholeGraph(v.graph, v.state),
   showOnlyFocus: (v) => focusOnly(v.state),
+  collapseRegions: (v) => collapseRegions(v.graph, v.state, 'one'),
+  collapseAllRegions: (v) => collapseRegions(v.graph, v.state, 'all'),
+  expandRegions: (v) => expandRegions(v.graph, v.state, 'one'),
+  expandAllRegions: (v) => expandRegions(v.graph, v.state, 'all'),
   unfocus: (v) => unfocus(v.graph, v.state),
   unpinAll: (v) => unpinAll(v.state),
 };
@@ -990,6 +996,22 @@ export class Navigation implements vscode.Disposable {
         return this.traceToFocus(from);
       case 'clearTrace':
         return this.run(view, () => ({ state: clearTrace(view.state) }));
+      case 'collapseSubRegions':
+        return this.runAction(
+          view,
+          (v, t) => collapseRegions(v.graph, v.state, 'one', t.node),
+          from,
+        );
+      case 'collapseAllSubRegions':
+        return this.runAction(
+          view,
+          (v, t) => collapseRegions(v.graph, v.state, 'all', t.node),
+          from,
+        );
+      case 'expandSubRegions':
+        return this.runAction(view, (v, t) => expandRegions(v.graph, v.state, 'one', t.node), from);
+      case 'expandAllSubRegions':
+        return this.runAction(view, (v, t) => expandRegions(v.graph, v.state, 'all', t.node), from);
       case 'pin':
         return this.runAction(view, (v, t) => pinNode(v.graph, v.state, t), from);
       case 'unpin':

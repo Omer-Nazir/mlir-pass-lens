@@ -66,11 +66,11 @@ describe('entering regions', () => {
   it('shows the body of an opened region, not the bodies nested in it', () => {
     const state = start(1); // %0: the dispatch is a consumer
     expect(shown(graph, state)).toEqual(['0:%arg0', '1', '2']);
-    const open = openRegion(state, on(2));
+    const open = openRegion(graph, state, on(2));
     expect(shown(graph, open)).toEqual(
       ['0:%arg0', '1', '2', '3:%arg1', '3:%arg2', '4', '5', '10', '11'].sort(),
     );
-    const nested = openRegion(open, on(5));
+    const nested = openRegion(graph, open, on(5));
     expect(shown(graph, nested)).toEqual(
       [
         ...['0:%arg0', '1', '2', '3:%arg1', '3:%arg2', '4', '5', '10', '11'],
@@ -81,7 +81,7 @@ describe('entering regions', () => {
   });
 
   it('says how a body node was reached', () => {
-    const open = openRegion(start(1), on(2));
+    const open = openRegion(graph, start(1), on(2));
     expect(reachedPath(graph, open, opAt(10)).map((s) => s.direction)).toEqual([
       'consumer',
       'region',
@@ -94,7 +94,7 @@ describe('entering regions', () => {
   });
 
   it("numbers a consumer region's body from where the value comes in, nested regions too", () => {
-    const open = openRegion(openRegion(start(1), on(2)), on(5));
+    const open = openRegion(graph, openRegion(graph, start(1), on(2)), on(5));
     const tint = (node: Node) => nodeTint(graph, open, node);
     expect(tint(opAt(2))).toEqual({ role: 'consumer', level: 1 });
     expect(tint(argAt('%arg1'))).toEqual({ role: 'consumer', level: 1, steps: [1] });
@@ -107,13 +107,13 @@ describe('entering regions', () => {
   });
 
   it('leaves body nodes off the path unmarked', () => {
-    const open = openRegion(start(1), on(2));
+    const open = openRegion(graph, start(1), on(2));
     expect(nodeTint(graph, open, opAt(11)).role).toBe('plain'); // flow.return
     expect(nodeTint(graph, open, argAt('%arg2')).role).toBe('plain'); // nothing flows in
   });
 
   it('marks a body node off the path once an expansion reaches it', () => {
-    const open = openRegion(start(1), on(2));
+    const open = openRegion(graph, start(1), on(2));
     const expanded = expandProducers(graph, open, on(10)); // the store's producers
     expect(nodeTint(graph, expanded, argAt('%arg2'))).toEqual({
       role: 'related',
@@ -123,7 +123,7 @@ describe('entering regions', () => {
   });
 
   it("numbers a producer region's body back from where its result leaves", () => {
-    const open = openRegion(start(13), on(2)); // %2: the dispatch is a producer
+    const open = openRegion(graph, start(13), on(2)); // %2: the dispatch is a producer
     const tint = (node: Node) => nodeTint(graph, open, node);
     expect(tint(opAt(2))).toEqual({ role: 'producer', level: 1 });
     expect(tint(opAt(10))).toEqual({ role: 'producer', level: 1, steps: [1] }); // store
@@ -135,26 +135,26 @@ describe('entering regions', () => {
 
   it('keeps a body node with a role of its own in that role', () => {
     // From inside the dispatch, the store is a consumer of %3 in its own right.
-    const inside = openRegion(start(4, 5), on(5));
+    const inside = openRegion(graph, start(4, 5), on(5));
     expect(nodeTint(graph, inside, opAt(10)).level).toBe(2);
   });
 
-  it('offers Open only on region ops with a body that are closed and not around the focus', () => {
+  it('offers Open only on shown region ops with a body that are closed', () => {
     const state = start(4, 5); // %3, inside the dispatch
-    expect(canOpenRegion(state, opAt(2))).toBe(false); // around the focus
-    expect(canOpenRegion(state, opAt(5))).toBe(true);
-    expect(canOpenRegion(state, opAt(10))).toBe(false); // no regions
-    const open = openRegion(state, on(5));
-    expect(canOpenRegion(open, opAt(5))).toBe(false);
+    expect(canOpenRegion(graph, state, opAt(2))).toBe(false); // around the focus, and not shown
+    expect(canOpenRegion(graph, state, opAt(5))).toBe(true);
+    expect(canOpenRegion(graph, state, opAt(10))).toBe(false); // no regions
+    const open = openRegion(graph, state, on(5));
+    expect(canOpenRegion(graph, open, opAt(5))).toBe(false);
     expect(applicableActions(graph, open, on(5))).toMatchObject({
       openRegion: false,
       closeRegion: true,
     });
-    expect(openRegion(state, on(2))).toBe(state);
+    expect(openRegion(graph, state, on(2))).toBe(state);
   });
 
   it('keeps opened regions through edits and Focus Here, and drops them on Reset View', () => {
-    const open = openRegion(start(1), on(2));
+    const open = openRegion(graph, start(1), on(2));
     const edited = buildGraph(['// edited', ...TEXT].join('\n'));
     const moved = rebaseState(graph, edited, open)!;
     expect(moved.opened.size).toBe(1);
@@ -166,7 +166,7 @@ describe('entering regions', () => {
   });
 
   it('drops an opened region that Focus Here no longer reaches', () => {
-    const open = openRegion(start(1), on(2));
+    const open = openRegion(graph, start(1), on(2));
     const away = focusHere(graph, open, focusOfTarget(graph, targetAt(graph, 0, 26)!)); // %arg0
     expect(visibleNodes(graph, away).has(nodeKey(opAt(2)))).toBe(false);
     expect(away.opened.size).toBe(0);
