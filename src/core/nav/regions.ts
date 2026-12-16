@@ -38,6 +38,31 @@ export function otherOpsWithBody(graph: SsaGraph, ops: Iterable<Op | undefined>)
   return opsWithBody(graph).filter((op) => !given.has(op));
 }
 
+export type SubRegionWay = 'collapse' | 'expand';
+
+/**
+ * For each op with region ops in it, at any depth, what Collapse and Expand All
+ * Sub-Regions would change: `collapse` with one of them shown open, `expand`
+ * with one of them, or its own region, closed.
+ */
+export function subRegionWays(
+  graph: SsaGraph,
+  isOpen: (op: Op) => boolean,
+  isShown: (op: Op) => boolean,
+): Map<Op, Set<SubRegionWay>> {
+  const ways = new Map<Op, Set<SubRegionWay>>();
+  for (const op of opsWithBody(graph)) {
+    const open = isOpen(op);
+    for (const owner of enclosingOps({ kind: 'op', op })) {
+      let own = ways.get(owner);
+      if (!own) ways.set(owner, (own = new Set(isOpen(owner) ? [] : ['expand'])));
+      if (!open) own.add('expand');
+      else if (isShown(op)) own.add('collapse');
+    }
+  }
+  return ways;
+}
+
 /** `func.func`, `util.func`, `llvm.func`, or a plain `func`. */
 const FUNCTION = /(^|\.)func$/;
 

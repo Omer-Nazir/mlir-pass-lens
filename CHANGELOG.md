@@ -59,6 +59,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - _Unfocus_ drops the focus, from the right-click menu of the graph or the
   navigation view. What is shown stays as it is
   ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Collapse All Sub-Regions_ and _Expand All Sub-Regions_, in the right-click
+  menu of an op in the graph and of the empty space in its box, close or open
+  every region inside the op, at any depth. Outside every box, _Collapse All
+  Regions_ and _Expand All Regions_ do so for the whole graph
+  ([#71](https://github.com/omernazir-10xe/mlir-pass-lens/issues/71)).
 - _Show Only Focus_, in the right-click menu of the graph's empty space,
   collapses everything but the focus and pinned ops. A graph too large to
   draw offers it too
@@ -123,6 +128,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- In the graph, a closed region around the focus has its › chevron, so it can
+  be opened. Before, only undo brought back one closed by hand
+  ([#71](https://github.com/omernazir-10xe/mlir-pass-lens/issues/71)).
 - Collapsing an op's producers or consumers, or hiding an op, also hides what
   an earlier focus had shown through it. Before, those ops stayed
   ([#70](https://github.com/omernazir-10xe/mlir-pass-lens/issues/70)).

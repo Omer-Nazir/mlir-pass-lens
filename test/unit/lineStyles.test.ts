@@ -233,7 +233,7 @@ describe('lineStyles', () => {
     it('tints a label with the rest of an opened region', () => {
       let state = initialState(graph, focusAt(graph, 0, 14)!); // %a
       state = expandConsumers(graph, state, targetAt(graph, 0, 14)!);
-      state = openRegion(state, targetAt(graph, 1, 3)!);
+      state = openRegion(graph, state, targetAt(graph, 1, 3)!);
       const { role } = stylesOf(state);
       expect(role(1)).toEqual({ role: 'consumer', level: 1 });
       expect(role(2)).toEqual({ role: 'consumer', level: 1, steps: [1] });

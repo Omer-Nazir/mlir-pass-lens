@@ -69,7 +69,11 @@ const guard = new SizeGuard(
   },
   () => api.postMessage({ type: 'view', action: 'showOnlyFocus' }),
 );
-const menu = new NodeMenu(document.body, (message) => api.postMessage(message));
+const menu = new NodeMenu(document.body, (message) => {
+  // Also chosen in the empty space of a node's box.
+  if (message.type === 'act') acted = message.id;
+  api.postMessage(message);
+});
 const codePanel = new CodePanel(document.body);
 const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
@@ -292,10 +296,15 @@ function markInside(id: string | undefined): void {
     if (part.dataset['id'] === id) part.classList.add('inside');
 }
 
-svg.addEventListener('pointermove', (e) => {
+/** The innermost open box under the pointer. */
+function boxAt(e: MouseEvent): string | undefined {
   const matrix = layer.getScreenCTM()?.inverse();
   const at = matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
-  markInside(shown && at ? regionAt(shown.layout, at) : undefined);
+  return shown && at ? regionAt(shown.layout, at) : undefined;
+}
+
+svg.addEventListener('pointermove', (e) => {
+  markInside(boxAt(e));
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
   if (!node) return tooltip.hide();
   const way = wayAt(e.target);
@@ -309,7 +318,9 @@ svg.addEventListener('contextmenu', (e) => {
   tooltip.hide();
   const { model } = shown ?? {};
   if (!model) return;
-  const entries = node ? menuEntries(node, focusOf(model) !== undefined) : viewEntries(model.nodes);
+  const entries = node
+    ? menuEntries(node, focusOf(model) !== undefined)
+    : viewEntries(model.nodes, boxAt(e));
   menu.show(entries, e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => {

@@ -170,7 +170,11 @@ describe('loop-carried values', () => {
   it("still numbers an opened producer loop's body back from the yield", () => {
     const graph = buildGraph(LOOP.join('\n'));
     let state = initialState(graph, focusAt(graph, 6, 3)!); // %out
-    state = openRegion(state, { node: opAt(graph, 1), value: undefined, operand: undefined });
+    state = openRegion(graph, state, {
+      node: opAt(graph, 1),
+      value: undefined,
+      operand: undefined,
+    });
     const steps = (node: Node) => nodeTint(graph, state, node).steps;
     // The loop is ▲1; its body is ▲1.1 (the yield), ▲1.2, … back around the loop.
     expect(steps(opAt(graph, 4))).toEqual([1]); // scf.yield

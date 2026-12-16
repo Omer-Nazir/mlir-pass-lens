@@ -85,7 +85,7 @@ describe('layoutGraph', () => {
     });
     let state = initialState(graph, focusAt(graph, 1, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(openRegion(state, on(2)), on(5));
+    state = openRegion(graph, openRegion(graph, state, on(2)), on(5));
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -182,7 +182,7 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 1, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    state = openRegion(openRegion(openRegion(state, on(2)), on(4)), on(9));
+    state = openRegion(graph, openRegion(graph, openRegion(graph, state, on(2)), on(4)), on(9));
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -225,7 +225,7 @@ describe('layoutGraph', () => {
       operand: undefined,
     });
     let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
-    state = expandProducers(graph, openRegion(state, on(1)), on(2));
+    state = expandProducers(graph, openRegion(graph, state, on(1)), on(2));
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -266,7 +266,13 @@ describe('layoutGraph', () => {
       operand: undefined,
     });
     let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
-    state = expandLevels(graph, openRegion(state, on(1)), state.focus!.node, 'consumers', 'all');
+    state = expandLevels(
+      graph,
+      openRegion(graph, state, on(1)),
+      state.focus!.node,
+      'consumers',
+      'all',
+    );
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -309,7 +315,7 @@ describe('layoutGraph', () => {
       operand: undefined,
     });
     let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
-    state = openRegion(openRegion(state, on(1)), on(2));
+    state = openRegion(graph, openRegion(graph, state, on(1)), on(2));
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     const model = graphModel(graph, state);
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
@@ -356,7 +362,7 @@ describe('layoutGraph', () => {
     );
     const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
     let state = initialState(graph, focusAt(graph, 1, 3)!); // %r
-    state = openRegion(state, {
+    state = openRegion(graph, state, {
       node: loop,
       value: undefined,
       operand: undefined,
@@ -392,7 +398,7 @@ describe('layoutGraph', () => {
     const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
     let state = initialState(graph, focusAt(graph, 6, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    state = openRegion(state, {
+    state = openRegion(graph, state, {
       node: loop,
       value: undefined,
       operand: undefined,
@@ -441,7 +447,7 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 6, 5)!); // %next
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, {
+    state = openRegion(graph, state, {
       node: loop,
       value: undefined,
       operand: undefined,
@@ -515,7 +521,7 @@ describe('layoutGraph', () => {
     const branch: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
     let state = initialState(graph, focusAt(graph, 8, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    state = openRegion(state, {
+    state = openRegion(graph, state, {
       node: branch,
       value: undefined,
       operand: undefined,
@@ -551,7 +557,7 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 5, 4)!); // scf.yield
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, {
+    state = openRegion(graph, state, {
       node: loop,
       value: undefined,
       operand: undefined,
@@ -605,7 +611,7 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 3, 4)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, {
+    state = openRegion(graph, state, {
       node: loop,
       value: undefined,
       operand: undefined,
@@ -644,7 +650,7 @@ describe('layoutGraph', () => {
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     for (const line of [3, 4]) {
       const op = graph.structure.ops.find((o) => o.startLine === line)!;
-      state = openRegion(state, {
+      state = openRegion(graph, state, {
         node: { kind: 'op', op },
         value: undefined,
         operand: undefined,

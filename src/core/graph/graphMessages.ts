@@ -22,11 +22,14 @@ export type NodeAction =
   | 'hide'
   | 'openRegion'
   | 'closeRegion'
+  | 'collapseSubRegions'
+  | 'expandSubRegions'
   | 'pin'
   | 'unpin';
 
 /** What the graph's menus can do to the view as a whole. */
-export type ViewAction = 'showWholeGraph' | 'showOnlyFocus' | 'unfocus' | 'unpinAll';
+export type ViewAction =
+  'showWholeGraph' | 'showOnlyFocus' | 'collapseRegions' | 'expandRegions' | 'unfocus' | 'unpinAll';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -177,6 +180,8 @@ const ACTIONS: readonly unknown[] = [
   'hide',
   'openRegion',
   'closeRegion',
+  'collapseSubRegions',
+  'expandSubRegions',
   'pin',
   'unpin',
 ] satisfies NodeAction[];
@@ -184,6 +189,8 @@ const ACTIONS: readonly unknown[] = [
 const VIEW_ACTIONS: readonly unknown[] = [
   'showWholeGraph',
   'showOnlyFocus',
+  'collapseRegions',
+  'expandRegions',
   'unfocus',
   'unpinAll',
 ] satisfies ViewAction[];
@@ -246,6 +253,8 @@ function isNode(v: unknown): v is GraphNode {
     Array.isArray(v['expanded']) &&
     v['expanded'].every(isWay) &&
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
+    Array.isArray(v['subRegions']) &&
+    v['subRegions'].every((way) => way === 'collapse' || way === 'expand') &&
     typeof v['focus'] === 'boolean' &&
     isTint(v['tint']) &&
     (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&

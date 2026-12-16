@@ -130,7 +130,7 @@ describe('loop nodes', () => {
     let state = initialState(graph, focusAt(graph, 2, 5)!); // %m
     // The inner loop uses %m and its result is carried back into %acc, so into %m.
     expect(nodeTint(graph, state, inner).role).toBe('loop');
-    state = openRegion(state, { node: inner, value: undefined, operand: undefined });
+    state = openRegion(graph, state, { node: inner, value: undefined, operand: undefined });
     const tint = (node: Node) => nodeTint(graph, state, node);
     // In from %b, bound to %m: ↻1.1, ↻1.2, ↻1.3.
     expect(tint(argNamed(graph, '%b'))).toEqual({ role: 'loop', level: 1, steps: [1] });

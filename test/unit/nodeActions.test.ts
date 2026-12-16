@@ -9,6 +9,7 @@ const NODE: GraphNode = {
   ways: ['producers', 'consumers'],
   expanded: [],
   region: undefined,
+  subRegions: [],
   focus: false,
   tint: { role: 'producer', level: 1 },
   loopLevels: undefined,
@@ -57,6 +58,34 @@ describe('node actions', () => {
       'Unfocus',
     ]);
     expect(on({ ...NODE, pinned: true })).toEqual(['Show Whole Graph', 'Unpin All']);
+  });
+
+  it('offers to collapse and expand what is in a region op, on its node and in its box', () => {
+    const both: GraphNode = { ...NODE, region: 'open', subRegions: ['collapse', 'expand'] };
+    const names = ['Collapse All Sub-Regions', 'Expand All Sub-Regions'];
+    expect(labels(both).slice(-2)).toEqual(names);
+    const inBox = viewEntries([both], both.id);
+    expect(inBox.map((e) => e.label)).toEqual([...names, 'Show Whole Graph']);
+    expect(inBox[0]).toEqual({
+      kind: 'action',
+      label: names[0],
+      message: { type: 'act', id: both.id, action: 'collapseSubRegions' },
+    });
+    expect(viewEntries([{ ...both, subRegions: [] }], both.id).map((e) => e.label)).toEqual([
+      'Show Whole Graph',
+    ]);
+  });
+
+  it('offers to collapse and expand all regions outside every box', () => {
+    const on = (node: Partial<GraphNode>) =>
+      viewEntries([{ ...NODE, ...node }]).map((e) => e.label);
+    expect(on({ region: 'open' })).toEqual(['Collapse All Regions', 'Show Whole Graph']);
+    expect(on({ region: 'closed' })).toEqual(['Expand All Regions', 'Show Whole Graph']);
+    expect(on({ region: 'open', subRegions: ['expand'] })).toEqual([
+      'Collapse All Regions',
+      'Expand All Regions',
+      'Show Whole Graph',
+    ]);
   });
 
   it('offers no trace without a focus', () => {

@@ -11,6 +11,7 @@ const MODEL: GraphModel = {
       ways: ['producers'],
       expanded: [],
       region: undefined,
+      subRegions: [],
       focus: true,
       tint: { role: 'focus', level: undefined },
       loopLevels: undefined,
@@ -125,8 +126,14 @@ describe('graph messages', () => {
     expect(parseFromWebview(pin)).toEqual(pin);
     const unfocus = { type: 'view', action: 'unfocus' };
     expect(parseFromWebview(unfocus)).toEqual(unfocus);
-    const only = { type: 'view', action: 'showOnlyFocus' };
-    expect(parseFromWebview(only)).toEqual(only);
+    for (const action of ['showOnlyFocus', 'collapseRegions', 'expandRegions']) {
+      const message = { type: 'view', action };
+      expect(parseFromWebview(message)).toEqual(message);
+    }
+    for (const action of ['collapseSubRegions', 'expandSubRegions']) {
+      const message = { type: 'act', id: 'op:3', action };
+      expect(parseFromWebview(message)).toEqual(message);
+    }
     expect(parseFromWebview({ type: 'view', action: 'hide' })).toBeUndefined();
     const request = { target: 'svg', background: 'light' };
     const exported = { type: 'exported', ...request, data: '<svg/>' };

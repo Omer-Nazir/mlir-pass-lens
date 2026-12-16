@@ -238,7 +238,7 @@ describe('graphModel', () => {
     const before = graphModel(graph, closed);
     expect(boundsOf(before)).toEqual([]);
     expect(before.edges.filter((e) => e.value === '%c1')).toHaveLength(1);
-    const model = graphModel(graph, openRegion(closed, targetAt(graph, 2, 3)!));
+    const model = graphModel(graph, openRegion(graph, closed, targetAt(graph, 2, 3)!));
     // %c1 is both the start and the step: a line for each.
     expect(boundsOf(model)).toEqual([
       '%c1 | start | %r = scf.for | %i',
@@ -253,7 +253,7 @@ describe('graphModel', () => {
     const inner = graph.structure.ops.filter((o) => o.name === 'scf.for')[1]!;
     const state = initialState(graph, focusAt(graph, inner.startLine, 5)!);
     const target = targetAt(graph, inner.startLine, 5)!;
-    const model = graphModel(graph, openRegion(all(graph, state, 'consumers'), target));
+    const model = graphModel(graph, openRegion(graph, all(graph, state, 'consumers'), target));
     const labels = model.nodes.map((n) => n.label);
     expect(labels).toContain('%r:2 = scf.for');
     expect(labels).not.toContain('%i');
@@ -274,7 +274,7 @@ describe('graphModel', () => {
       '}', // 7
     ];
     const { graph, state } = setup(GENERIC, 1, 4);
-    const open = openRegion(all(graph, state, 'producers'), targetAt(graph, 1, 4)!);
+    const open = openRegion(graph, all(graph, state, 'producers'), targetAt(graph, 1, 4)!);
     expect(
       boundsOf(graphModel(graph, open))
         .map((b) => b.split(' | '))

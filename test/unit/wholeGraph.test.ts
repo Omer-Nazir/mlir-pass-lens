@@ -111,8 +111,8 @@ describe('the whole graph, without a focus', () => {
     const closed = closeRegion(graph, all, inner);
     expect(shows(closed, '%q = ')).toBe(false);
     expect(shows(closed, '%in = scf.for')).toBe(true);
-    expect(canOpenRegion(closed, inner.node)).toBe(true);
-    expect(labels(openRegion(closed, inner))).toEqual(labels(all));
+    expect(canOpenRegion(graph, closed, inner.node)).toBe(true);
+    expect(labels(openRegion(graph, closed, inner))).toEqual(labels(all));
     // An op goes with what is in it.
     const hidden = hideNode(graph, all, inner);
     expect(shows(hidden, '%q = ')).toBe(false);
@@ -201,7 +201,7 @@ describe('the whole graph around a focus', () => {
     const inLoop = initialState(graph, focusOfTarget(graph, at('%m = ')));
     expect(open(wholeGraph(graph, inLoop))).toEqual(['func.func', '%r:2 = scf.for']);
     // Open regions stay open, and what Hide took comes back.
-    const withWhile = openRegion(initialState(graph, focus), at('%w = scf.while'));
+    const withWhile = openRegion(graph, initialState(graph, focus), at('%w = scf.while'));
     const hidden = hideNode(graph, withWhile, at('%d = '));
     expect(open(wholeGraph(graph, hidden))).toEqual(['func.func', '%w = scf.while']);
     expect(shows(wholeGraph(graph, hidden), '%d = ')).toBe(true);

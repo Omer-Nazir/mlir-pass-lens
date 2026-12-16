@@ -155,6 +155,10 @@ In the graph:
 - A › chevron opens a region; its ⌄ chevron closes it.
 - Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
   _Hide_ and the region actions.
+- _Collapse All Sub-Regions_ and _Expand All Sub-Regions_ close or open every
+  region inside an op, at any depth. Right-click the op, or empty space in its
+  box. Outside every box they are _Collapse All Regions_ and _Expand All
+  Regions_, for the whole graph.
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, adds

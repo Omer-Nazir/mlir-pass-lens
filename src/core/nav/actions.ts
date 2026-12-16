@@ -17,7 +17,7 @@ import {
   producerPoints,
 } from './dataflow';
 import { nameAt, opAtLine } from './focusAt';
-import { bodyOpCount, enclosingOps, overviewOps, topLevel } from './regions';
+import { bodyOpCount, enclosingOps, opsWithBody, overviewOps, topLevel } from './regions';
 import {
   type Focus,
   focusOnValue,
@@ -197,23 +197,50 @@ export function unfocus(graph: SsaGraph, state: NavState): NavState {
   );
 }
 
-/**
- * Whether Open Region applies: a region op with a body, not open yet, and
- * not around the focus, whose region a walk from the focus is already in.
- */
-export function canOpenRegion(state: NavState, node: Node): boolean {
+/** Whether Open Region applies: a shown region op with a body, not open yet. */
+export function canOpenRegion(graph: SsaGraph, state: NavState, node: Node): boolean {
   if (node.kind !== 'op' || bodyOpCount(node.op) === 0) return false;
   const key = nodeKey(node);
-  const { focus } = state;
-  if (isEmpty(state) || state.opened.has(key)) return false;
-  return !focus || !enclosingOps(focus.node).some((op) => nodeKey({ kind: 'op', op }) === key);
+  return !state.opened.has(key) && visibleNodes(graph, state).has(key);
 }
 
 /** Open Region: the op's body is shown, the way expanded points are. */
-export function openRegion(state: NavState, target: Target): NavState {
+export function openRegion(graph: SsaGraph, state: NavState, target: Target): NavState {
   const node = target.node;
-  if (node.kind !== 'op' || !canOpenRegion(state, node)) return state;
+  if (node.kind !== 'op' || !canOpenRegion(graph, state, node)) return state;
   return { ...state, opened: new Map([...state.opened, [nodeKey(node), node.op]]) };
+}
+
+/**
+ * Expand All Sub-Regions: an op's region and all in it open, at any depth.
+ * Without an op, Expand All Regions: those of every op shown.
+ */
+export function expandRegions(graph: SsaGraph, state: NavState, within?: Node): NavState {
+  const shown = within ? new Map([[nodeKey(within), within]]) : visibleNodes(graph, state);
+  const opened = new Map(state.opened);
+  const inside = new Set<Op>();
+  // In text order, so an op comes after the one around it.
+  for (const op of opsWithBody(graph)) {
+    const key = nodeKey({ kind: 'op', op });
+    const { owner } = op.block.region;
+    if (!shown.has(key) && !(owner && inside.has(owner))) continue;
+    inside.add(op);
+    opened.set(key, op);
+  }
+  return opened.size === state.opened.size ? state : { ...state, opened };
+}
+
+/**
+ * Collapse All Sub-Regions: the regions in an op close, at any depth, and its
+ * own stays open. Without an op, Collapse All Regions: every region closes.
+ */
+export function collapseRegions(graph: SsaGraph, state: NavState, within?: Node): NavState {
+  const inside = within ? insideOf(nodeKey(within)) : () => true;
+  return closeRegions(
+    graph,
+    state,
+    [...state.opened].filter(([, op]) => inside({ kind: 'op', op })).map(([key]) => key),
+  );
 }
 
 /**
@@ -255,23 +282,35 @@ function revealed(state: NavState, node: Node): NavState {
  * whose own walk is in the region, only the rest of the body goes.
  */
 export function closeRegion(graph: SsaGraph, state: NavState, target: Target): NavState {
-  const key = nodeKey(target.node);
-  if (!state.opened.has(key)) return state;
-  const closed = {
+  return closeRegions(graph, state, [nodeKey(target.node)]);
+}
+
+function closeRegions(graph: SsaGraph, state: NavState, regions: readonly string[]): NavState {
+  const closing = new Set(regions.filter((key) => state.opened.has(key)));
+  if (closing.size === 0) return state;
+  const without = (keys: ReadonlySet<string>): NavState => ({
     ...state,
-    opened: new Map([...state.opened].filter(([k]) => k !== key)),
-  };
-  const inside = insideOf(key);
-  if (state.focus && inside(state.focus.node)) return closed;
+    opened: new Map([...state.opened].filter(([k]) => !keys.has(k))),
+  });
+  const aroundFocus = new Set(
+    (state.focus ? enclosingOps(state.focus.node) : []).map((op) => nodeKey({ kind: 'op', op })),
+  );
+  // Those around the focus first: what only they showed is then not kept.
+  const around = without(new Set([...closing].filter((key) => aroundFocus.has(key))));
+  for (const key of aroundFocus) closing.delete(key);
+  if (closing.size === 0) return around;
+  const inside = (node: Node): boolean =>
+    enclosingOps(node).some((op) => closing.has(nodeKey({ kind: 'op', op })));
   const traced = traceOf(graph, state);
   return connect(
     graph,
     {
-      ...closed,
+      ...around,
+      opened: new Map([...around.opened].filter(([k]) => !closing.has(k))),
       trace: traced && [...traced.nodes.values()].some(inside) ? undefined : state.trace,
       anchors: new Map([...state.anchors].filter(([, node]) => !inside(node))),
     },
-    shownBut(graph, state, (node) => !inside(node)),
+    shownBut(graph, around, (node) => !inside(node)),
   );
 }
 
@@ -666,7 +705,7 @@ export function applicableActions(
     collapseConsumers: changes(collapseConsumers(graph, state, target)),
     notFocus: !state.focus || nodeKey(target.node) !== nodeKey(state.focus.node),
     onOperand: target.operand !== undefined,
-    openRegion: canOpenRegion(state, target.node),
+    openRegion: canOpenRegion(graph, state, target.node),
     closeRegion: state.opened.has(nodeKey(target.node)),
   };
 }

@@ -95,7 +95,11 @@ describe('scf.while', () => {
     const graph = buildGraph(WHILE.join('\n'));
     const tintsFrom = (line: number, column: number) => {
       let state = initialState(graph, focusAt(graph, line, column)!);
-      state = openRegion(state, { node: opAt(graph, 1), value: undefined, operand: undefined });
+      state = openRegion(graph, state, {
+        node: opAt(graph, 1),
+        value: undefined,
+        operand: undefined,
+      });
       return (node: Node) => nodeTint(graph, state, node);
     };
     const own = tintsFrom(1, 3); // %res
@@ -176,7 +180,7 @@ describe('scf.while', () => {
     let open = initialState(graph, focusAt(graph, 3, 4)!);
     open = expandLevels(graph, open, open.focus!.node, 'producers', 'all');
     open = expandLevels(graph, open, open.focus!.node, 'consumers', 'all');
-    open = openRegion(open, { node: opAt(graph, 1), value: undefined, operand: undefined });
+    open = openRegion(graph, open, { node: opAt(graph, 1), value: undefined, operand: undefined });
     expect(sources(open)).toEqual([[nodeKey(opAt(graph, 3)), '%arg1']]);
   });
 
@@ -196,7 +200,11 @@ describe('scf.while', () => {
     let state = initialState(graph, focusAt(graph, 3, 4)!); // scf.condition
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, { node: opAt(graph, 1), value: undefined, operand: undefined });
+    state = openRegion(graph, state, {
+      node: opAt(graph, 1),
+      value: undefined,
+      operand: undefined,
+    });
     const condition = nodeKey(opAt(graph, 3));
     const passed = graphModel(graph, state)
       .edges.filter((e) => e.source === condition && e.operand !== undefined)
@@ -217,7 +225,11 @@ describe('scf.while', () => {
     let state = initialState(graph, focusAt(graph, 3, 4)!); // scf.condition
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, { node: opAt(graph, 1), value: undefined, operand: undefined });
+    state = openRegion(graph, state, {
+      node: opAt(graph, 1),
+      value: undefined,
+      operand: undefined,
+    });
     const nodes = graphModel(graph, state).nodes;
     const node = (key: string) => nodes.find((n) => n.id === key)!;
     expect(node(nodeKey(opAt(graph, 1))).sections).toEqual(['before', 'do']);
@@ -233,7 +245,11 @@ describe('scf.while', () => {
   it('numbers an opened producer loop’s body back from scf.condition', () => {
     const graph = buildGraph(WHILE.join('\n'));
     let state = initialState(graph, focusAt(graph, 9, 3)!); // %out
-    state = openRegion(state, { node: opAt(graph, 1), value: undefined, operand: undefined });
+    state = openRegion(graph, state, {
+      node: opAt(graph, 1),
+      value: undefined,
+      operand: undefined,
+    });
     const steps = (node: Node) => nodeTint(graph, state, node).steps;
     expect(steps(opAt(graph, 3))).toEqual([1]); // scf.condition
     expect(steps(opAt(graph, 2))).toEqual([2]); // %c
