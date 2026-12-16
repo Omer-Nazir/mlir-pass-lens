@@ -15,7 +15,6 @@ import {
 } from '../nav/dataflow';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
-import { enclosingOps } from '../nav/regions';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit, whileLoop } from '../ssa/regionExit';
@@ -77,11 +76,11 @@ export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'memory';
 /** What an operand of an `scf.for` sets about the loop. */
 export type BoundRole = 'start' | 'step' | 'end';
 
-/** An `scf.for`'s operand that controls the loop, while the loop is drawn as a box. */
+/** An `scf.for`'s operand that controls the loop, while the loop's variable is shown. */
 export interface LoopBound {
   role: BoundRole;
-  /** The loop's variable, when shown: the three bounds' lines join into it. */
-  variable: string | undefined;
+  /** The loop's variable: the three bounds' lines join into it. */
+  variable: string;
 }
 
 /** Data flows from `source` to `target`. */
@@ -98,7 +97,7 @@ export interface GraphEdge {
    */
   operand: string | undefined;
   /**
-   * For an open `scf.for`'s start, step or end: which one. The edge still goes to
+   * For an `scf.for`'s start, step or end, with the loop's variable shown: which one. The edge still goes to
    * the loop, whose operand it is; a value that is two of them has an edge for each.
    */
   bound: LoopBound | undefined;
@@ -158,8 +157,6 @@ function edgesOf(
 ): GraphEdge[] {
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
-  // The ops drawn as boxes, when shown themselves: something inside them is shown.
-  const boxes = new Set(ordered.flatMap(enclosingOps));
   const link = (
     source: string,
     target: string,
@@ -198,18 +195,19 @@ function edgesOf(
       continue;
     }
     const info = graph.info[node.op.id]!;
-    if (boxes.has(node.op))
-      for (const { role, value, variable } of loopBounds(graph, node.op)) {
+    const bounds = loopBounds(graph, node.op);
+    const variable = bounds && nodeKey(nodeOfValue(bounds.variable));
+    if (bounds && variable !== undefined && visible.has(variable))
+      for (const { role, value } of bounds.operands) {
         const source = nodeKey(nodeOfValue(value));
         if (!visible.has(source)) continue;
-        const key = variable && nodeKey(nodeOfValue(variable));
         edges.push({
           source,
           target: id,
           kind: 'use',
           value: value.name,
           operand: undefined,
-          bound: { role, variable: key !== undefined && visible.has(key) ? key : undefined },
+          bound: { role, variable },
         });
         // It has its arrow: none as a plain operand or capture.
         seen.add(`${source}>${id}:${value.id}`);
@@ -231,19 +229,22 @@ function edgesOf(
 /** The order of an `scf.for`'s first operands: `%lb to %ub step %step`. */
 const BOUND_ROLES: readonly BoundRole[] = ['start', 'end', 'step'];
 
-/** An `scf.for`'s start, end and step, with the variable they control; none for any other op. */
+/** An `scf.for`'s start, end and step, and the variable they control; undefined for any other op. */
 function loopBounds(
   graph: SsaGraph,
   op: Op,
-): { role: BoundRole; value: Value; variable: Value | undefined }[] {
-  if (op.name !== 'scf.for') return [];
-  const entry = op.regions[0]?.blocks[0];
+): { variable: Value; operands: { role: BoundRole; value: Value }[] } | undefined {
+  const entry = op.name === 'scf.for' ? op.regions[0]?.blocks[0] : undefined;
   const variable = entry && graph.blockArguments.get(entry)?.[0];
+  if (!variable) return undefined;
   const { operands } = graph.info[op.id]!;
-  return BOUND_ROLES.flatMap((role, i) => {
-    const value = operands[i];
-    return value ? [{ role, value, variable }] : [];
-  });
+  return {
+    variable,
+    operands: BOUND_ROLES.flatMap((role, i) => {
+      const value = operands[i];
+      return value ? [{ role, value }] : [];
+    }),
+  };
 }
 
 /** Source order. */

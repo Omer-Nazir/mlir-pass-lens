@@ -30,13 +30,13 @@ export interface Layout {
   sections: Map<string, Section>;
   /** Where a value a terminator passes two ways splits. */
   junctions: Junction[];
-  /** The start, step and end of open loops, named in their strips too. */
+  /** The start, step and end of loops drawn with their variable, named in their strips too. */
   bounds: BoundName[];
   /** Where those lines join into the loop's variable. */
   joins: Join[];
 }
 
-/** An open loop's start, step or end, named in its strip beside its line. */
+/** A loop's start, step or end, named in its strip beside its line. */
 export interface BoundName {
   /** The loop's box. */
   box: string;
@@ -226,12 +226,8 @@ export async function layoutGraph(
 
   // Edges to nodes not in the model would make ELK throw.
   const shown = model.edges.filter((e) => byId.has(e.source) && byId.has(e.target));
-  /** A loop's variable its start, step or end join into: drawn as a node in the loop's box. */
-  const variableOf = (e: GraphEdge): string | undefined => {
-    const variable = e.bound?.variable;
-    return variable !== undefined && parentOf(variable) === e.target ? variable : undefined;
-  };
-  const loopVariables = new Set(shown.map(variableOf));
+  /** The loops' variables that a start, step or end joins into: drawn as nodes in the loops' boxes. */
+  const loopVariables = new Set(shown.flatMap((e) => (e.bound ? [e.bound.variable] : [])));
   /**
    * The box (or section) whose argument a node is: arguments of open regions
    * are named in its strip, not drawn, but for a loop's variable.
@@ -305,8 +301,6 @@ export async function layoutGraph(
     const leaving = e.kind === 'exit' && regions.has(e.target) && within(e.source, e.target);
     const sourceBox = argBox(e.source);
     const targetBox = argBox(e.target);
-    const bound = e.bound && intoBox ? boundPort(e.target, e.bound.role) : undefined;
-    const variable = bound === undefined ? undefined : variableOf(e);
     const source =
       sourceBox !== undefined
         ? port(entryPorts, sourceBox, argPort(sourceBox, e.source))
@@ -318,10 +312,10 @@ export async function layoutGraph(
         ? port(entryPorts, targetBox, argPort(targetBox, e.target))
         : leaving
           ? port(exitPorts, e.target, resultPort(e.target, e.value))
-          : variable !== undefined
-            ? joinPort(variable)
+          : e.bound
+            ? joinPort(e.bound.variable)
             : intoBox
-              ? port(entryPorts, e.target, bound ?? inPort(e.target, e.source))
+              ? port(entryPorts, e.target, inPort(e.target, e.source))
               : e.target;
     // The boxes around each end; a box's out-port is inside it for an edge leaving through it,
     // and an argument's port is on its box, outside it for the value coming in.
@@ -330,7 +324,7 @@ export async function layoutGraph(
       ? chain(e.target)
       : targetBox !== undefined
         ? enclosing(targetBox)
-        : enclosing(variable ?? e.target);
+        : enclosing(e.bound?.variable ?? e.target);
     const common = around.find((box) => aroundTarget.includes(box));
     const up = common === undefined ? around : around.slice(0, around.indexOf(common));
     const down = (
@@ -347,8 +341,9 @@ export async function layoutGraph(
     };
     for (const box of up) piece(box, port(exitPorts, box, outPort(box, i)));
     for (const box of down) {
-      const through = box === e.target ? bound : undefined;
-      piece(parentOf(box), port(entryPorts, box, through ?? inPort(box, e.source)));
+      const through =
+        e.bound && box === e.target ? boundPort(box, e.bound.role) : inPort(box, e.source);
+      piece(parentOf(box), port(entryPorts, box, through));
     }
     piece(down[down.length - 1] ?? common, target);
     return ids;
@@ -521,8 +516,8 @@ export async function layoutGraph(
     const at = e.bound && ports.get(boundPort(e.target, e.bound.role));
     if (!e.bound || !at) return;
     bounds.push({ box: e.target, role: e.bound.role, x: at.x, edge: i });
-    const variable = variableOf(e);
-    if (variable !== undefined) joining.set(variable, [...(joining.get(variable) ?? []), i]);
+    const { variable } = e.bound;
+    joining.set(variable, [...(joining.get(variable) ?? []), i]);
   });
   const joins = [...joining].map(([variable, list]): Join => {
     const end = ports.get(joinPort(variable));

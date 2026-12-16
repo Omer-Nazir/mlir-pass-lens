@@ -293,8 +293,6 @@ const BOUND_ROLES: readonly unknown[] = ['start', 'step', 'end'] satisfies Bound
 
 function isLoopBound(value: unknown): value is LoopBound {
   return (
-    isRecord(value) &&
-    BOUND_ROLES.includes(value['role']) &&
-    (value['variable'] === undefined || typeof value['variable'] === 'string')
+    isRecord(value) && BOUND_ROLES.includes(value['role']) && typeof value['variable'] === 'string'
   );
 }

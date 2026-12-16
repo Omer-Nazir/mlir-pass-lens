@@ -702,24 +702,16 @@ describe('layoutGraph', () => {
     }
   });
 
-  it("ends a loop's bounds at its box when its variable is hidden, and names them still", async () => {
+  it('names no start, step or end of a loop drawn without its variable: its lines end at its box', async () => {
     const { layout, id } = await nested((graph, state) => {
       const value = graph.values.find((v) => v.name === '%i')!;
-      return hideNode(state, {
-        node: { kind: 'argument', value },
-        value: undefined,
-        operand: undefined,
-      });
+      return hideNode(state, { node: nodeOfValue(value), value: undefined, operand: undefined });
     });
     const outer = id('%r = scf.for');
     expect(layout.joins.map((j) => j.variable)).toEqual([id('%j')]);
-    const bounds = layout.bounds.filter((b) => b.box === outer);
-    expect(bounds.map((b) => b.role).sort()).toEqual(['end', 'start', 'step']);
-    for (const b of bounds)
-      expect(layout.edges[b.edge]!.points.at(-1)).toEqual({
-        x: b.x,
-        y: layout.boxes.get(outer)!.y,
-      });
+    expect(layout.bounds.map((b) => b.box)).not.toContain(outer);
+    const end = layout.edges.find((e) => e.source === id('%rows') && e.target === outer)!;
+    expect(end.points.at(-1)!.y).toBe(layout.boxes.get(outer)!.y);
   });
 
   it("joins a single bound without a dot, and leaves a loop's variable in the strip without any", async () => {

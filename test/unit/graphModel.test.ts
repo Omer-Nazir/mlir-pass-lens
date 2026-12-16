@@ -10,6 +10,7 @@ import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { graphModel, type GraphModel } from '../../src/core/graph/graphModel';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
+import { fixtureBytes } from './fixture';
 
 function setup(lines: string[], line: number, column: number) {
   const graph = buildGraph(lines.join('\n'));
@@ -245,6 +246,20 @@ describe('graphModel', () => {
       '%c1 | step | %r = scf.for | %i',
     ]);
     expect(model.edges.filter((e) => e.value === '%c1')).toHaveLength(2);
+  });
+
+  it('names no start, step or end of a loop drawn around the focus without its variable', () => {
+    const graph = buildGraph(fixtureBytes('nav/loop.mlir').toString());
+    const inner = graph.structure.ops.filter((o) => o.name === 'scf.for')[1]!;
+    const state = initialState(graph, focusAt(graph, inner.startLine, 5)!);
+    const target = targetAt(graph, inner.startLine, 5)!;
+    const model = graphModel(graph, openRegion(all(graph, state, 'consumers'), target));
+    const labels = model.nodes.map((n) => n.label);
+    expect(labels).toContain('%r:2 = scf.for');
+    expect(labels).not.toContain('%i');
+    expect(boundsOf(model).filter((b) => !b.includes('| %in = scf.for |'))).toEqual([]);
+    expect(boundsOf(model)).toHaveLength(3);
+    expect(edgesOf(model)).toContain('%lb -> %r:2 = scf.for (use)');
   });
 
   it('reads the start, step and end of a loop in the generic form', () => {
