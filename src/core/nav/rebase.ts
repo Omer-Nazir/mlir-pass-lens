@@ -2,7 +2,8 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
-import type { Focus, NavState } from './navState';
+import { type Focus, isEmpty, type NavState } from './navState';
+import { otherOpsWithBody, topLevel } from './regions';
 import { computeTrace, type TraceSpec } from './trace';
 
 /**
@@ -41,16 +42,16 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = node(n);
     if (moved) hidden.set(nodeKey(moved), moved);
   }
+  // Without a focus, the whole graph: it has the new ops too, their regions open.
+  const whole = !focus && !isEmpty(state);
   const opened = new Map<string, Op>();
-  for (const o of state.opened.values()) {
-    const moved = op(o);
-    if (moved) opened.set(nodeKey({ kind: 'op', op: moved }), moved);
-  }
+  const openOps = whole
+    ? otherOpsWithBody(to, otherOpsWithBody(from, state.opened.values()).map(op))
+    : [...state.opened.values()].map(op);
+  for (const moved of openOps) if (moved) opened.set(nodeKey({ kind: 'op', op: moved }), moved);
   const anchors = new Map<string, Node>();
-  for (const n of state.anchors.values()) {
-    const moved = node(n);
-    if (moved) anchors.set(nodeKey(moved), moved);
-  }
+  const starts = whole ? topLevel(to) : [...state.anchors.values()].map(node);
+  for (const moved of starts) if (moved) anchors.set(nodeKey(moved), moved);
   return {
     ...state,
     focus,

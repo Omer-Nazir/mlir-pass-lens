@@ -44,6 +44,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   has its own lines: before, an outer loop's line was left out when a loop
   inside it used the same value
   ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).
+- _View as Graph_ works without a focus: it draws all of the IR, with the
+  regions open as boxes. It is also in the title bar of a raw `.mlir` editor,
+  next to _Navigation View_, and opens the two side by side
+  ([#64](https://github.com/omernazir-10xe/mlir-pass-lens/issues/64)).
 
 ### Changed
 
@@ -104,6 +108,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- The right-click menu's _Open in Graph_, _Focus Here_, _Expand_, _Collapse_,
+  _Trace to Focus_, _Hide_, _Select_, _Open Region_ and _Open in New View_ did
+  nothing; only their keys and hover links worked
+  ([#64](https://github.com/omernazir-10xe/mlir-pass-lens/issues/64)).
 - _Trace to Focus_ connects an inner loop and the loop around it whichever is
   the focus, and likewise any op and a region op around it. Before, with the
   outer loop as the focus, it found no direct path; with the inner one, the

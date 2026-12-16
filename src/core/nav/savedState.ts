@@ -4,6 +4,7 @@ import type { Op } from '../ssa/structure';
 import { isRecord } from '../typeGuards';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
+import { otherOpsWithBody, topLevel } from './regions';
 import { computeTrace, type TraceSpec } from './trace';
 
 /** A node by the identity key of its op or block argument. */
@@ -15,7 +16,9 @@ export interface SavedState {
   points: { kind: Point['kind']; key: string; slot?: number }[];
   trace?: { kind: TraceSpec['kind']; target: SavedNode; pick?: SavedNode; skip?: boolean };
   hidden: SavedNode[];
-  opened: string[];
+  /** The open regions, or the closed ones when they are fewer: the whole graph of a large dump opens thousands. */
+  opened?: string[];
+  closed?: string[];
   anchors: SavedNode[];
 }
 
@@ -23,6 +26,8 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
   const node = (n: Node): SavedNode =>
     n.kind === 'op' ? { op: opKey(graph, n.op) } : { argument: valueKey(graph, n.value) };
   const { focus, trace } = state;
+  const keys = (ops: Iterable<Op>): string[] => [...ops].map((op) => opKey(graph, op));
+  const closed = otherOpsWithBody(graph, state.opened.values());
   return {
     ...(focus && {
       focus: {
@@ -46,7 +51,9 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
       },
     }),
     hidden: [...state.hidden.values()].map(node),
-    opened: [...state.opened.values()].map((op) => opKey(graph, op)),
+    ...(closed.length < state.opened.size
+      ? { closed: keys(closed) }
+      : { opened: keys(state.opened.values()) }),
     anchors: [...state.anchors.values()].map(node),
   };
 }
@@ -103,13 +110,25 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
         return undefined;
     }
   };
+  const regionKey = (o: Op): string => nodeKey({ kind: 'op', op: o });
+  const anchors = collect(saved['anchors'], node, nodeKey);
   return {
     focus,
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),
     hidden: collect(saved['hidden'], node, nodeKey),
-    opened: collect(saved['opened'], op, (o) => nodeKey({ kind: 'op', op: o })),
-    anchors: collect(saved['anchors'], node, nodeKey),
+    opened:
+      saved['closed'] === undefined
+        ? collect(saved['opened'], op, regionKey)
+        : new Map(
+            otherOpsWithBody(graph, collect(saved['closed'], op, regionKey).values()).map((o) => [
+              regionKey(o),
+              o,
+            ]),
+          ),
+    // Without a focus, the whole graph: it starts from every top-level op there is now.
+    anchors:
+      focus || anchors.size === 0 ? anchors : new Map(topLevel(graph).map((n) => [nodeKey(n), n])),
   };
 }
 

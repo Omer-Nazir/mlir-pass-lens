@@ -24,7 +24,7 @@ export interface Focus {
 
 /** The state of a navigation view. Treated as immutable. */
 export interface NavState {
-  /** Undefined until one is chosen: the view shows all IR with nothing marked. */
+  /** Undefined until one is chosen: the view shows all IR with nothing marked (as a graph: `wholeGraph`). */
   focus: Focus | undefined;
   /** Producer and consumer expansion points, by point key. */
   points: ReadonlyMap<string, Point>;
@@ -37,6 +37,7 @@ export interface NavState {
   /**
    * Earlier foci, by node key: walks start from them too, so Focus Here on a
    * shown node keeps what they showed. Only those the focus's walk doesn't reach.
+   * For the whole graph, the top-level ops.
    */
   anchors: ReadonlyMap<string, Node>;
 }
@@ -82,6 +83,11 @@ export function initialState(graph: SsaGraph, focus: Focus | undefined): NavStat
     opened: new Map(),
     anchors: new Map(),
   };
+}
+
+/** Whether the state has nothing to walk from: a view with no focus, before a graph of it is opened. */
+export function isEmpty(state: NavState): boolean {
+  return !state.focus && state.anchors.size === 0;
 }
 
 /**
@@ -148,7 +154,7 @@ function reach(graph: SsaGraph, state: NavState): Reach {
 
 function search(graph: SsaGraph, state: NavState): Reach {
   const focus = state.focus?.node;
-  if (!focus) return { nodes: new Map(), via: new Map() };
+  if (isEmpty(state)) return { nodes: new Map(), via: new Map() };
   const byOwner = new Map<string, Point[]>();
   for (const point of state.points.values()) {
     const owner = nodeKey(pointOwner(point));
@@ -156,12 +162,12 @@ function search(graph: SsaGraph, state: NavState): Reach {
     if (list) list.push(point);
     else byOwner.set(owner, [point]);
   }
-  const visible = new Map<string, Node>([[nodeKey(focus), focus]]);
+  const visible = new Map<string, Node>(focus && [[nodeKey(focus), focus]]);
   const via = new Map<string, Step & { from: Node }>();
   // Breadth-first from the focus, so each node is reached by a shortest path.
   // Traced nodes and anchors are starting points too, so expansion points on
   // them work; they join after the focus's own search, so the focus keeps credit.
-  const queue = [focus];
+  const queue = focus ? [focus] : [];
   const later: { node: Node; direction: 'trace' | 'anchor' }[] = [
     ...[...(traceOf(graph, state)?.nodes.values() ?? [])].map((node) => ({
       node,
@@ -175,7 +181,7 @@ function search(graph: SsaGraph, state: NavState): Reach {
         const key = nodeKey(node);
         if (visible.has(key) || state.hidden.has(key)) continue;
         visible.set(key, node);
-        via.set(key, { node, direction, from: focus });
+        if (focus) via.set(key, { node, direction, from: focus });
         queue.push(node);
       }
       if (i === queue.length) break;

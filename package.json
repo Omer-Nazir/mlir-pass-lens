@@ -673,7 +673,7 @@
         },
         {
           "command": "mlirPassLens.viewAsGraph",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus"
+          "when": "editorLangId == mlir || resourceExtname == .mlir"
         },
         {
           "command": "mlirPassLens.openInGraph",
@@ -853,6 +853,11 @@
           "group": "navigation@0"
         },
         {
+          "command": "mlirPassLens.viewAsGraph",
+          "when": "resourceScheme != mlir-pass-lens-nav && (editorLangId == mlir || resourceExtname == .mlir) && !isInDiffEditor",
+          "group": "navigation@0.5"
+        },
+        {
           "command": "mlirPassLens.showRawDump",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@0"
@@ -904,7 +909,7 @@
         },
         {
           "command": "mlirPassLens.viewAsGraph",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus",
+          "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@-0.5"
         },
         {

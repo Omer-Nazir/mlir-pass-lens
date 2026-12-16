@@ -15,11 +15,12 @@ import {
   producerPoints,
 } from './dataflow';
 import { nameAt, opAtLine } from './focusAt';
-import { bodyOpCount, enclosingOps } from './regions';
+import { bodyOpCount, enclosingOps, opsWithBody, topLevel } from './regions';
 import {
   type Focus,
   focusOnValue,
   initialPoints,
+  isEmpty,
   type NavState,
   sameState,
   traceOf,
@@ -99,7 +100,8 @@ function exitPoints(graph: SsaGraph, node: Node): Point[] {
 /** Hide: the node goes to a gap, with what is reached only through it. The focus can't be hidden. */
 export function hideNode(state: NavState, target: Target): NavState {
   const key = nodeKey(target.node);
-  if (!state.focus || key === nodeKey(state.focus.node) || state.hidden.has(key)) return state;
+  const isFocus = state.focus !== undefined && key === nodeKey(state.focus.node);
+  if (isEmpty(state) || isFocus || state.hidden.has(key)) return state;
   return { ...state, hidden: new Map([...state.hidden, [key, target.node]]) };
 }
 
@@ -111,8 +113,8 @@ export function canOpenRegion(state: NavState, node: Node): boolean {
   if (node.kind !== 'op' || bodyOpCount(node.op) === 0) return false;
   const key = nodeKey(node);
   const { focus } = state;
-  if (!focus || state.opened.has(key)) return false;
-  return !enclosingOps(focus.node).some((op) => nodeKey({ kind: 'op', op }) === key);
+  if (isEmpty(state) || state.opened.has(key)) return false;
+  return !focus || !enclosingOps(focus.node).some((op) => nodeKey({ kind: 'op', op }) === key);
 }
 
 /** Open Region: the op's body is shown, the way expanded points are. */
@@ -120,6 +122,20 @@ export function openRegion(state: NavState, target: Target): NavState {
   const node = target.node;
   if (node.kind !== 'op' || !canOpenRegion(state, node)) return state;
   return { ...state, opened: new Map([...state.opened, [nodeKey(node), node.op]]) };
+}
+
+/**
+ * All of the IR as a graph: every op, with every region open. It is a state
+ * like any other, so regions close and ops hide in it. A focus and its
+ * expansions stay.
+ */
+export function wholeGraph(graph: SsaGraph, state: NavState): NavState {
+  return {
+    ...state,
+    hidden: new Map(),
+    opened: new Map(opsWithBody(graph).map((op) => [nodeKey({ kind: 'op', op }), op])),
+    anchors: new Map(topLevel(graph).map((node) => [nodeKey(node), node])),
+  };
 }
 
 /**
@@ -136,6 +152,7 @@ export function closeRegion(graph: SsaGraph, state: NavState, target: Target): N
   };
   const inside = (node: Node): boolean =>
     enclosingOps(node).some((op) => nodeKey({ kind: 'op', op }) === key);
+  // Without a focus, the whole graph: only open regions show what is in them.
   if (!state.focus || inside(state.focus.node)) return closed;
   const traced = traceOf(graph, state);
   return keepShown(
@@ -343,6 +360,7 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
  * keeps everything it showed: the old focus and the traced nodes become
  * anchors, which walks start from too. On a node not shown, only expansion
  * points reachable from it stay. Either way, points no longer reached are dropped.
+ * The first focus starts over: not with the regions of the whole graph open.
  */
 export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavState {
   const focusKey = nodeKey(focus.node);
@@ -350,7 +368,15 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
   const points = new Map([...state.points, ...initialPoints(graph, focus.node)]);
   // The new focus is always shown.
   const hidden = new Map([...state.hidden].filter(([k]) => k !== focusKey));
-  const next: NavState = { ...state, focus, points, hidden, trace: undefined, anchors: new Map() };
+  const next: NavState = {
+    ...state,
+    focus,
+    points,
+    hidden,
+    opened: state.focus ? state.opened : new Map(),
+    trace: undefined,
+    anchors: new Map(),
+  };
   const anchors = new Map<string, Node>();
   if (state.focus && visibleNodes(graph, state).has(focusKey)) {
     const kept = [
@@ -365,9 +391,9 @@ export function focusHere(graph: SsaGraph, state: NavState, focus: Focus): NavSt
   return onlyReached(graph, { ...next, anchors });
 }
 
-/** Reset View: the current focus back in its initial state. */
+/** Reset View: the current focus back in its initial state; without one, the whole graph if one is drawn. */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
-  if (!state.focus) return state;
+  if (!state.focus) return isEmpty(state) ? state : wholeGraph(graph, state);
   return {
     ...state,
     points: initialPoints(graph, state.focus.node),

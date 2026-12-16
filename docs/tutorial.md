@@ -131,6 +131,10 @@ Click _View as Graph_ in the navigation view's title bar, next to the ‚Üê and ‚Ü
 arrows. The graph opens beside the view and draws what the view shows, producers above and consumers below, and follows every
 change in the view. The open region is a box around its body.
 
+With no focus, the graph draws all of the IR. The button is in the title bar
+of a plain `.mlir` file too, and opens the navigation view and the graph
+together.
+
 ![The graph beside the navigation view, with the dispatch region open as a box](images/graph.png)
 
 In the graph:

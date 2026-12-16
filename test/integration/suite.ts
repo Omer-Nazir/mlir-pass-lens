@@ -582,6 +582,7 @@ export async function run(): Promise<void> {
     ],
   ]);
   // In a view with a focus, Open in Graph on another op focuses it and opens the graph beside.
+  // From the right-click menu, VS Code passes every command the document's URI.
   await vscode.window.tabGroups.close(graphTabs());
   await settle();
   const focused = vscode.window.activeTextEditor!;
@@ -590,7 +591,7 @@ export async function run(): Promise<void> {
     .split('\n')
     .findIndex((l) => l.includes('%2 = arith.subf'));
   focused.selection = new vscode.Selection(subf, 3, subf, 3);
-  await vscode.commands.executeCommand('mlirPassLens.openInGraph');
+  await vscode.commands.executeCommand('mlirPassLens.openInGraph', focused.document.uri);
   await settle();
   assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%2');
   assert.deepEqual(tabsByGroup(), [
@@ -601,6 +602,63 @@ export async function run(): Promise<void> {
     [['Graph · %1 · chain.mlir', true]],
   ]);
   assert.equal(vscode.window.activeTextEditor?.document, focused.document, 'the view keeps keys');
+  // The other right-click actions, the same way.
+  const rightClick = async (action: string, line: number) => {
+    focused.selection = new vscode.Selection(line, 3, line, 3);
+    await vscode.commands.executeCommand(`mlirPassLens.${action}`, focused.document.uri);
+    await settle();
+  };
+  const menuView = api.navigation.activeView()!;
+  const negf = subf + 1;
+  await rightClick('toggleSelect', negf);
+  assert.ok(menuView.selection, 'selected');
+  await rightClick('hide', negf);
+  assert.equal(menuView.state.hidden.size, 1, 'hidden');
+  await rightClick('undo', negf);
+  await rightClick('traceToFocus', negf);
+  assert.ok(menuView.state.trace, 'traced');
+  await rightClick('clearTrace', negf);
+  assert.equal(menuView.state.trace, undefined, 'trace cleared');
+  await rightClick('focusHere', negf);
+  assert.equal(menuView.state.focus?.value?.name, '%3', 'focused');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await settle();
+
+  // From a plain editor's right-click menu too, with the file's URI.
+  const menuEditor = await vscode.window.showTextDocument(source);
+  menuEditor.selection = new vscode.Selection(4, 3, 4, 3); // %1
+  await vscode.commands.executeCommand('mlirPassLens.openInGraph', source.uri);
+  await settle();
+  assert.deepEqual(
+    graphTabs().map((t) => t.label),
+    ['Graph · %1 · chain.mlir'],
+  );
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+  await settle();
+
+  // View as Graph on a raw dump: its navigation view in its place, with the graph of all IR beside.
+  const rawEditor = await vscode.window.showTextDocument(source, { preview: false });
+  rawEditor.selection = new vscode.Selection(4, 3, 4, 3); // %1
+  await vscode.commands.executeCommand('mlirPassLens.viewAsGraph', source.uri);
+  await settle();
+  assert.deepEqual(tabsByGroup(), [
+    [['Navigation · chain.mlir', true]],
+    [['Graph · Navigation · chain.mlir', true]],
+  ]);
+  const wholeView = api.navigation.activeView()!;
+  const drawn = () => graphModel(wholeView.graph, wholeView.state).nodes.map((n) => n.label);
+  const everything = wholeView.graph.structure.ops.length + 2; // and the function's two arguments
+  for (let i = 0; i < 50 && drawn().length === 0; i++) await settle();
+  assert.equal(drawn().length, everything, 'every op and argument is in the graph');
+  assert.equal(wholeView.history.canUndo, false, 'drawing it is no change to undo');
+  // Its first focus narrows it to the op's neighbours; undo draws everything again.
+  const mulfNode = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
+    n.label.startsWith('%1 = '),
+  )!;
+  await api.navigation.nodeCommand(wholeView, mulfNode.id, { kind: 'focusHere' });
+  assert.ok(drawn().length < everything && drawn().includes(mulfNode.label), drawn().join());
+  await api.navigation.stepHistory(wholeView, 'undo');
+  assert.equal(drawn().length, everything, 'the whole graph again');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 

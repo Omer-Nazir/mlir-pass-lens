@@ -27,6 +27,24 @@ export function bodyOpCount(op: Op): number {
   );
 }
 
+/** Every region op with a body, in text order. */
+export function opsWithBody(graph: SsaGraph): Op[] {
+  return graph.structure.ops.filter((op) => bodyOpCount(op) > 0);
+}
+
+/** The region ops with a body that are not among `ops`: the closed ones, given the open ones. */
+export function otherOpsWithBody(graph: SsaGraph, ops: Iterable<Op | undefined>): Op[] {
+  const given = new Set(ops);
+  return opsWithBody(graph).filter((op) => !given.has(op));
+}
+
+/** The ops in no region. */
+export function topLevel(graph: SsaGraph): Node[] {
+  return graph.structure.root.blocks.flatMap((block) =>
+    block.ops.map((op): Node => ({ kind: 'op', op })),
+  );
+}
+
 /** The ops whose regions hold the node, innermost first. */
 export function enclosingOps(node: Node): Op[] {
   const ops: Op[] = [];

@@ -28,6 +28,7 @@ import { valueType } from '../../core/nav/valueType';
 import type { SsaGraph, Value } from '../../core/ssa/graph';
 import type { MemoryDep } from '../../core/ssa/memory';
 import type { Op } from '../../core/ssa/structure';
+import { isRecord } from '../../core/typeGuards';
 import type { NavView } from './navView';
 import { viewNumber } from './navDocuments';
 
@@ -37,6 +38,18 @@ export interface HoverPosition {
   view: number;
   line: number;
   character: number;
+}
+
+/**
+ * Where a hover link asks a command to act. Undefined, for the cursor, from a
+ * key or the palette, and from a menu, where VS Code passes the document's URI.
+ */
+export function hoverPosition(argument: unknown): HoverPosition | undefined {
+  if (!isRecord(argument)) return undefined;
+  const { view, line, character } = argument;
+  return typeof view === 'number' && typeof line === 'number' && typeof character === 'number'
+    ? { view, line, character }
+    : undefined;
 }
 
 /** An Expand Levels link: where, which way, and how deep (or ask). */

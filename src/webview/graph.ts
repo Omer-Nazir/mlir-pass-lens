@@ -289,7 +289,7 @@ svg.addEventListener('contextmenu', (e) => {
   const node = nodeAt(e.target);
   if (!node) return;
   tooltip.hide();
-  menu.show(menuEntries(node), e.clientX, e.clientY);
+  menu.show(menuEntries(node, focusOf(shown?.model) !== undefined), e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => {
   tooltip.hide();

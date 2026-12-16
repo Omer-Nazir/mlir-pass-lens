@@ -197,6 +197,19 @@ describe('package.json contributions', () => {
     expect(before.sort()).toEqual(['mlirPassLens.nextPass', 'mlirPassLens.previousPass']);
   });
 
+  it('has View as Graph next to Navigation View on a raw dump, and on a view without a focus', () => {
+    const titleBar = menus['editor/title'] as (Contribution & { group?: string })[];
+    const raw = titleBar.filter((m) => m.when?.startsWith('resourceScheme != mlir-pass-lens-nav'));
+    expect(raw.map((m) => [m.command, m.group])).toEqual([
+      ['mlirPassLens.openNavigationView', 'navigation@0'],
+      ['mlirPassLens.viewAsGraph', 'navigation@0.5'],
+    ]);
+    const graph = [...titleBar, ...menus['commandPalette']!].filter(
+      (m) => m.command === 'mlirPassLens.viewAsGraph',
+    );
+    for (const m of graph) expect(m.when).not.toContain('hasFocus');
+  });
+
   it('uses the mlirPassLens prefix for views', () => {
     for (const view of Object.values(views).flat()) expect(view.id).toMatch(/^mlirPassLens\./);
   });
