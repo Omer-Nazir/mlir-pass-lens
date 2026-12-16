@@ -41,6 +41,10 @@ export interface BoundName {
   /** The loop's box. */
   box: string;
   role: BoundRole;
+  /** The node of the value it is set to, which the name stands for. */
+  node: string;
+  /** That value's name. */
+  value: string;
   /** Where its line crosses the box's top. */
   x: number;
   /** Its edge, as an index into `edges`. */
@@ -526,7 +530,14 @@ export async function layoutGraph(
   edges.forEach((e, i) => {
     const at = e.bound && ports.get(boundPort(e.target, e.bound.role));
     if (!e.bound || !at) return;
-    bounds.push({ box: e.target, role: e.bound.role, x: at.x, edge: i });
+    bounds.push({
+      box: e.target,
+      role: e.bound.role,
+      node: e.source,
+      value: e.value,
+      x: at.x,
+      edge: i,
+    });
     const { variable } = e.bound;
     joining.set(variable, [...(joining.get(variable) ?? []), i]);
   });

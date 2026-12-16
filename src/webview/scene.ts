@@ -265,7 +265,8 @@ function edgeName(x: number, y: number, content: string, edges: readonly number[
  * A region's arguments, named in its strip: each beside the line that
  * carries its value, those without one after the rest. Each name stands for
  * its argument's node: it can be clicked, hovered and coloured. A loop's start,
- * step and end are named beside their lines too, but are only names.
+ * step and end are named beside their lines too, each standing for the node of
+ * the value it is set to.
  */
 function stripNames(
   names: readonly StripName[],
@@ -280,7 +281,21 @@ function stripNames(
   let next = box.x + PAD_X;
   for (const { name, x } of [...names, ...bounds.map((b) => ({ name: b.role, x: b.x }))])
     if (x !== undefined) next = Math.max(next, x + metrics.measure(name) + 3 * NAME_GAP);
-  const roles = bounds.map((b) => edgeName(b.x + NAME_GAP, y, b.role, [b.edge]));
+  const hitArea = (x: number, width: number): SVGRectElement => {
+    const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
+    hit.setAttribute('class', 'arg-hit');
+    return hit;
+  };
+  const roles = bounds.map((b) => {
+    const x = b.x + NAME_GAP;
+    const g = document.createElementNS(SVG_NS, 'g');
+    // Not a `node`: the value's node is drawn elsewhere, and moves on its own.
+    g.setAttribute('class', 'bound');
+    g.dataset['node'] = b.node;
+    g.dataset['edge'] = String(b.edge);
+    g.append(hitArea(x, metrics.measure(b.role)), edgeName(x, y, b.role, [b.edge]));
+    return g;
+  });
   const args = names.map((n) => {
     const width = metrics.measure(n.name);
     let x: number;
@@ -295,11 +310,9 @@ function stripNames(
       `node arg${n.used ? '' : ' unused'}${pinned.has(n.id) ? ' pinned' : ''}`,
     );
     g.dataset['id'] = n.id;
-    const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
-    hit.setAttribute('class', 'arg-hit');
     const label = text(x, y, n.name);
     label.setAttribute('class', 'arg-name');
-    g.append(hit, label);
+    g.append(hitArea(x, width), label);
     return g;
   });
   return [...roles, ...args];

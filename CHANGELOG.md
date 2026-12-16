@@ -44,6 +44,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   has its own lines: before, an outer loop's line was left out when a loop
   inside it used the same value
   ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).
+- In the graph, a loop's `start`, `step` and `end` are clickable: each stands
+  for the value it is set to, so it selects, focuses and opens the menu of that
+  value's node, and takes its colour. Hovering one says which value it is
+  ([#81](https://github.com/omernazir-10xe/mlir-pass-lens/issues/81)).
 - _View as Graph_ works without a focus: it draws the ops of each function,
   with the regions in them closed. It is also in the title bar of a raw
   `.mlir` editor, next to _Navigation View_, and opens the two side by side

@@ -1,6 +1,7 @@
 import type { BadgeWay } from '../core/nav/actions';
 import type { GraphNode } from '../core/graph/graphModel';
 import { badgeText } from '../ui/nav/badgeText';
+import type { BoundName } from './layout';
 
 /**
  * A node's tooltip: where it stands to the focus, whether it is pinned, its full summary, then each
@@ -54,6 +55,14 @@ function place(tint: GraphNode['tint'], side: 'before' | 'after'): string {
 
 function steps(count: number): string {
   return count === 1 ? '1 step' : `${count} steps`;
+}
+
+/** A loop's start, step or end: the value it is set to, then that value's node. */
+export function boundTooltip(
+  { role, value }: Pick<BoundName, 'role' | 'value'>,
+  node: Parameters<typeof tooltipText>[0],
+): string {
+  return `${role} = ${value}\n\n${tooltipText(node)}`;
 }
 
 /** What a click on a node's arrow does that way. */
