@@ -1,7 +1,6 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import {
   boundValue,
-  computeRoles,
   consumerPoints,
   definedValues,
   directionLevels,
@@ -26,7 +25,7 @@ import {
   traceOf,
   visibleNodes,
 } from './navState';
-import { candidatesOf, type Question, type TraceSpec } from './trace';
+import { candidatesOf, computeTrace, type Question, type TraceSpec } from './trace';
 
 /** What the cursor is on, for the view actions. */
 export interface Target {
@@ -431,9 +430,9 @@ export type TraceOptions =
   | { kind: 'none' };
 
 /**
- * A directed trace when the target is a producer or consumer of the focus;
- * otherwise the common-source and meeting-point questions that have an
- * answer; or nothing.
+ * A directed trace when data flows between the target and the focus, also out
+ * of or into a region around one of them; otherwise the common-source and
+ * meeting-point questions that have an answer; or nothing.
  */
 export function traceOptions(
   graph: SsaGraph,
@@ -443,11 +442,10 @@ export function traceOptions(
 ): TraceOptions {
   const focus = state.focus?.node;
   if (!focus) return { kind: 'none' };
-  const role = computeRoles(graph, focus).get(nodeKey(target));
-  if (role === 'focus') return { kind: 'none' };
-  if (role === 'producer' || role === 'consumer' || role === 'loop') {
-    return { kind: 'directed', state: { ...state, trace: { kind: 'directed', target } } };
-  }
+  if (nodeKey(target) === nodeKey(focus)) return { kind: 'none' };
+  const directed: TraceSpec = { kind: 'directed', target };
+  if (computeTrace(graph, focus, directed))
+    return { kind: 'directed', state: { ...state, trace: directed } };
   const options = (['source', 'meeting'] as const).flatMap((question) => {
     const pick = candidatesOf(graph, focus, target, question, skipTrivialSources)[0];
     if (!pick) return [];

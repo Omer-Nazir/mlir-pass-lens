@@ -73,10 +73,10 @@ describe('after Focus Here from inside a region', () => {
   });
 
   it('clears a trace into the region when it is closed', () => {
-    // Seen from outside, an op in the body connects by a common source.
+    // %m is in the loop, and feeds the result %out uses.
     const found = traceOptions(graph, start(op('%out')), op('%m'), false);
-    if (found.kind !== 'ask') throw new Error(found.kind);
-    const state = openRegion(found.options[0]!.state, whole(outer));
+    if (found.kind !== 'directed') throw new Error(found.kind);
+    const state = openRegion(found.state, whole(outer));
     expect(traceOf(graph, state)!.nodes.has(nodeKey(op('%m')))).toBe(true);
     const closed = closeRegion(graph, state, whole(outer));
     expect(closed.trace).toBeUndefined();
