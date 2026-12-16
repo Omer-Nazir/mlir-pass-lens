@@ -72,6 +72,13 @@ export class PanZoom {
     this.set(centreOn(this.view, point, this.windowSize()));
   }
 
+  /** The content point in the middle of the window. */
+  get middle(): Point {
+    const { width, height } = this.windowSize();
+    const { x, y, scale } = this.view;
+    return { x: (width / 2 - x) / scale, y: (height / 2 - y) / scale };
+  }
+
   private windowSize(): Size {
     const { width, height } = this.svg.getBoundingClientRect();
     return { width, height };
