@@ -1,11 +1,11 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { graphModel } from '../../src/core/graph/graphModel';
-import { expandLevels, expandProducers, openRegion } from '../../src/core/nav/actions';
-import type { Node } from '../../src/core/nav/dataflow';
+import { expandLevels, expandProducers, hideNode, openRegion } from '../../src/core/nav/actions';
+import { type Node, nodeOfValue } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
-import { initialState } from '../../src/core/nav/navState';
-import { buildGraph } from '../../src/core/ssa/graph';
+import { initialState, type NavState } from '../../src/core/nav/navState';
+import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { layoutGraph } from '../../src/webview/layout';
 
 const TEXT = [
@@ -39,7 +39,14 @@ describe('layoutGraph', () => {
     const model = {
       nodes: [],
       edges: [
-        { source: 'op:1', target: 'op:2', kind: 'use' as const, value: '%0', operand: undefined },
+        {
+          source: 'op:1',
+          target: 'op:2',
+          kind: 'use' as const,
+          value: '%0',
+          operand: undefined,
+          bound: undefined,
+        },
       ],
     };
     const layout = await layoutGraph(model, () => ({ width: 1, height: 1 }), new ELK());
@@ -71,7 +78,11 @@ describe('layoutGraph', () => {
       kind: 'op',
       op: graph.structure.ops.find((o) => o.startLine === line)!,
     });
-    const on = (line: number) => ({ node: op(line), value: undefined, operand: undefined });
+    const on = (line: number) => ({
+      node: op(line),
+      value: undefined,
+      operand: undefined,
+    });
     let state = initialState(graph, focusAt(graph, 1, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     state = openRegion(openRegion(state, on(2)), on(5));
@@ -345,7 +356,11 @@ describe('layoutGraph', () => {
     );
     const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
     let state = initialState(graph, focusAt(graph, 1, 3)!); // %r
-    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    state = openRegion(state, {
+      node: loop,
+      value: undefined,
+      operand: undefined,
+    });
     const { nodes, edges } = graphModel(graph, state);
     const shown = nodes.filter((n) => ['%r = scf.for', '%acc'].includes(n.label));
     expect(shown).toHaveLength(2);
@@ -377,7 +392,11 @@ describe('layoutGraph', () => {
     const loop: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
     let state = initialState(graph, focusAt(graph, 6, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    state = openRegion(state, {
+      node: loop,
+      value: undefined,
+      operand: undefined,
+    });
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -422,7 +441,11 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 6, 5)!); // %next
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    state = openRegion(state, {
+      node: loop,
+      value: undefined,
+      operand: undefined,
+    });
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -492,7 +515,11 @@ describe('layoutGraph', () => {
     const branch: Node = { kind: 'op', op: graph.structure.ops.find((o) => o.startLine === 1)! };
     let state = initialState(graph, focusAt(graph, 8, 3)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    state = openRegion(state, { node: branch, value: undefined, operand: undefined });
+    state = openRegion(state, {
+      node: branch,
+      value: undefined,
+      operand: undefined,
+    });
     const model = graphModel(graph, state);
     const layout = await layoutGraph(model, () => ({ width: 100, height: 24 }), new ELK());
     expect([...layout.sections.values()].map((s) => s.name)).toEqual(['then', 'else']);
@@ -524,7 +551,11 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 5, 4)!); // scf.yield
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    state = openRegion(state, {
+      node: loop,
+      value: undefined,
+      operand: undefined,
+    });
     const model = graphModel(graph, state);
     const layout = await layoutGraph(
       model,
@@ -574,7 +605,11 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 3, 4)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
-    state = openRegion(state, { node: loop, value: undefined, operand: undefined });
+    state = openRegion(state, {
+      node: loop,
+      value: undefined,
+      operand: undefined,
+    });
     const model = graphModel(graph, state);
     const layout = await layoutGraph(model, () => ({ width: 100, height: 24 }), new ELK());
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
@@ -584,6 +619,125 @@ describe('layoutGraph', () => {
     expect(junction).toMatchObject({ source: id('scf.condition'), operand: '%arg1' });
     const targets = junction!.edges.map((i) => layout.edges[i]!.target).sort();
     expect(targets).toEqual([id('%arg2'), id('%res = scf.while')].sort());
+  });
+
+  /** Two loops, one in the other, sharing their start and step. */
+  const NESTED = [
+    'func.func @f(%t: tensor<?x?xf32>, %init: f32, %rows: index, %cols: index) -> f32 {', // 0
+    '  %c0 = arith.constant 0 : index', // 1
+    '  %c1 = arith.constant 1 : index', // 2
+    '  %r = scf.for %i = %c0 to %rows step %c1 iter_args(%acc = %init) -> (f32) {', // 3
+    '    %row = scf.for %j = %c0 to %cols step %c1 iter_args(%sum = %acc) -> (f32) {', // 4
+    '      %e = tensor.extract %t[%i, %j] : tensor<?x?xf32>', // 5
+    '      %s = arith.addf %sum, %e : f32', // 6
+    '      scf.yield %s : f32', // 7
+    '    }', // 8
+    '    scf.yield %row : f32', // 9
+    '  }', // 10
+    '  return %r : f32', // 11
+    '}', // 12
+  ];
+
+  async function nested(change: (graph: SsaGraph, state: NavState) => NavState = (_, s) => s) {
+    const graph = buildGraph(NESTED.join('\n'));
+    let state = initialState(graph, focusAt(graph, 3, 3)!);
+    state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
+    for (const line of [3, 4]) {
+      const op = graph.structure.ops.find((o) => o.startLine === line)!;
+      state = openRegion(state, {
+        node: { kind: 'op', op },
+        value: undefined,
+        operand: undefined,
+      });
+    }
+    const model = graphModel(graph, change(graph, state));
+    const layout = await layoutGraph(
+      model,
+      (_, loopVariable) => ({ width: loopVariable ? 60 : 100, height: 24 }),
+      new ELK(),
+      (_, names) => ({
+        header: 24,
+        minWidth: 100,
+        strip: names.length > 0 ? 20 : 0,
+        portGap: names.length > 0 ? 60 : 0,
+      }),
+    );
+    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
+    return { layout, id };
+  }
+
+  it("joins each loop's start, step and end into its variable, also from shared constants", async () => {
+    const { layout, id } = await nested();
+    const loops = [
+      ['%r = scf.for', '%i', '%acc'],
+      ['%row = scf.for', '%j', '%sum'],
+    ] as const;
+    expect(layout.joins.map((j) => j.variable)).toEqual([id('%i'), id('%j')]);
+    for (const [label, name, carried] of loops) {
+      const box = layout.boxes.get(id(label))!;
+      const variable = layout.boxes.get(id(name))!;
+      // The variable is a node in the box; the other arguments stay in its strip.
+      expect(variable.width).toBe(60);
+      expect(variable.y).toBeGreaterThan(box.y + 24 + 20);
+      expect(variable.y + variable.height).toBeLessThan(box.y + box.height);
+      expect(layout.strips.get(id(label))!.map((n) => n.name)).toEqual([carried]);
+      // Each line crosses the box's top beside its name, with room for it.
+      const bounds = layout.bounds.filter((b) => b.box === id(label));
+      expect(bounds.map((b) => b.role).sort()).toEqual(['end', 'start', 'step']);
+      const xs = [...bounds.map((b) => b.x), layout.strips.get(id(label))![0]!.x!];
+      xs.sort((a, b) => a - b);
+      xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThanOrEqual(60));
+      // They end at one point on the variable's top, meeting at the dot above it.
+      const join = layout.joins.find((j) => j.variable === id(name))!;
+      expect(join.edges).toEqual(bounds.map((b) => b.edge));
+      const ends = bounds.map((b) => layout.edges[b.edge]!.points.at(-1)!);
+      expect(ends[0]!.y).toBeCloseTo(variable.y, 0);
+      for (const end of ends) expect(end).toEqual(ends[0]);
+      for (const b of bounds) {
+        expect(onPath(layout.edges[b.edge]!.points, { x: b.x, y: box.y })).toBe(true);
+        expect(onPath(layout.edges[b.edge]!.points, join.at!)).toBe(true);
+      }
+      expect(join.at!.y).toBeLessThan(variable.y);
+      expect(join.at!.y).toBeGreaterThan(box.y + 24 + 20);
+    }
+  });
+
+  it("ends a loop's bounds at its box when its variable is hidden, and names them still", async () => {
+    const { layout, id } = await nested((graph, state) => {
+      const value = graph.values.find((v) => v.name === '%i')!;
+      return hideNode(state, {
+        node: { kind: 'argument', value },
+        value: undefined,
+        operand: undefined,
+      });
+    });
+    const outer = id('%r = scf.for');
+    expect(layout.joins.map((j) => j.variable)).toEqual([id('%j')]);
+    const bounds = layout.bounds.filter((b) => b.box === outer);
+    expect(bounds.map((b) => b.role).sort()).toEqual(['end', 'start', 'step']);
+    for (const b of bounds)
+      expect(layout.edges[b.edge]!.points.at(-1)).toEqual({
+        x: b.x,
+        y: layout.boxes.get(outer)!.y,
+      });
+  });
+
+  it("joins a single bound without a dot, and leaves a loop's variable in the strip without any", async () => {
+    const hide = (names: string[]) => (graph: SsaGraph, state: NavState) =>
+      names.reduce((s, name) => {
+        const value = graph.values.find((v) => v.name === name)!;
+        return hideNode(s, { node: nodeOfValue(value), value: undefined, operand: undefined });
+      }, state);
+    const one = await nested(hide(['%c0', '%c1']));
+    const join = one.layout.joins.find((j) => j.variable === one.id('%i'))!;
+    expect(join).toMatchObject({ at: undefined });
+    expect(join.edges).toHaveLength(1);
+    const none = await nested(hide(['%c0', '%c1', '%rows', '%cols']));
+    expect(none.layout.joins).toEqual([]);
+    expect(none.layout.strips.get(none.id('%r = scf.for'))!.map((n) => n.name)).toEqual([
+      '%i',
+      '%acc',
+    ]);
   });
 });
 

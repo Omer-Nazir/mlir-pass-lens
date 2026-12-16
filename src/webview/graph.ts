@@ -174,9 +174,9 @@ async function show(model: GraphModel): Promise<void> {
     }
     const layout = await layoutGraph(
       model,
-      (node) => nodeSize(node, metrics),
+      (node, loopVariable) => nodeSize(node, metrics, loopVariable),
       elk,
-      (node, args) => regionFrame(node, metrics, args),
+      (node, names) => regionFrame(node, metrics, names),
       (name) => junctionNameSize(name, metrics),
     );
     if (request !== latest) return;

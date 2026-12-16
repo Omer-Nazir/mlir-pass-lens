@@ -11,6 +11,8 @@ const layout = (boxes: Record<string, Box>, regions: string[]): Layout => ({
   strips: new Map(),
   sections: new Map(),
   junctions: [],
+  bounds: [],
+  joins: [],
 });
 
 describe('regionAt', () => {

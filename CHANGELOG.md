@@ -39,6 +39,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   whose files the extension cannot read (in a remote window) is colored as
   VS Code's default theme of its kind
   ([#53](https://github.com/omernazir-10xe/mlir-pass-lens/issues/53)).
+- In the graph, an open `scf.for` names the lines of its start, step and end,
+  and joins them into the loop's variable, now a node in the box. Each loop
+  has its own lines: before, an outer loop's line was left out when a loop
+  inside it used the same value
+  ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).
 
 ### Changed
 
@@ -99,6 +104,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- In an exported graph, the dots where lines part have the lines' colour
+  instead of black
+  ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).
 - In the graph, the box of an open region op is at least as wide as its
   header, so a long name no longer runs past its right edge, and no longer
   taller than its body needs

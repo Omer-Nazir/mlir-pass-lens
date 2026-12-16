@@ -15,6 +15,7 @@ import {
 } from '../nav/dataflow';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
+import { enclosingOps } from '../nav/regions';
 import { valueType } from '../nav/valueType';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit, whileLoop } from '../ssa/regionExit';
@@ -73,6 +74,16 @@ export interface GraphNode {
  */
 export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'memory';
 
+/** What an operand of an `scf.for` sets about the loop. */
+export type BoundRole = 'start' | 'step' | 'end';
+
+/** An `scf.for`'s operand that controls the loop, while the loop is drawn as a box. */
+export interface LoopBound {
+  role: BoundRole;
+  /** The loop's variable, when shown: the three bounds' lines join into it. */
+  variable: string | undefined;
+}
+
 /** Data flows from `source` to `target`. */
 export interface GraphEdge {
   source: string;
@@ -86,6 +97,11 @@ export interface GraphEdge {
    * of the terminator, then split.
    */
   operand: string | undefined;
+  /**
+   * For an open `scf.for`'s start, step or end: which one. The edge still goes to
+   * the loop, whose operand it is; a value that is two of them has an edge for each.
+   */
+  bound: LoopBound | undefined;
 }
 
 export interface GraphModel {
@@ -142,6 +158,8 @@ function edgesOf(
 ): GraphEdge[] {
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
+  // The ops drawn as boxes, when shown themselves: something inside them is shown.
+  const boxes = new Set(ordered.flatMap(enclosingOps));
   const link = (
     source: string,
     target: string,
@@ -153,7 +171,14 @@ function edgesOf(
     const key = `${source}>${target}:${value.id}`;
     if (!visible.has(source) || !visible.has(target) || seen.has(key)) return;
     seen.add(key);
-    edges.push({ source, target, kind, value: value.name, operand: operand?.name });
+    edges.push({
+      source,
+      target,
+      kind,
+      value: value.name,
+      operand: operand?.name,
+      bound: undefined,
+    });
   };
   const add = (from: Value, target: string, kind: EdgeKind): void =>
     link(nodeKey(nodeOfValue(from)), target, kind, from);
@@ -173,6 +198,22 @@ function edgesOf(
       continue;
     }
     const info = graph.info[node.op.id]!;
+    if (boxes.has(node.op))
+      for (const { role, value, variable } of loopBounds(graph, node.op)) {
+        const source = nodeKey(nodeOfValue(value));
+        if (!visible.has(source)) continue;
+        const key = variable && nodeKey(nodeOfValue(variable));
+        edges.push({
+          source,
+          target: id,
+          kind: 'use',
+          value: value.name,
+          operand: undefined,
+          bound: { role, variable: key !== undefined && visible.has(key) ? key : undefined },
+        });
+        // It has its arrow: none as a plain operand or capture.
+        seen.add(`${source}>${id}:${value.id}`);
+      }
     for (const value of info.operands) if (value) add(value, id, 'use');
     // A value that is also a plain operand already has its arrow.
     for (const value of info.captures) add(value, id, 'capture');
@@ -185,6 +226,24 @@ function edgesOf(
     );
   }
   return edges;
+}
+
+/** The order of an `scf.for`'s first operands: `%lb to %ub step %step`. */
+const BOUND_ROLES: readonly BoundRole[] = ['start', 'end', 'step'];
+
+/** An `scf.for`'s start, end and step, with the variable they control; none for any other op. */
+function loopBounds(
+  graph: SsaGraph,
+  op: Op,
+): { role: BoundRole; value: Value; variable: Value | undefined }[] {
+  if (op.name !== 'scf.for') return [];
+  const entry = op.regions[0]?.blocks[0];
+  const variable = entry && graph.blockArguments.get(entry)?.[0];
+  const { operands } = graph.info[op.id]!;
+  return BOUND_ROLES.flatMap((role, i) => {
+    const value = operands[i];
+    return value ? [{ role, value, variable }] : [];
+  });
 }
 
 /** Source order. */

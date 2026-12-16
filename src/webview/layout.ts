@@ -1,5 +1,5 @@
 import type { ELK, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
-import type { EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { BoundRole, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
 
 export interface Point {
   x: number;
@@ -11,12 +11,7 @@ export interface Box extends Point {
   height: number;
 }
 
-export interface PlacedEdge {
-  source: string;
-  target: string;
-  kind: EdgeKind;
-  value: string;
-  operand: string | undefined;
+export interface PlacedEdge extends GraphEdge {
   /** From the source's border to the target's, bends in between. */
   points: Point[];
 }
@@ -35,6 +30,33 @@ export interface Layout {
   sections: Map<string, Section>;
   /** Where a value a terminator passes two ways splits. */
   junctions: Junction[];
+  /** The start, step and end of open loops, named in their strips too. */
+  bounds: BoundName[];
+  /** Where those lines join into the loop's variable. */
+  joins: Join[];
+}
+
+/** An open loop's start, step or end, named in its strip beside its line. */
+export interface BoundName {
+  /** The loop's box. */
+  box: string;
+  role: BoundRole;
+  /** Where its line crosses the box's top. */
+  x: number;
+  /** Its edge, as an index into `edges`. */
+  edge: number;
+}
+
+/**
+ * A loop's variable, drawn as a node in its box, that the lines of the
+ * loop's start, step and end join into.
+ */
+export interface Join {
+  variable: string;
+  /** The dot where the lines meet; none for a single line. */
+  at: Point | undefined;
+  /** The edges that join, as indices into `edges`. */
+  edges: number[];
 }
 
 /**
@@ -132,6 +154,9 @@ const inPort = (id: string, value: string) => `${id}:in:${value}`;
 const outPort = (id: string, edge: number) => `${id}:out:${edge}`;
 const resultPort = (id: string, value: string) => `${id}:result:${value}`;
 const argPort = (id: string, argument: string) => `${id}:arg:${argument}`;
+/** A loop's start, step and end each come in through a port of their own, and join at one on its variable. */
+const boundPort = (id: string, role: BoundRole) => `${id}:bound:${role}`;
+const joinPort = (id: string) => `${id}:join`;
 const sectionId = (box: string, index: number) => `${box}#${index}`;
 /** A value a terminator passes two ways leaves through a port of its own on the terminator's bottom. */
 const passPort = (id: string, operand: string) => `${id}:pass:${operand}`;
@@ -140,15 +165,16 @@ const passPort = (id: string, operand: string) => `${id}:pass:${operand}`;
  * Places the model's nodes with ELK; `size` gives each node's box. A node
  * that other shown nodes name as their parent is a region box around them:
  * its body's values leave through a port at its bottom, from which its
- * users are reached.
+ * users are reached. `size` is told of a loop's variable that its bounds
+ * join into; `frame` gets the names in the box's strip.
  */
 export async function layoutGraph(
   model: GraphModel,
-  size: (node: GraphNode) => { width: number; height: number },
+  size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
   elk: Pick<ELK, 'layout'>,
-  frame: (node: GraphNode | Section, args: readonly GraphNode[]) => RegionFrame = (node) => ({
+  frame: (node: GraphNode | Section, names: readonly string[]) => RegionFrame = (node) => ({
     header: 0,
-    minWidth: 'owner' in node ? 0 : size(node).width,
+    minWidth: 'owner' in node ? 0 : size(node, false).width,
     strip: 0,
     portGap: 0,
   }),
@@ -197,24 +223,36 @@ export async function layoutGraph(
   const within = (id: string, region: string) => chain(id).includes(region);
   /** The boxes around a node, innermost first. */
   const enclosing = (id: string) => chain(id).slice(1);
+
+  // Edges to nodes not in the model would make ELK throw.
+  const shown = model.edges.filter((e) => byId.has(e.source) && byId.has(e.target));
+  /** A loop's variable its start, step or end join into: drawn as a node in the loop's box. */
+  const variableOf = (e: GraphEdge): string | undefined => {
+    const variable = e.bound?.variable;
+    return variable !== undefined && parentOf(variable) === e.target ? variable : undefined;
+  };
+  const loopVariables = new Set(shown.map(variableOf));
   /**
    * The box (or section) whose argument a node is: arguments of open regions
-   * are named in its strip, not drawn.
+   * are named in its strip, not drawn, but for a loop's variable.
    */
   const argBox = (id: string): string | undefined => {
     const node = byId.get(id);
     const parent = parentOf(id);
-    return node?.kind === 'argument' && parent !== undefined && containers.has(parent)
+    return node?.kind === 'argument' &&
+      parent !== undefined &&
+      containers.has(parent) &&
+      !loopVariables.has(id)
       ? parent
       : undefined;
   };
 
-  // Edges to nodes not in the model would make ELK throw.
-  const shown = model.edges.filter((e) => byId.has(e.source) && byId.has(e.target));
-  // An operand or capture into an open box is drawn as the edge to what uses it inside.
+  // An operand or capture into an open box is drawn as the edge to what uses it inside;
+  // a loop's start, step and end are always drawn.
   const edges = shown.filter(
     (e) =>
       !(
+        !e.bound &&
         (e.kind === 'capture' || e.kind === 'use') &&
         regions.has(e.target) &&
         shown.some(
@@ -267,6 +305,8 @@ export async function layoutGraph(
     const leaving = e.kind === 'exit' && regions.has(e.target) && within(e.source, e.target);
     const sourceBox = argBox(e.source);
     const targetBox = argBox(e.target);
+    const bound = e.bound && intoBox ? boundPort(e.target, e.bound.role) : undefined;
+    const variable = bound === undefined ? undefined : variableOf(e);
     const source =
       sourceBox !== undefined
         ? port(entryPorts, sourceBox, argPort(sourceBox, e.source))
@@ -278,9 +318,11 @@ export async function layoutGraph(
         ? port(entryPorts, targetBox, argPort(targetBox, e.target))
         : leaving
           ? port(exitPorts, e.target, resultPort(e.target, e.value))
-          : intoBox
-            ? port(entryPorts, e.target, inPort(e.target, e.source))
-            : e.target;
+          : variable !== undefined
+            ? joinPort(variable)
+            : intoBox
+              ? port(entryPorts, e.target, bound ?? inPort(e.target, e.source))
+              : e.target;
     // The boxes around each end; a box's out-port is inside it for an edge leaving through it,
     // and an argument's port is on its box, outside it for the value coming in.
     const around = enclosing(e.source);
@@ -288,7 +330,7 @@ export async function layoutGraph(
       ? chain(e.target)
       : targetBox !== undefined
         ? enclosing(targetBox)
-        : enclosing(e.target);
+        : enclosing(variable ?? e.target);
     const common = around.find((box) => aroundTarget.includes(box));
     const up = common === undefined ? around : around.slice(0, around.indexOf(common));
     const down = (
@@ -304,7 +346,10 @@ export async function layoutGraph(
       from = to;
     };
     for (const box of up) piece(box, port(exitPorts, box, outPort(box, i)));
-    for (const box of down) piece(parentOf(box), port(entryPorts, box, inPort(box, e.source)));
+    for (const box of down) {
+      const through = box === e.target ? bound : undefined;
+      piece(parentOf(box), port(entryPorts, box, through ?? inPort(box, e.source)));
+    }
     piece(down[down.length - 1] ?? common, target);
     return ids;
   });
@@ -325,10 +370,17 @@ export async function layoutGraph(
   const elkNode = (id: string): ElkNode => {
     const node = byId.get(id);
     const passing = passPorts.get(id);
+    if (node && loopVariables.has(id))
+      return {
+        id,
+        ...size(node, true),
+        layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+        ports: [{ id: joinPort(id), layoutOptions: { 'elk.port.side': 'NORTH' } }],
+      };
     if (node && !regions.has(id))
       return {
         id,
-        ...size(node),
+        ...size(node, false),
         ...(passing
           ? {
               layoutOptions: {
@@ -344,11 +396,11 @@ export async function layoutGraph(
           : {}),
       };
     const inside = children.get(id) ?? [];
-    const args = inside.flatMap((c) => {
-      const child = byId.get(c);
-      return child && argBox(c) !== undefined ? [child] : [];
-    });
-    const { header, label = 0, minWidth, strip, portGap } = frame(node ?? sections.get(id)!, args);
+    const names = [
+      ...inside.flatMap((c) => (argBox(c) !== undefined ? [byId.get(c)!.label] : [])),
+      ...edges.flatMap((e) => (e.bound && e.target === id ? [e.bound.role] : [])),
+    ];
+    const { header, label = 0, minWidth, strip, portGap } = frame(node ?? sections.get(id)!, names);
     const drawn = inside.filter((c) => argBox(c) === undefined);
     // With INCLUDE_CHILDREN and `DOWN`, ELK (0.11.1) takes the minimum size of a box with
     // children as (height, width), and that of a box without as (width, height).
@@ -440,23 +492,48 @@ export async function layoutGraph(
   // An edge through ports is several ELK edges, drawn as one.
   const pointsOf = (i: number): Point[] =>
     (pieces[i] ?? []).flatMap((id, k) => (routes.get(id) ?? []).slice(k === 0 ? 0 : 1));
-  const junctions = forks.map((f): Junction => {
-    const start = ports.get(f.port) ?? pointsOf(f.edges[0]!)[0] ?? { x: 0, y: 0 };
-    // Where the edges part: the split ELK reports nearest the port, else the port itself.
-    const candidates = f.edges.flatMap((i) => splits.get(pieces[i]?.[0] ?? '') ?? []);
+  /** Where edges sharing a port part or meet: the split ELK reports nearest it, else the port itself. */
+  const splitNear = (start: Point, ids: (string | undefined)[]): Point => {
+    const candidates = ids.flatMap((id) => splits.get(id ?? '') ?? []);
     const distance = (p: Point) => Math.abs(p.x - start.x) + Math.abs(p.y - start.y);
-    const at = candidates.reduce<Point>(
+    return candidates.reduce<Point>(
       (best, p) => (best === start || distance(p) < distance(best) ? { x: p.x, y: p.y } : best),
       start,
     );
+  };
+  const junctions = forks.map((f): Junction => {
+    const start = ports.get(f.port) ?? pointsOf(f.edges[0]!)[0] ?? { x: 0, y: 0 };
     return {
       source: f.source,
       operand: f.operand,
       start,
-      at,
+      at: splitNear(
+        start,
+        f.edges.map((i) => pieces[i]?.[0]),
+      ),
       name: names.get(f.port),
       edges: f.edges,
     };
+  });
+  const bounds: BoundName[] = [];
+  const joining = new Map<string, number[]>();
+  edges.forEach((e, i) => {
+    const at = e.bound && ports.get(boundPort(e.target, e.bound.role));
+    if (!e.bound || !at) return;
+    bounds.push({ box: e.target, role: e.bound.role, x: at.x, edge: i });
+    const variable = variableOf(e);
+    if (variable !== undefined) joining.set(variable, [...(joining.get(variable) ?? []), i]);
+  });
+  const joins = [...joining].map(([variable, list]): Join => {
+    const end = ports.get(joinPort(variable));
+    const at =
+      end && list.length > 1
+        ? splitNear(
+            end,
+            list.map((i) => pieces[i]?.slice(-1)[0]),
+          )
+        : undefined;
+    return { variable, at, edges: list };
   });
   return {
     width: placed.width ?? 0,
@@ -466,6 +543,8 @@ export async function layoutGraph(
     strips,
     sections,
     junctions,
+    bounds,
+    joins,
     edges: edges.map((e, i) => ({ ...e, points: pointsOf(i) })),
   };
 }
