@@ -8,7 +8,10 @@ import type { SsaGraph } from '../ssa/graph';
  * update that adds no expansion point draws attention to nothing.
  */
 export function flashNodes(graph: SsaGraph, before: NavState, after: NavState): Set<string> {
-  const added = [...after.points].filter(([key]) => !before.points.has(key));
+  // A link keeps what was shown: it is no expansion.
+  const added = [...after.points].filter(
+    ([key, point]) => !before.points.has(key) && point.kind !== 'link',
+  );
   if (added.length === 0) return new Set();
   const was = visibleNodes(graph, before);
   const now = visibleNodes(graph, after);

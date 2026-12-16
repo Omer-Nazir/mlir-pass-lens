@@ -44,10 +44,25 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   has its own lines: before, an outer loop's line was left out when a loop
   inside it used the same value
   ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).
-- _View as Graph_ works without a focus: it draws all of the IR, with the
-  regions open as boxes. It is also in the title bar of a raw `.mlir` editor,
-  next to _Navigation View_, and opens the two side by side
+- _View as Graph_ works without a focus: it draws the ops of each function,
+  with the regions in them closed. It is also in the title bar of a raw
+  `.mlir` editor, next to _Navigation View_, and opens the two side by side
   ([#64](https://github.com/omernazir-10xe/mlir-pass-lens/issues/64)).
+- _Pin_ in the graph's right-click menu keeps an op shown, whatever happens to
+  the focus, levels, regions and expansions, until _Unpin_, _Hide_ or _Reset
+  View_. Only the op itself stays, with a pin in its node
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Show Whole Graph_, in the graph's title bar and in the right-click menu of
+  its empty space, adds the rest of the IR around what is shown. Open regions
+  stay open, the ones around what was shown open, and the others are closed
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Unfocus_ drops the focus, from the right-click menu of the graph or the
+  navigation view. What is shown stays as it is
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Show Only Focus_, in the right-click menu of the graph's empty space,
+  collapses everything but the focus and pinned ops. A graph too large to
+  draw offers it too
+  ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
 
 ### Changed
 
@@ -108,6 +123,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- Collapsing an op's producers or consumers, or hiding an op, also hides what
+  an earlier focus had shown through it. Before, those ops stayed
+  ([#70](https://github.com/omernazir-10xe/mlir-pass-lens/issues/70)).
 - The right-click menu's _Open in Graph_, _Focus Here_, _Expand_, _Collapse_,
   _Trace to Focus_, _Hide_, _Select_, _Open Region_ and _Open in New View_ did
   nothing; only their keys and hover links worked
@@ -149,9 +167,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   translucent layers taken off one at a time
   ([#22](https://github.com/omernazir-10xe/mlir-pass-lens/issues/22)).
 - _Focus Here_ on a node already shown (from the graph, or Enter in the
-  view) keeps everything shown: the old focus and any traced nodes stay
-  starting points of the walk, so what was reached through them stays. Before,
-  only what the new focus's own walk reached stayed, and the rest collapsed.
+  view) keeps everything shown, as if it had been expanded from the new focus.
+  Before, only what the new focus's own walk reached stayed, and the rest
+  collapsed.
   Focus Here on a node not shown, and _Reset View_, start afresh
   ([#21](https://github.com/omernazir-10xe/mlir-pass-lens/issues/21)).
 - _View as Graph_ stays a button in the navigation view's title bar, next to

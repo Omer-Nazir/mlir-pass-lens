@@ -37,6 +37,16 @@ export class GraphPanels implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.openInGraph', (from?: unknown) =>
         this.openInGraph(hoverPosition(from)),
       ),
+      command('mlirPassLens.showWholeGraph', () =>
+        this.activePanel()?.viewCommand('showWholeGraph'),
+      ),
+      // From a graph, or from the navigation view.
+      command('mlirPassLens.unfocus', () => {
+        const panel = this.activePanel();
+        if (panel) return panel.viewCommand('unfocus');
+        const view = navigation.activeView();
+        return view && navigation.viewCommand(view, 'unfocus');
+      }),
       // The graph's Export menu.
       command('mlirPassLens.saveGraphSvgTransparent', () => this.save('svg', 'transparent')),
       command('mlirPassLens.saveGraphSvgLight', () => this.save('svg', 'light')),

@@ -15,7 +15,7 @@ import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
 import { type Box, type Layout, layoutGraph } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
-import { menuEntries } from './nodeActions';
+import { menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
@@ -60,11 +60,15 @@ const status = document.createElement('div');
 status.id = 'status';
 document.body.append(svg, status);
 const tooltip = new Tooltip(document.body);
-const guard = new SizeGuard(document.body, (nodes) => {
-  // The model takes a moment to arrive: say what is coming meanwhile.
-  setStatus(`Laying out ${nodes.toLocaleString('en-US')} nodes…`);
-  api.postMessage({ type: 'drawAnyway' });
-});
+const guard = new SizeGuard(
+  document.body,
+  (nodes) => {
+    // The model takes a moment to arrive: say what is coming meanwhile.
+    setStatus(`Laying out ${nodes.toLocaleString('en-US')} nodes…`);
+    api.postMessage({ type: 'drawAnyway' });
+  },
+  () => api.postMessage({ type: 'view', action: 'showOnlyFocus' }),
+);
 const menu = new NodeMenu(document.body, (message) => api.postMessage(message));
 const codePanel = new CodePanel(document.body);
 const panZoom = new PanZoom(svg, layer, (x, y) => {
@@ -208,7 +212,9 @@ async function show(model: GraphModel): Promise<void> {
     else {
       // By its corner, where a region's chevron is: its box grows and shrinks.
       const boxes = previous.layout.boxes;
-      const steady = steadyNode(boxes, layout.boxes, acted, panZoom.middle);
+      // After Unfocus, the node that was the focus.
+      const last = acted ?? focusOf(previous.model);
+      const steady = steadyNode(boxes, layout.boxes, last, panZoom.middle);
       const [from, to] = steady === undefined ? [] : [boxes.get(steady), layout.boxes.get(steady)];
       if (from && to) panZoom.keep(from, to);
     }
@@ -300,9 +306,11 @@ svg.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const node = nodeAt(e.target);
   acted = node?.id;
-  if (!node) return;
   tooltip.hide();
-  menu.show(menuEntries(node, focusOf(shown?.model) !== undefined), e.clientX, e.clientY);
+  const { model } = shown ?? {};
+  if (!model) return;
+  const entries = node ? menuEntries(node, focusOf(model) !== undefined) : viewEntries(model.nodes);
+  menu.show(entries, e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => {
   tooltip.hide();
@@ -326,7 +334,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     layer.replaceChildren();
     setStatus('');
     tooltip.hide();
-    guard.show(message.nodes, message.limit);
+    guard.show(message.nodes, message.limit, message.hasFocus);
   } else if (message?.type === 'code') {
     const { code } = message;
     const node = code && shown?.model.nodes.find((n) => n.id === code.id);

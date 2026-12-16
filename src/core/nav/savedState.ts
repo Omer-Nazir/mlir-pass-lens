@@ -4,22 +4,28 @@ import type { Op } from '../ssa/structure';
 import { isRecord } from '../typeGuards';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
-import { otherOpsWithBody, topLevel } from './regions';
+import { otherOpsWithBody } from './regions';
 import { computeTrace, type TraceSpec } from './trace';
 
 /** A node by the identity key of its op or block argument. */
 type SavedNode = { op: string } | { argument: string };
 
+type SavedPoint =
+  | { kind: Exclude<Point['kind'], 'link'>; key: string; slot?: number }
+  | { kind: 'link'; from: SavedNode; to: SavedNode; way: 'producers' | 'consumers' };
+
 /** A view's state as JSON: ops and values by identity key, so it outlives the graph it was made on. */
 export interface SavedState {
   focus?: { node: SavedNode; value?: string };
-  points: { kind: Point['kind']; key: string; slot?: number }[];
+  points: SavedPoint[];
   trace?: { kind: TraceSpec['kind']; target: SavedNode; pick?: SavedNode; skip?: boolean };
   hidden: SavedNode[];
-  /** The open regions, or the closed ones when they are fewer: the whole graph of a large dump opens thousands. */
+  /** The open regions, or the closed ones when they are fewer: a large dump can have thousands open. */
   opened?: string[];
   closed?: string[];
   anchors: SavedNode[];
+  whole: boolean;
+  pinned: SavedNode[];
 }
 
 export function saveState(graph: SsaGraph, state: NavState): SavedState {
@@ -35,11 +41,15 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
         ...(focus.value && { value: valueKey(graph, focus.value) }),
       },
     }),
-    points: [...state.points.values()].map((p) => ({
-      kind: p.kind,
-      key: 'op' in p ? opKey(graph, p.op) : valueKey(graph, p.value),
-      ...(p.kind === 'operand' && { slot: p.slot }),
-    })),
+    points: [...state.points.values()].map((p): SavedPoint =>
+      p.kind === 'link'
+        ? { kind: p.kind, from: node(p.from), to: node(p.to), way: p.way }
+        : {
+            kind: p.kind,
+            key: 'op' in p ? opKey(graph, p.op) : valueKey(graph, p.value),
+            ...(p.kind === 'operand' && { slot: p.slot }),
+          },
+    ),
     ...(trace && {
       trace: {
         kind: trace.kind,
@@ -55,6 +65,8 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
       ? { closed: keys(closed) }
       : { opened: keys(state.opened.values()) }),
     anchors: [...state.anchors.values()].map(node),
+    whole: state.whole,
+    pinned: [...state.pinned.values()].map(node),
   };
 }
 
@@ -106,14 +118,20 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
         const found = value(key);
         return found && { kind, value: found };
       }
+      case 'link': {
+        const [from, to] = [node(p['from']), node(p['to'])];
+        const way = p['way'];
+        if (!from || !to || (way !== 'producers' && way !== 'consumers')) return undefined;
+        return { kind, from, to, way };
+      }
       default:
         return undefined;
     }
   };
   const regionKey = (o: Op): string => nodeKey({ kind: 'op', op: o });
-  const anchors = collect(saved['anchors'], node, nodeKey);
   return {
     focus,
+    pinned: collect(saved['pinned'], node, nodeKey),
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),
     hidden: collect(saved['hidden'], node, nodeKey),
@@ -126,9 +144,8 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
               o,
             ]),
           ),
-    // Without a focus, the whole graph: it starts from every top-level op there is now.
-    anchors:
-      focus || anchors.size === 0 ? anchors : new Map(topLevel(graph).map((n) => [nodeKey(n), n])),
+    anchors: collect(saved['anchors'], node, nodeKey),
+    whole: saved['whole'] === true,
   };
 }
 

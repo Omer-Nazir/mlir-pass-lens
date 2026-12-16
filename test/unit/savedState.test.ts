@@ -59,9 +59,9 @@ describe('saved view state', () => {
     const graph = graphOf(CHAIN);
     let state = stateAt(graph, 3); // %2 = arith.subf %1, %0
     state = expandProducers(graph, state, targetAt(graph, 2, 2)!);
-    state = collapseOperand(state, targetAt(graph, 3, CHAIN[3]!.indexOf('%0'))!);
+    state = collapseOperand(graph, state, targetAt(graph, 3, CHAIN[3]!.indexOf('%0'))!);
     expectKept(graph, state, CHAIN);
-    expectKept(graph, hideNode(state, targetAt(graph, 4, 2)!), CHAIN);
+    expectKept(graph, hideNode(graph, state, targetAt(graph, 4, 2)!), CHAIN);
     const moved = focusHere(graph, state, focusOfTarget(graph, targetAt(graph, 2, 2)!));
     expectKept(graph, moved, CHAIN);
   });
@@ -90,7 +90,7 @@ describe('saved view state', () => {
 
   it('drops what a changed file no longer has, and the state with its focus', () => {
     const graph = graphOf(CHAIN);
-    const state = hideNode(stateAt(graph, 3), targetAt(graph, 4, 2)!);
+    const state = hideNode(graph, stateAt(graph, 3), targetAt(graph, 4, 2)!);
     const without = (op: string) => CHAIN.filter((l) => !l.includes(op));
     const kept = reloaded(graph, state, without('arith.negf')).state;
     expect(kept?.focus?.value?.name).toBe('%2');

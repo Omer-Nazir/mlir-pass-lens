@@ -131,9 +131,10 @@ Click _View as Graph_ in the navigation view's title bar, next to the ← and �
 arrows. The graph opens beside the view and draws what the view shows, producers above and consumers below, and follows every
 change in the view. The open region is a box around its body.
 
-With no focus, the graph draws all of the IR. The button is in the title bar
-of a plain `.mlir` file too, and opens the navigation view and the graph
-together.
+With no focus, the graph draws each function's ops. Loops and other regions in
+a function start closed: click an op's › to open one. The button is in the
+title bar of a plain `.mlir` file too, and opens the navigation view and the
+graph together.
 
 ![The graph beside the navigation view, with the dispatch region open as a box](images/graph.png)
 
@@ -154,6 +155,16 @@ In the graph:
 - A › chevron opens a region; its ⌄ chevron closes it.
 - Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
   _Hide_ and the region actions.
+- _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
+  close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
+- _Show Whole Graph_, in the title bar or by right-clicking empty space, adds
+  the rest of the IR around the focus. Open regions stay open, the ones around
+  what was already drawn open too, and the others are closed. It stays whole
+  when you focus another op.
+- _Show Only Focus_, by right-clicking empty space, leaves just the focus and
+  pinned ops. Expand from there with the focus's arrows.
+- _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
+  producer and consumer colours.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
 - The _Export Graph_ button in the graph's title bar saves the whole graph as
   SVG or PNG, or copies it as PNG: transparent, light or dark.

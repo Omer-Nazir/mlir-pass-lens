@@ -1,4 +1,4 @@
-import type { FromWebview, LevelsChoice } from '../core/graph/graphMessages';
+import type { FromWebview, LevelsChoice, ViewAction } from '../core/graph/graphMessages';
 import type { GraphNode } from '../core/graph/graphModel';
 
 /** A menu entry: one action, or a row of level choices for one way. */
@@ -16,8 +16,8 @@ const LEVELS: [string, LevelsChoice][] = [
 
 /**
  * A node's menu: Focus Here, Trace to Focus (if there is a focus) and Hide on any
- * node but the focus; Levels each way on the focus; Clear Trace on a traced node; Open or
- * Close Region on a region op.
+ * node but the focus; Levels each way on the focus; Pin or Unpin; Clear Trace on a traced node; Open
+ * or Close Region on a region op; Unfocus on the focus.
  */
 export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   const id = node.id;
@@ -47,6 +47,11 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
       });
     entries.push({ kind: 'action', label: 'Hide', message: { type: 'act', id, action: 'hide' } });
   }
+  entries.push({
+    kind: 'action',
+    label: node.pinned ? 'Unpin' : 'Pin',
+    message: { type: 'act', id, action: node.pinned ? 'unpin' : 'pin' },
+  });
   if (node.traced)
     entries.push({
       kind: 'action',
@@ -65,5 +70,19 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
       label: 'Close Region',
       message: { type: 'act', id, action: 'closeRegion' },
     });
+  if (node.focus) entries.push(viewEntry('Unfocus', 'unfocus'));
   return entries;
+}
+
+/** The menu of the empty space around the nodes, also inside a region's box. */
+export function viewEntries(nodes: readonly Pick<GraphNode, 'focus' | 'pinned'>[]): MenuEntry[] {
+  const entries = [viewEntry('Show Whole Graph', 'showWholeGraph')];
+  if (nodes.some((n) => n.focus))
+    entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
+  if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));
+  return entries;
+}
+
+function viewEntry(label: string, action: ViewAction): MenuEntry {
+  return { kind: 'action', label, message: { type: 'view', action } };
 }

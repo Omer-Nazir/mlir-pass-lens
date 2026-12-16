@@ -2,8 +2,8 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
-import { type Focus, isEmpty, type NavState } from './navState';
-import { otherOpsWithBody, topLevel } from './regions';
+import type { Focus, NavState } from './navState';
+import { otherOpsWithBody, overviewOps } from './regions';
 import { computeTrace, type TraceSpec } from './trace';
 
 /**
@@ -34,7 +34,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
 
   const points = new Map<string, Point>();
   for (const point of state.points.values()) {
-    const moved = rebasePoint(point, op, value, to);
+    const moved = rebasePoint(point, op, value, node, to);
     if (moved) points.set(pointKey(moved), moved);
   }
   const hidden = new Map<string, Node>();
@@ -42,16 +42,24 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = node(n);
     if (moved) hidden.set(nodeKey(moved), moved);
   }
-  // Without a focus, the whole graph: it has the new ops too, their regions open.
-  const whole = !focus && !isEmpty(state);
   const opened = new Map<string, Op>();
-  const openOps = whole
-    ? otherOpsWithBody(to, otherOpsWithBody(from, state.opened.values()).map(op))
-    : [...state.opened.values()].map(op);
+  const openOps = [...state.opened.values()].map(op);
+  if (state.whole) {
+    // New functions open, as they do in the overview.
+    const closed = new Set(otherOpsWithBody(from, state.opened.values()).map(op));
+    openOps.push(...overviewOps(to).filter((o) => !closed.has(o)));
+  }
   for (const moved of openOps) if (moved) opened.set(nodeKey({ kind: 'op', op: moved }), moved);
   const anchors = new Map<string, Node>();
-  const starts = whole ? topLevel(to) : [...state.anchors.values()].map(node);
-  for (const moved of starts) if (moved) anchors.set(nodeKey(moved), moved);
+  for (const n of state.anchors.values()) {
+    const moved = node(n);
+    if (moved) anchors.set(nodeKey(moved), moved);
+  }
+  const pinned = new Map<string, Node>();
+  for (const n of state.pinned.values()) {
+    const moved = node(n);
+    if (moved) pinned.set(nodeKey(moved), moved);
+  }
   return {
     ...state,
     focus,
@@ -59,6 +67,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     hidden,
     opened,
     anchors,
+    pinned,
     trace: focus && rebaseTrace(to, focus, state.trace, node),
   };
 }
@@ -87,6 +96,7 @@ function rebasePoint(
   point: Point,
   op: (o: Op) => Op | undefined,
   value: (v: Value) => Value | undefined,
+  node: (n: Node) => Node | undefined,
   to: SsaGraph,
 ): Point | undefined {
   switch (point.kind) {
@@ -115,6 +125,10 @@ function rebasePoint(
       const found = op(point.op);
       return found && { kind: 'memory', op: found };
     }
+    case 'link': {
+      const [start, end] = [node(point.from), node(point.to)];
+      return start && end && { ...point, from: start, to: end };
+    }
   }
 }
 
@@ -127,6 +141,8 @@ export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
     hidden: new Map(),
     opened: new Map(),
     anchors: new Map(),
+    whole: false,
+    pinned: new Map(),
   };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }

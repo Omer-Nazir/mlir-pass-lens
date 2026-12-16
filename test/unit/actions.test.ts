@@ -53,7 +53,7 @@ describe('navigation actions', () => {
   it('expands only the operand under the cursor', () => {
     const state = expandProducers(graph, start(5), at(4, 18)); // cursor on %2 in %3's operands
     expect(visibleLines(state)).toEqual([3, 4, 5, 6]);
-    expect(visibleLines(collapseOperand(state, at(4, 18)))).toEqual([4, 5, 6]);
+    expect(visibleLines(collapseOperand(graph, state, at(4, 18)))).toEqual([4, 5, 6]);
   });
 
   it('expands consumers of an op or of one result', () => {
@@ -66,7 +66,7 @@ describe('navigation actions', () => {
     let state = start(4); // %3 reaches %0 directly and through %2
     state = expandProducers(graph, state, at(3, 2));
     expect(visibleLines(state)).toContain(1);
-    state = collapseProducers(state, at(3, 2));
+    state = collapseProducers(graph, state, at(3, 2));
     expect(visibleLines(state)).toEqual([1, 3, 4, 5]); // %0 stays (direct producer of %3), %1 goes
     state = collapseConsumers(graph, state, at(4, 2));
     expect(visibleLines(state)).toEqual([1, 3, 4]);
@@ -90,11 +90,12 @@ describe('navigation actions', () => {
     state = expandConsumers(graph, state, at(5, 2)); // %4's users: the return
     const before = visibleLines(state);
     expect(before).toEqual([1, 3, 4, 5, 6]);
-    // The walk from the return goes up to %4 only; %3 stays as an anchor, with what it showed.
+    // The walk from the return goes up to %4 only; %3 now hangs from %4, with what it showed.
     const moved = focusHere(graph, state, focusOfTarget(graph, at(6, 2)));
     expect(nodeKey(moved.focus!.node)).toBe(nodeKey(at(6, 2).node));
     expect(visibleLines(moved)).toEqual(before);
-    expect([...moved.anchors.keys()]).toEqual([nodeKey(at(4, 2).node)]);
+    expect(moved.anchors.size).toBe(0);
+    expect(visibleLines(collapseProducers(graph, moved, at(6, 2)))).toEqual([6]);
     // Reset View starts afresh around the new focus.
     expect(visibleLines(resetView(graph, moved))).toEqual([5, 6]);
   });
@@ -296,7 +297,7 @@ describe('no-op changes', () => {
     const state = start(4);
     expect(sameState(state, expandProducers(graph, state, at(4, 2)))).toBe(true); // already expanded
     expect(sameState(state, expandProducers(graph, state, at(3, 2)))).toBe(false);
-    expect(sameState(state, collapseOperand(state, at(4, 2)))).toBe(true); // not on an operand
+    expect(sameState(state, collapseOperand(graph, state, at(4, 2)))).toBe(true); // not on an operand
   });
 });
 
@@ -340,14 +341,14 @@ describe('hide', () => {
   const expanded = () => expandProducers(graph, start(4), at(3, 2));
 
   it('sends a node to a gap, with what is reached only through it', () => {
-    const hidden = hideNode(expanded(), at(3, 2));
+    const hidden = hideNode(graph, expanded(), at(3, 2));
     expect(visibleLines(expanded())).toEqual([1, 2, 3, 4, 5]);
     expect(visibleLines(hidden)).toEqual([1, 4, 5]); // %0 is still a direct producer
     expect(sameState(hidden, expanded())).toBe(false);
   });
 
   it('shows the node again when an expansion reaches it', () => {
-    const hidden = hideNode(expanded(), at(3, 2));
+    const hidden = hideNode(graph, expanded(), at(3, 2));
     const again = expandProducers(graph, hidden, at(4, 2)); // the focus's producers include %2
     expect(visibleLines(again)).toEqual([1, 2, 3, 4, 5]);
     expect(again.hidden.size).toBe(0);
@@ -355,11 +356,11 @@ describe('hide', () => {
 
   it('never hides the focus', () => {
     const state = expanded();
-    expect(hideNode(state, at(4, 2))).toBe(state);
+    expect(hideNode(graph, state, at(4, 2))).toBe(state);
   });
 
   it('is cleared by Reset View and kept through a source edit', () => {
-    const hidden = hideNode(expanded(), at(3, 2));
+    const hidden = hideNode(graph, expanded(), at(3, 2));
     expect(resetView(graph, hidden).hidden.size).toBe(0);
     const edited = buildGraph(['// note', ...TEXT].join('\n'));
     const moved = rebaseState(graph, edited, hidden)!;

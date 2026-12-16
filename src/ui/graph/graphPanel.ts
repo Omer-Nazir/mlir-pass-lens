@@ -5,6 +5,7 @@ import {
   type CodeColors,
   type ExportRequest,
   type ToWebview,
+  type ViewAction,
   parseFromWebview,
 } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
@@ -101,6 +102,8 @@ export class GraphPanel implements vscode.Disposable {
           void this.command(message.id, { kind: 'toggle', way: message.way });
         } else if (message?.type === 'act') {
           void this.command(message.id, { kind: message.action });
+        } else if (message?.type === 'view') {
+          void this.viewCommand(message.action);
         } else if (message?.type === 'levels') {
           const { way, levels } = message;
           void this.command(message.id, { kind: 'levels', way, levels });
@@ -161,6 +164,11 @@ export class GraphPanel implements vscode.Disposable {
   /** A node's arrow or menu was used: change the view, which then redraws the graph. */
   private async command(id: string, command: NodeCommand): Promise<void> {
     await this.afterChange(() => this.navigation.nodeCommand(this.view, id, command));
+  }
+
+  /** Changes the view as a whole, from a menu or the graph's title bar. */
+  viewCommand(action: ViewAction): Promise<void> {
+    return this.afterChange(() => this.navigation.viewCommand(this.view, action));
   }
 
   /** Undo or redo in the view, from the graph. */
@@ -250,7 +258,8 @@ export class GraphPanel implements vscode.Disposable {
     if (this.guarded) {
       // Nothing will be drawn to export.
       this.exporting?.fail(NOT_DRAWN);
-      this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT });
+      const hasFocus = this.view.state.focus !== undefined;
+      this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT, hasFocus });
     } else {
       const model = graphModel(this.view.graph, this.view.state);
       this.send({ type: 'show', model, selection: this.selection() });

@@ -25,7 +25,7 @@ feature does is in [README.md](README.md) and [docs/tutorial.md](docs/tutorial.m
   the dumps and `core/passes/analyzeDumps.ts` makes the pass entries and phases.
 - **Navigate:** `ui/nav/navigation.ts` opens a `NavView`: a graph (`GraphCache`), an
   immutable `NavState` and its undo history. The state holds only the focus and earlier
-  foci, expansion points, the trace, and hidden and opened ops; `visibleNodes` derives
+  foci, expansion points, the trace, and hidden, opened and pinned ops; `visibleNodes` derives
   what is shown.
 - **Change a view:** an action in `core/nav/actions.ts` takes a state and returns a new
   one. `Navigation.run` applies it, then updates folds, decorations and the graph.

@@ -210,8 +210,10 @@ function appendMenu(
             : step.direction === 'region'
               ? '⊞'
               : step.direction === 'anchor'
-                ? '⋯ earlier focus ⋯'
-                : '⋯ trace ⋯';
+                ? '⋯ not connected ⋯'
+                : step.direction === 'pin'
+                  ? '⋯ pinned ⋯'
+                  : '⋯ trace ⋯';
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);

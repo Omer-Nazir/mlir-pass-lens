@@ -649,16 +649,56 @@ export async function run(): Promise<void> {
   const drawn = () => graphModel(wholeView.graph, wholeView.state).nodes.map((n) => n.label);
   const everything = wholeView.graph.structure.ops.length + 2; // and the function's two arguments
   for (let i = 0; i < 50 && drawn().length === 0; i++) await settle();
-  assert.equal(drawn().length, everything, 'every op and argument is in the graph');
+  assert.equal(
+    drawn().length,
+    everything,
+    'every op and argument is in the graph: no op in the function has a region',
+  );
   assert.equal(wholeView.history.canUndo, false, 'drawing it is no change to undo');
-  // Its first focus narrows it to the op's neighbours; undo draws everything again.
+  // A focus keeps it all; Show Only Focus leaves the op, and undo draws everything again.
   const mulfNode = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
     n.label.startsWith('%1 = '),
   )!;
   await api.navigation.nodeCommand(wholeView, mulfNode.id, { kind: 'focusHere' });
-  assert.ok(drawn().length < everything && drawn().includes(mulfNode.label), drawn().join());
+  assert.equal(drawn().length, everything, 'nothing goes with the first focus');
+  await api.navigation.viewCommand(wholeView, 'showOnlyFocus');
+  assert.deepEqual(drawn(), [mulfNode.label]);
+  await api.navigation.stepHistory(wholeView, 'undo');
   await api.navigation.stepHistory(wholeView, 'undo');
   assert.equal(drawn().length, everything, 'the whole graph again');
+  // Read through a function: an assertion would narrow the property for the rest of the test.
+  const wholeFocus = () => wholeView.state.focus?.value?.name;
+  // Pinned, the op stays when the focus moves away, and after Unfocus and the next focus.
+  await api.navigation.nodeCommand(wholeView, mulfNode.id, { kind: 'pin' });
+  const unused = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
+    n.label.startsWith('%unused'),
+  )!;
+  await api.navigation.nodeCommand(wholeView, unused.id, { kind: 'focusHere' });
+  await api.navigation.viewCommand(wholeView, 'showOnlyFocus');
+  assert.deepEqual(drawn(), [unused.label, mulfNode.label]);
+  // After each, the graph takes the keyboard back, which the next command needs.
+  // The graph's title bar: everything around the focus. Unfocus works from the graph and the view.
+  await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+  await vscode.commands.executeCommand('mlirPassLens.unfocus');
+  await settle();
+  assert.equal(wholeFocus(), undefined);
+  assert.deepEqual(drawn(), [unused.label, mulfNode.label], 'Unfocus keeps what is shown');
+  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+  await settle();
+  await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
+  await settle();
+  assert.equal(drawn().length, everything, 'everything around the focus');
+  assert.equal(wholeFocus(), '%unused', 'the focus stays');
+  await vscode.commands.executeCommand('mlirPassLens.unfocus');
+  await settle();
+  assert.equal(wholeFocus(), undefined, 'unfocused from the graph');
+  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+  await settle();
+  assert.equal(wholeFocus(), '%unused', 'undone');
+  await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
+  await vscode.commands.executeCommand('mlirPassLens.unfocus', wholeView.uri);
+  assert.equal(wholeFocus(), undefined, 'unfocused from the view');
+  assert.equal(wholeView.state.pinned.size, 1, 'still pinned');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 

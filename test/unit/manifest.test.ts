@@ -142,9 +142,12 @@ describe('package.json contributions', () => {
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
   });
 
-  it("puts the graph's exports in one menu in its title bar", () => {
+  it('puts Show Whole Graph and one menu of exports in the title bar of a graph', () => {
     const titleBar = menus['editor/title']!.filter((m) => m.when?.includes('mlirPassLens.graph'));
-    expect(titleBar.map((m) => m.submenu)).toEqual(['mlirPassLens.graphExport']);
+    expect(titleBar.map((m) => m.command ?? m.submenu)).toEqual([
+      'mlirPassLens.showWholeGraph',
+      'mlirPassLens.graphExport',
+    ]);
     expect(menus['mlirPassLens.graphExport']!.map((m) => m.command).sort()).toEqual(
       [...ids].filter((id) => /\.(save|copy)Graph/.test(id)).sort(),
     );
@@ -208,6 +211,13 @@ describe('package.json contributions', () => {
       (m) => m.command === 'mlirPassLens.viewAsGraph',
     );
     for (const m of graph) expect(m.when).not.toContain('hasFocus');
+  });
+
+  it('keeps Show All IR in the title bar of a collapsed view after Unfocus', () => {
+    const titleBar = menus['editor/title'] as Contribution[];
+    const showAll = titleBar.find((m) => m.command === 'mlirPassLens.showAllIr');
+    expect(showAll?.when).toContain('irCollapsed');
+    expect(showAll?.when).not.toContain('hasFocus');
   });
 
   it('uses the mlirPassLens prefix for views', () => {

@@ -14,6 +14,7 @@ import {
   expandConsumers,
   expandProducers,
   focusHere,
+  focusOnly,
   focusOfTarget,
   hideNode,
   openRegion,
@@ -30,6 +31,11 @@ import {
   expandLevels,
   showLevels,
   wholeGraph,
+  pinNode,
+  pinsAlone,
+  unfocus,
+  unpinAll,
+  unpinNode,
 } from '../../core/nav/actions';
 import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
@@ -59,7 +65,7 @@ import { GapFolds } from './gapFolds';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
 import { type HoverPosition, hoverPosition, type LevelsLink, navHover } from './navHover';
-import type { NodeAction } from '../../core/graph/graphMessages';
+import type { NodeAction, ViewAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 import { SavedViews } from './savedViews';
@@ -88,13 +94,21 @@ const actions: Record<string, Action> = {
   expandProducers: (v, t) => expandProducers(v.graph, v.state, t),
   expandOperand: (v, t) => (t.operand ? expandProducers(v.graph, v.state, t) : undefined),
   expandConsumers: (v, t) => expandConsumers(v.graph, v.state, t),
-  collapseProducers: (v, t) => collapseProducers(v.state, t),
-  collapseOperand: (v, t) => collapseOperand(v.state, t),
+  collapseProducers: (v, t) => collapseProducers(v.graph, v.state, t),
+  collapseOperand: (v, t) => collapseOperand(v.graph, v.state, t),
   collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
   focusHere: focusAction,
-  hide: (v, t) => hideNode(v.state, t),
+  hide: (v, t) => hideNode(v.graph, v.state, t),
   openRegion: (v, t) => openRegion(v.state, t),
   closeRegion: (v, t) => closeRegion(v.graph, v.state, t),
+};
+
+/** The actions on a view as a whole, from its graph's menus. */
+const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
+  showWholeGraph: (v) => wholeGraph(v.graph, v.state),
+  showOnlyFocus: (v) => focusOnly(v.state),
+  unfocus: (v) => unfocus(v.graph, v.state),
+  unpinAll: (v) => unpinAll(v.state),
 };
 
 /** What the graph does to one of its nodes: its badge, its Levels menu, or another menu action. */
@@ -599,6 +613,7 @@ export class Navigation implements vscode.Disposable {
     const items = [
       { label: 'Undo', command: 'mlirPassLens.undo', enabled: view.history.canUndo },
       { label: 'Redo', command: 'mlirPassLens.redo', enabled: view.history.canRedo },
+      { label: 'Unfocus', command: 'mlirPassLens.unfocus', enabled: true },
       { label: 'Reset View', command: 'mlirPassLens.resetView', enabled: true },
       view.collapsed
         ? { label: 'Show All IR', command: 'mlirPassLens.showAllIr', enabled: true }
@@ -975,9 +990,18 @@ export class Navigation implements vscode.Disposable {
         return this.traceToFocus(from);
       case 'clearTrace':
         return this.run(view, () => ({ state: clearTrace(view.state) }));
+      case 'pin':
+        return this.runAction(view, (v, t) => pinNode(v.graph, v.state, t), from);
+      case 'unpin':
+        return this.runAction(view, (v, t) => unpinNode(v.state, t), from);
       default:
         return this.runAction(view, actions[command.kind]!, from);
     }
+  }
+
+  /** Runs an action on a view as a whole, from its graph's menus. */
+  viewCommand(view: NavView, action: ViewAction): Promise<void> {
+    return this.run(view, () => ({ state: viewActions[action](view) }));
   }
 
   /**
@@ -1063,7 +1087,11 @@ export class Navigation implements vscode.Disposable {
   run(view: NavView, compute: () => Change | undefined): Promise<void> {
     return this.enqueue(view, async () => {
       const change = compute();
-      if (change && !sameState(change.state, view.state)) await this.applyUpdate(view, change);
+      if (!change || sameState(change.state, view.state)) return;
+      // An undo, or a state on a new graph, is taken as it is.
+      const state =
+        (change.record ?? true) ? pinsAlone(view.graph, view.state, change.state) : change.state;
+      await this.applyUpdate(view, { ...change, state });
     });
   }
 

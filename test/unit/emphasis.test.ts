@@ -129,7 +129,7 @@ describe('a selection', () => {
 
   it('stays while its node is shown, or never was', () => {
     const selection = { id: key(1), direct: false };
-    const hidden = hideNode(state, targetAt(graph, 4, 2)!); // %2
+    const hidden = hideNode(graph, state, targetAt(graph, 4, 2)!); // %2
     expect(keptSelection(graph, state, hidden, selection)).toBe(selection);
     expect(keptSelection(graph, state, hidden, { id: key(4), direct: false })).toBeUndefined();
     const beyond = { id: key(2), direct: false };
