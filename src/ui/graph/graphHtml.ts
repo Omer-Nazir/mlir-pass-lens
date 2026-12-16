@@ -41,8 +41,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph { display: block; width: 100vw; height: 100vh; cursor: grab; user-select: none; }
 #graph.dragging { cursor: grabbing; }
 #graph text { font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); white-space: pre; }
-#graph .node { cursor: pointer; }
-#graph.dragging .node { cursor: grabbing; }
+#graph .node, #graph .bound { cursor: pointer; }
+#graph.dragging .node, #graph.dragging .bound { cursor: grabbing; }
 #graph .label { fill: var(--vscode-editor-foreground); }
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }

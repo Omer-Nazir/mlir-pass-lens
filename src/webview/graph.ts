@@ -13,7 +13,7 @@ import { copyPng } from './copyPng';
 import { exportColors } from './exportColors';
 import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
-import { type Box, type Layout, layoutGraph } from './layout';
+import { type BoundName, type Box, type Layout, layoutGraph } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
 import { menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
@@ -35,7 +35,7 @@ import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
 import { clicked, neighbourhood, type Selection } from '../core/nav/selection';
 import { animate } from './transitions';
-import { tooltipText, wayTooltip } from './tooltipText';
+import { boundTooltip, tooltipText, wayTooltip } from './tooltipText';
 
 declare function acquireVsCodeApi(): {
   postMessage(message: FromWebview): void;
@@ -278,10 +278,17 @@ function wayAt(target: EventTarget | null): BadgeWay | undefined {
   return way === 'producers' || way === 'consumers' ? way : undefined;
 }
 
-/** The shown node an element belongs to, if any. */
+/** The loop's start, step or end an element names, if any. */
+function boundAt(target: EventTarget | null): BoundName | undefined {
+  const element = target instanceof Element ? target.closest('.bound') : null;
+  const edge = element instanceof SVGElement ? Number(element.dataset['edge']) : undefined;
+  return edge === undefined ? undefined : shown?.layout.bounds.find((b) => b.edge === edge);
+}
+
+/** The shown node an element belongs to, if any; for a loop's start, step or end, its value's. */
 function nodeAt(target: EventTarget | null): GraphNode | undefined {
   const element = target instanceof Element ? target.closest('.node') : null;
-  const id = element instanceof SVGElement ? element.dataset['id'] : undefined;
+  const id = element instanceof SVGElement ? element.dataset['id'] : boundAt(target)?.node;
   return id === undefined ? undefined : shown?.model.nodes.find((n) => n.id === id);
 }
 
@@ -308,7 +315,9 @@ svg.addEventListener('pointermove', (e) => {
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
   if (!node) return tooltip.hide();
   const way = wayAt(e.target);
-  tooltip.show(way ? wayTooltip(node, way) : tooltipText(node), e.clientX, e.clientY);
+  const bound = boundAt(e.target);
+  const text = way ? wayTooltip(node, way) : bound ? boundTooltip(bound, node) : tooltipText(node);
+  tooltip.show(text, e.clientX, e.clientY);
 });
 // A node's own menu, not the page's.
 svg.addEventListener('contextmenu', (e) => {

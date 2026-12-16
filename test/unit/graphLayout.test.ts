@@ -708,6 +708,19 @@ describe('layoutGraph', () => {
     }
   });
 
+  it('gives each start, step and end the node of the value it is set to', async () => {
+    const { layout, id } = await nested();
+    const set = (loop: string) =>
+      Object.fromEntries(
+        layout.bounds.filter((b) => b.box === id(loop)).map((b) => [b.role, [b.value, b.node]]),
+      );
+    const c0 = ['%c0', id('%c0 = arith.constant')];
+    const c1 = ['%c1', id('%c1 = arith.constant')];
+    // The two loops share their start and step.
+    expect(set('%r = scf.for')).toEqual({ start: c0, step: c1, end: ['%rows', id('%rows')] });
+    expect(set('%row = scf.for')).toEqual({ start: c0, step: c1, end: ['%cols', id('%cols')] });
+  });
+
   it('names no start, step or end of a loop drawn without its variable: its lines end at its box', async () => {
     const { layout, id } = await nested((graph, state) => {
       const value = graph.values.find((v) => v.name === '%i')!;

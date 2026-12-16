@@ -30,6 +30,15 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
       else name.style.removeProperty('fill');
     }
   }
+  // A loop's start, step or end shows the colour of the value it is set to.
+  for (const bound of layer.querySelectorAll<SVGGElement>('.bound')) {
+    const id = bound.dataset['node'] ?? '';
+    const mark = hood.marks.get(id);
+    const name = bound.querySelector<SVGTextElement>('.junction-name');
+    if (id === hood.focus) name?.style.setProperty('fill', FOCUS_FOREGROUND);
+    else if (mark) name?.style.setProperty('fill', nodeColors(mark, theme).foreground);
+    else name?.style.removeProperty('fill');
+  }
   // A section's header shows its box's colour, as the box's own header does.
   for (const section of layer.querySelectorAll<SVGGElement>('.section')) {
     const owner = section.dataset['owner'];

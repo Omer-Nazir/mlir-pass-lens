@@ -153,6 +153,9 @@ In the graph:
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
+- In an open `scf.for`, `start`, `step` and `end` stand for the values they are
+  set to. Hover one to read which value (`step = %c1`); click, double-click or
+  right-click it as you would that value's node.
 - Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
   _Hide_ and the region actions.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ close or open the regions

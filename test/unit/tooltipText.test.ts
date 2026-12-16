@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphNode } from '../../src/core/graph/graphModel';
-import { tooltipText, wayTooltip } from '../../src/webview/tooltipText';
+import { boundTooltip, tooltipText, wayTooltip } from '../../src/webview/tooltipText';
 
 /** Not marked in the navigation view, so nothing about the focus. */
 const PLAIN = {
@@ -11,6 +11,19 @@ const PLAIN = {
 
 const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
   tooltipText({ summary: 'op', types: [], tint, loopLevels, pinned: false });
+
+describe('boundTooltip', () => {
+  it("says which value a loop's start, step or end is, then shows its node's tooltip", () => {
+    const node = {
+      ...PLAIN,
+      summary: '%c1 = arith.constant 1 : index',
+      types: [{ name: '%c1', type: 'index' }],
+    };
+    expect(boundTooltip({ role: 'step', value: '%c1' }, node)).toBe(
+      `step = %c1\n\n${tooltipText(node)}`,
+    );
+  });
+});
 
 describe('tooltipText', () => {
   it('shows the summary, then each known type on its own line', () => {
