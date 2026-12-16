@@ -104,6 +104,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- _Trace to Focus_ connects an inner loop and the loop around it whichever is
+  the focus, and likewise any op and a region op around it. Before, with the
+  outer loop as the focus, it found no direct path; with the inner one, the
+  ops between the two faded as if they were off the trace
+  ([#60](https://github.com/omernazir-10xe/mlir-pass-lens/issues/60)).
 - Closing a region hides everything in it. Ops shown from an earlier focus
   inside it stayed; a trace that goes into it is cleared now
   ([#58](https://github.com/omernazir-10xe/mlir-pass-lens/issues/58)).

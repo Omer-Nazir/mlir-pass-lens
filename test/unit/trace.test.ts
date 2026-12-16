@@ -9,9 +9,10 @@ import {
   targetAt,
   traceOptions,
 } from '../../src/core/nav/actions';
-import { type Node, nodeLabel } from '../../src/core/nav/dataflow';
+import { type Node, nodeKey, nodeLabel, nodeOfValue } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState, traceOf, visibleNodes } from '../../src/core/nav/navState';
+import { computeTrace } from '../../src/core/nav/trace';
 import { buildGraph } from '../../src/core/ssa/graph';
 import { FIXTURES } from './fixture';
 
@@ -65,6 +66,80 @@ describe('directed trace', () => {
     const visible = [...visibleNodes(graph, state).values()].filter((n) => n.kind === 'op');
     expect(visible.map((n) => (n.kind === 'op' ? n.op.startLine : 0))).toContain(8);
   });
+});
+
+describe('directed trace across a region', () => {
+  const loop = buildGraph(readFileSync(join(FIXTURES, 'nav/loop.mlir'), 'utf8'));
+  const named = (name: string) => nodeOfValue(loop.values.find((v) => v.name === name)!);
+  const trace = (focus: Node, target: Node) => {
+    const found = traceOptions(
+      loop,
+      initialState(loop, { node: focus, value: undefined }),
+      target,
+      true,
+    );
+    if (found.kind !== 'directed') throw new Error(`expected a directed trace, got ${found.kind}`);
+    return traceOf(loop, found.state)!;
+  };
+  const steps = (focus: Node, target: Node) =>
+    trace(focus, target).chain.map((s) => [s.direction, nodeLabel(loop, s.node)]);
+  const traced = (focus: Node, target: Node) =>
+    [...trace(focus, target).nodes.values()].map((n) => nodeLabel(loop, n)).sort();
+
+  it('connects an inner loop and the loop around it, whichever is the focus', () => {
+    const outer = named('%r#0');
+    const inner = named('%in');
+    expect(steps(inner, outer)).toEqual([
+      [undefined, '%in'],
+      ['consumer', '%next'],
+      ['consumer', 'scf.yield'],
+      ['consumer', '%r#0'],
+    ]);
+    expect(steps(outer, inner)).toEqual([
+      [undefined, '%r#0'],
+      ['producer', 'scf.yield'],
+      ['producer', '%next'],
+      ['producer', '%in'],
+    ]);
+    expect(traced(outer, inner)).toEqual(traced(inner, outer));
+    expect(traced(outer, inner)).toEqual(
+      expect.arrayContaining(['%in', '%next', 'scf.yield', '%r#0']),
+    );
+  });
+
+  it('connects a loop argument and its initial value, whichever is the focus', () => {
+    expect(steps(named('%acc'), named('%init'))).toEqual([
+      [undefined, '%acc'],
+      ['producer', '%init'],
+    ]);
+    expect(steps(named('%init'), named('%acc'))).toEqual([
+      [undefined, '%init'],
+      ['consumer', '%acc'],
+    ]);
+  });
+
+  it.each(['loop', 'memory', 'trace', 'generic'])(
+    'finds a path from both ends or neither, with its chain on the trace (%s.mlir)',
+    (name) => {
+      const g = buildGraph(readFileSync(join(FIXTURES, `nav/${name}.mlir`), 'utf8'));
+      const nodes = new Map<string, Node>();
+      for (const op of g.structure.ops) nodes.set(`op:${op.id}`, { kind: 'op', op });
+      for (const value of g.values) nodes.set(nodeKey(nodeOfValue(value)), nodeOfValue(value));
+      for (const focus of nodes.values()) {
+        for (const target of nodes.values()) {
+          if (focus === target) continue;
+          const found = computeTrace(g, focus, { kind: 'directed', target });
+          const back = computeTrace(g, target, { kind: 'directed', target: focus });
+          expect(found === undefined).toBe(back === undefined);
+          if (!found) continue;
+          const ends = [found.chain[0]!, found.chain[found.chain.length - 1]!];
+          expect(ends.map((s) => nodeKey(s.node))).toEqual([nodeKey(focus), nodeKey(target)]);
+          for (const step of found.chain) expect(found.nodes.has(nodeKey(step.node))).toBe(true);
+          expect(found.more).toBe(found.nodes.size - found.chain.length);
+        }
+      }
+    },
+  );
 });
 
 describe('common source and meeting point', () => {

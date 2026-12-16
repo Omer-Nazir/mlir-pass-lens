@@ -186,25 +186,44 @@ export function computeTrace(graph: SsaGraph, focus: Node, spec: TraceSpec): Tra
 }
 
 /**
- * Every op on every path between the focus and a producer or consumer of
- * it: reachable forward from the upstream end and backward from the
- * downstream end. No path enumeration.
+ * Every op on every path between the focus and the target, along the data
+ * one way. Walked from the focus first, then from the target: a producer walk
+ * stays out of regions that a consumer walk leaves (an inner loop's result to
+ * the outer loop's), and a consumer walk does not enter those a producer walk
+ * leaves (`%acc` to `%init`), so a path can show from one end only.
  */
 function directed(graph: SsaGraph, focus: Node, target: Node): Trace | undefined {
   const producers: Neighbours = (n) => producerNeighbours(graph, n);
   const consumers: Neighbours = (n) => consumerNeighbours(graph, n);
-  const key = nodeKey(target);
-  let toward = search(focus, producers);
-  let direction: 'producer' | 'consumer' = 'producer';
-  if (!toward.distance.has(key)) {
-    toward = search(focus, consumers);
-    direction = 'consumer';
-    if (!toward.distance.has(key)) return undefined;
+  for (const [from, to] of [
+    [focus, target],
+    [target, focus],
+  ] as const) {
+    for (const neighbours of [producers, consumers]) {
+      const found = search(from, neighbours);
+      if (!found.distance.has(nodeKey(to))) continue;
+      const path = pathTo(found, to);
+      // Up from the focus, or down from the target: the target is the producer.
+      const direction = (neighbours === producers) === (from === focus) ? 'producer' : 'consumer';
+      const chain = chainOf(from === focus ? path : path.reverse(), direction);
+      const nodes = leadingTo(found, to, neighbours);
+      return { nodes, chain, more: nodes.size - chain.length, candidates: [] };
+    }
   }
-  const fromTarget = search(target, direction === 'producer' ? consumers : producers);
-  const nodes = new Map([...toward.nodes].filter(([k]) => fromTarget.distance.has(k)));
-  const chain = chainOf(pathTo(toward, target), direction);
-  return { nodes, chain, more: nodes.size - chain.length, candidates: [] };
+  return undefined;
+}
+
+/** The nodes of a search with a way on to `to`, by the edges the search took. No path enumeration. */
+function leadingTo(found: Search, to: Node, neighbours: Neighbours): Map<string, Node> {
+  const before = new Map<string, Node[]>();
+  for (const node of found.nodes.values()) {
+    for (const next of neighbours(node)) {
+      const list = before.get(nodeKey(next));
+      if (list) list.push(node);
+      else before.set(nodeKey(next), [node]);
+    }
+  }
+  return search(to, (n) => before.get(nodeKey(n)) ?? []).nodes;
 }
 
 /** Constants (ops with no operands) and function or entry-block arguments. */
