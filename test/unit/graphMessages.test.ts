@@ -23,7 +23,16 @@ const MODEL: GraphModel = {
       sections: undefined,
     },
   ],
-  edges: [{ source: 'arg:0', target: 'op:1', kind: 'use', value: '%a', operand: undefined }],
+  edges: [
+    {
+      source: 'arg:0',
+      target: 'op:1',
+      kind: 'use',
+      value: '%a',
+      operand: undefined,
+      bound: undefined,
+    },
+  ],
 };
 
 const SELECTION = { id: 'op:3', direct: false };
@@ -39,6 +48,12 @@ describe('graph messages', () => {
       JSON.stringify({ type: 'show', model: MODEL, selection: SELECTION }),
     );
     expect(parseToWebview(json)?.type).toBe('show');
+  });
+
+  it('accepts an edge that is a start, step or end of a loop', () => {
+    const edge = { ...MODEL.edges[0]!, bound: { role: 'step' as const, variable: 'arg:4' } };
+    const model = { ...MODEL, edges: [edge] };
+    expect(parseToWebview({ type: 'show', model, selection: SELECTION })).toMatchObject({ model });
   });
 
   it('accepts a selection, of no node where there is no focus', () => {
@@ -88,6 +103,10 @@ describe('graph messages', () => {
       { type: 'show', model: { nodes: [{ ...node, expanded: 'producers' }], edges: [] } },
       { type: 'show', model: { nodes: [{ ...node, region: 'ajar' }], edges: [] } },
       { type: 'show', model: { nodes: [], edges: [{ source: 'a', target: 'b', kind: 'x' }] } },
+      {
+        type: 'show',
+        model: { nodes: [], edges: [{ ...MODEL.edges[0], bound: { role: 'init' } }] },
+      },
     ]) {
       expect(parseToWebview(bad)).toBeUndefined();
       if (typeof bad === 'object' && bad && 'model' in bad)

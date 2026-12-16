@@ -3,12 +3,14 @@ import {
   expandLevels,
   expandProducers,
   expandConsumers,
+  openRegion,
   targetAt,
 } from '../../src/core/nav/actions';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { graphModel, type GraphModel } from '../../src/core/graph/graphModel';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
+import { fixtureBytes } from './fixture';
 
 function setup(lines: string[], line: number, column: number) {
   const graph = buildGraph(lines.join('\n'));
@@ -207,5 +209,80 @@ describe('graphModel', () => {
     expect(focus).toMatchObject({ label: '%c = arith.constant', ways: ['consumers'] });
     expect(model.edges.filter((e) => e.target === focus.id)).toEqual([]);
     expect(edgesOf(model)).toEqual(['%c = arith.constant -> %0 = arith.negf (use)']);
+  });
+
+  const LOOP = [
+    'func.func @f(%t: tensor<?xf32>, %init: f32, %n: index) -> f32 {', // 0
+    '  %c1 = arith.constant 1 : index', // 1
+    '  %r = scf.for %i = %c1 to %n step %c1 iter_args(%acc = %init) -> (f32) {', // 2
+    '    %e = tensor.extract %t[%i] : tensor<?xf32>', // 3
+    '    %next = arith.addf %acc, %e : f32', // 4
+    '    scf.yield %next : f32', // 5
+    '  }', // 6
+    '  return %r : f32', // 7
+    '}', // 8
+  ];
+  const boundsOf = (model: GraphModel) => {
+    const label = (id: string | undefined) => model.nodes.find((n) => n.id === id)?.label;
+    return model.edges.flatMap((e) =>
+      e.bound
+        ? [[e.value, e.bound.role, label(e.target), label(e.bound.variable)].join(' | ')]
+        : [],
+    );
+  };
+
+  it("says which operand is an open loop's start, step and end, and joins them to its variable", () => {
+    const { graph, state } = setup(LOOP, 2, 3);
+    const closed = all(graph, state, 'producers');
+    // Closed, they are operands as any other: one arrow for %c1, used twice.
+    const before = graphModel(graph, closed);
+    expect(boundsOf(before)).toEqual([]);
+    expect(before.edges.filter((e) => e.value === '%c1')).toHaveLength(1);
+    const model = graphModel(graph, openRegion(closed, targetAt(graph, 2, 3)!));
+    // %c1 is both the start and the step: a line for each.
+    expect(boundsOf(model)).toEqual([
+      '%c1 | start | %r = scf.for | %i',
+      '%n | end | %r = scf.for | %i',
+      '%c1 | step | %r = scf.for | %i',
+    ]);
+    expect(model.edges.filter((e) => e.value === '%c1')).toHaveLength(2);
+  });
+
+  it('names no start, step or end of a loop drawn around the focus without its variable', () => {
+    const graph = buildGraph(fixtureBytes('nav/loop.mlir').toString());
+    const inner = graph.structure.ops.filter((o) => o.name === 'scf.for')[1]!;
+    const state = initialState(graph, focusAt(graph, inner.startLine, 5)!);
+    const target = targetAt(graph, inner.startLine, 5)!;
+    const model = graphModel(graph, openRegion(all(graph, state, 'consumers'), target));
+    const labels = model.nodes.map((n) => n.label);
+    expect(labels).toContain('%r:2 = scf.for');
+    expect(labels).not.toContain('%i');
+    expect(boundsOf(model).filter((b) => !b.includes('| %in = scf.for |'))).toEqual([]);
+    expect(boundsOf(model)).toHaveLength(3);
+    expect(edgesOf(model)).toContain('%lb -> %r:2 = scf.for (use)');
+  });
+
+  it('reads the start, step and end of a loop in the generic form', () => {
+    const GENERIC = [
+      'func.func @f(%lb: index, %ub: index, %st: index) {', // 0
+      '  "scf.for"(%lb, %ub, %st) ({', // 1
+      '  ^bb0(%i: index):', // 2
+      '    "test.use"(%i) : (index) -> ()', // 3
+      '    "scf.yield"() : () -> ()', // 4
+      '  }) : (index, index, index) -> ()', // 5
+      '  return', // 6
+      '}', // 7
+    ];
+    const { graph, state } = setup(GENERIC, 1, 4);
+    const open = openRegion(all(graph, state, 'producers'), targetAt(graph, 1, 4)!);
+    expect(
+      boundsOf(graphModel(graph, open))
+        .map((b) => b.split(' | '))
+        .map(([v, r, , i]) => [v, r, i]),
+    ).toEqual([
+      ['%lb', 'start', '%i'],
+      ['%ub', 'end', '%i'],
+      ['%st', 'step', '%i'],
+    ]);
   });
 });

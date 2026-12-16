@@ -28,6 +28,27 @@ const NODES = [
 ];
 
 describe('neighbourhood', () => {
+  it("colours a loop's start, step and end for the loop and for the variable they join into", () => {
+    const edges = [
+      { source: 'lb', target: 'loop', bound: { role: 'start' as const, variable: 'i' } },
+      { source: 'init', target: 'loop' },
+      { source: 'i', target: 'use' },
+    ];
+    const marked = (id: string) => {
+      const { marks, edges: linked } = neighbourhood([], edges, { id, direct: false });
+      return { marks: Object.fromEntries(marks), linked: [...linked] };
+    };
+    expect(marked('i')).toEqual({
+      marks: {
+        i: { role: 'selected' },
+        lb: { role: 'producer', level: 1 },
+        use: { role: 'consumer', level: 1 },
+      },
+      linked: [0, 2],
+    });
+    expect(marked('loop').linked).toEqual([0, 1]);
+  });
+
   it('marks every producer, consumer and loop node of the selected focus at its level', () => {
     const { marks, edges, focus } = neighbourhood(NODES, EDGES, { id: 'c', direct: false });
     expect(Object.fromEntries(marks)).toEqual({
