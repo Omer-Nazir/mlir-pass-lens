@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { appendFile, copyFile, readFile, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { saveState } from '../../src/core/nav/savedState';
@@ -11,11 +11,15 @@ const settle = (ms = 500) => new Promise((resolve) => setTimeout(resolve, ms));
 interface Before {
   tabs: string[][];
   dump: string;
+  other: string;
   diff: string[];
   view: string;
   shown: string[];
   cursor: number;
 }
+
+/** Where the other dump's tab is. */
+const OTHER_TAB = 5;
 
 const RUN_KEY = 'run';
 const BEFORE_KEY = 'before';
@@ -23,8 +27,8 @@ const BEFORE_KEY = 'before';
 /**
  * A window reload keeps the extension's editors. This runs each time the
  * window opens: it opens the editors, checks they came back after a reload,
- * then changes the dump and checks after another reload that its old tabs
- * don't show the new one. runReload.ts reads the result.
+ * then changes one dump and checks after another reload that its old tabs
+ * don't show the new one, and those of the other dump still show theirs. runReload.ts reads the result.
  */
 export async function run(state: vscode.Memento): Promise<void> {
   const steps = [openEditors, checkEditors, checkChangedDump];
@@ -50,7 +54,14 @@ async function activated(): Promise<ExtensionApi> {
   return found.activate();
 }
 
-const dumpFile = () => join(vscode.workspace.workspaceFolders![0]!.uri.fsPath, 'follow.mlir');
+const inWorkspace = (path: string) => join(vscode.workspace.workspaceFolders![0]!.uri.fsPath, path);
+const dumpFile = () => inWorkspace('follow.mlir');
+/** A second open dump, with the same name. */
+const otherFile = () => inWorkspace('other/follow.mlir');
+/** A third one, deleted before the window reloads. */
+const goneFile = () => inWorkspace('gone.mlir');
+
+const openPaths = (api: ExtensionApi) => api.session.sources.map((s) => s.source.path);
 
 /** The tabs of each group, the active one marked. */
 const tabs = () =>
@@ -92,11 +103,16 @@ async function openTab(group: 'First' | 'Second', index: number): Promise<void> 
 async function openEditors(state: vscode.Memento): Promise<void> {
   const api = await activated();
   const fixtures = join(__dirname, '../../../test/fixtures');
-  await copyFile(join(fixtures, 'single/follow.mlir'), dumpFile());
-  await vscode.commands.executeCommand('mlirPassLens.openDumpFile', vscode.Uri.file(dumpFile()));
-  const passItem = (pass: string) => ({
+  await mkdir(join(otherFile(), '..'));
+  for (const path of [dumpFile(), goneFile(), otherFile()]) {
+    await copyFile(join(fixtures, 'single/follow.mlir'), path);
+    await vscode.commands.executeCommand('mlirPassLens.openDumpFile', vscode.Uri.file(path));
+  }
+  assert.deepEqual(openPaths(api), [dumpFile(), goneFile(), otherFile()]);
+  await rm(goneFile());
+  const passItem = (pass: string, source = 0) => ({
     kind: 'entry',
-    entry: api.session.entries.find((e) => e.primary.header.passArg === pass)!,
+    entry: api.session.sources[source]!.entries.find((e) => e.primary.header.passArg === pass)!,
     dimmed: false,
   });
   // A dump, a diff, and a view of the dump.
@@ -106,6 +122,10 @@ async function openEditors(state: vscode.Memento): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.diffWithPrevious', passItem('canonicalize'));
   await vscode.commands.executeCommand('workbench.action.keepEditor');
   const diff = await diffTexts();
+  // A pass of the other dump: the tab ends up last, as the next ones open before it.
+  await vscode.commands.executeCommand('mlirPassLens.openPass', passItem('fold', 2));
+  await vscode.commands.executeCommand('workbench.action.keepEditor');
+  const other = vscode.window.activeTextEditor!.document.getText();
   const mulf = dump
     .getText()
     .split('\n')
@@ -128,12 +148,13 @@ async function openEditors(state: vscode.Memento): Promise<void> {
   const before: Before = {
     tabs: tabs(),
     dump: dump.getText(),
+    other,
     diff,
     view: viewState(api),
     shown,
     cursor: view.selection.active.line,
   };
-  assert.equal(before.tabs.flat().length, 6, JSON.stringify(before.tabs));
+  assert.equal(before.tabs.flat().length, 7, JSON.stringify(before.tabs));
   await state.update(BEFORE_KEY, before);
 }
 
@@ -149,6 +170,7 @@ async function checkEditors(state: vscode.Memento): Promise<void> {
   const api = await activated();
   await settle(3000);
   assert.deepEqual(tabs(), before.tabs);
+  assert.deepEqual(openPaths(api), [dumpFile(), otherFile()], 'the dumps still on disk');
   assert.deepEqual(await diffTexts(), before.diff);
   // The view in front: its focus, expansions and folds.
   assert.equal(viewState(api), before.view);
@@ -180,6 +202,9 @@ async function checkEditors(state: vscode.Memento): Promise<void> {
   await openTab('First', 1);
   assert.equal(api.navigation.activeView()?.source.label, 'cse');
   assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%1');
+  await openTab('First', OTHER_TAB);
+  assert.equal(vscode.window.activeTextEditor?.document.getText(), before.other);
+  await openTab('First', 1);
   await appendFile(
     dumpFile(),
     '// -----// IR Dump After Inline (inline) //----- //\nfunc.func @g() {\n  return\n}\n',
@@ -190,12 +215,17 @@ async function checkEditors(state: vscode.Memento): Promise<void> {
 async function checkChangedDump(state: vscode.Memento): Promise<void> {
   const api = await activated();
   await settle(3000);
-  assert.ok(api.session.entries.some((e) => e.primary.header.passArg === 'inline'));
+  assert.ok(api.session.sources[0]!.entries.some((e) => e.primary.header.passArg === 'inline'));
   assert.deepEqual(tabs().flat().length, state.get<Before>(BEFORE_KEY)!.tabs.flat().length);
   assert.match(vscode.window.activeTextEditor!.document.getText(), /no longer loaded/);
   await openTab('First', 0);
   assert.match(vscode.window.activeTextEditor!.document.getText(), /no longer loaded/);
-  // A view of another file is not affected.
+  // Neither the other dump nor a view of another file is affected.
+  await openTab('First', OTHER_TAB);
+  assert.equal(
+    vscode.window.activeTextEditor!.document.getText(),
+    state.get<Before>(BEFORE_KEY)!.other,
+  );
   await openTab('First', 3);
   assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%1');
 }

@@ -43,6 +43,9 @@ flag does.
 - Use _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass Lens view,
   the Command Palette, or the Explorer's right-click menu.
 - _Open Recent Dump…_ lists the last ten dumps.
+- Several dumps can be open at once, files and folders alike. With more than one,
+  each has its own header, with _Reload_ and _Close Dump_.
+- A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
 ### Pass list
@@ -57,7 +60,7 @@ flag does.
 ### Compare passes
 
 - _Diff with Previous_, _Diff Before / After_, or _Compare Selected_ for any
-  two passes.
+  two passes, also from two dumps.
 - A title-bar button hides `loc(...)`, so renumbered locations don't show up
   as changes.
 
