@@ -216,6 +216,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- In the graph, a memref's orange line no longer runs on top of a gray line
+  that leaves the same op along the same route. The two are drawn as one gray
+  line down to an orange dot, where the orange line leaves it
+  ([#112](https://github.com/omernazir-10xe/mlir-pass-lens/issues/112)).
 - Data through memory is followed where it was missed: out of a loop or
   `scf.if` and round to the next iteration, into each branch from before the
   `scf.if`, through `arith.select` and two subspans of one binding, and out of

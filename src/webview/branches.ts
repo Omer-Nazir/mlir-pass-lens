@@ -78,8 +78,14 @@ export function branchesOf(edges: ReadonlyMap<number, readonly Point[]>): Branch
 /** The kinds of edge drawn with the same dashes. */
 const DASHED: readonly EdgeKind[] = ['binding', 'exit', 'leave', 'next'];
 
-/** What a trunk is drawn as: dashed or dotted when all of its edges are, else solid. */
-export function trunkKind(kinds: readonly EdgeKind[]): EdgeKind {
+/**
+ * What a trunk is drawn as: dashed or dotted when all of its edges are, else
+ * solid. A change to a memref is drawn as the lines it shares one with, up
+ * to the dot where it leaves them, so that no dotted line runs along another.
+ */
+export function trunkKind(all: readonly EdgeKind[]): EdgeKind {
+  const others = all.filter((kind) => kind !== 'memory');
+  const kinds = others.length > 0 ? others : all;
   const [first = 'use'] = kinds;
   const alike = (kind: EdgeKind) =>
     kind === first || (DASHED.includes(kind) && DASHED.includes(first));
