@@ -28,6 +28,7 @@ import { type LineRef, lineOfName, type PickedLine, pickLine } from './pickedLin
 import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
 import { inRegionOf, regionAt } from './regionAt';
+import { cellPlans } from './cells';
 import { arrowMarker, drawScene, SVG_NS } from './scene';
 import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
 import { SizeGuard } from './sizeGuard';
@@ -294,6 +295,7 @@ async function show(model: GraphModel): Promise<void> {
       elk,
       (node, names, loose) => regionFrame(node, metrics, names, loose),
       (name) => junctionNameSize(name, metrics),
+      cellPlans(metrics),
     );
     if (request !== latest) return;
     const previous = shown;

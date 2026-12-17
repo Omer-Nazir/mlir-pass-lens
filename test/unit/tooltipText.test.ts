@@ -14,6 +14,7 @@ const PLAIN = {
   pinned: false,
   grouped: false,
   tags: [] as string[],
+  operandGroups: undefined,
 } as const;
 
 const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
@@ -35,13 +36,29 @@ describe('boundTooltip', () => {
 describe('contextTooltip', () => {
   it('says the op is not shown itself, then which op it is', () => {
     const types = [{ name: '%r', type: 'f32' }];
-    expect(contextTooltip({ summary: '%r = scf.for', types })).toMatch(
+    expect(contextTooltip({ summary: '%r = scf.for', types, operandGroups: undefined })).toMatch(
       /^Not shown itself: .*\n\n%r = scf\.for\n\n%r : f32$/,
     );
   });
 });
 
 describe('tooltipText', () => {
+  it("names an op's ins and outs after its summary, and says when a group is empty", () => {
+    const text = tooltipText({
+      ...PLAIN,
+      summary: '%mm = op ins(%A, %B) outs(%f) (%c8)',
+      types: [{ name: '%mm', type: 'tensor<4xf32>' }],
+      operandGroups: { ins: ['%A', '%B'], outs: ['%f'], other: ['%c8'] },
+    });
+    expect(text).toBe(
+      '%mm = op ins(%A, %B) outs(%f) (%c8)\n\nins: %A, %B\nouts: %f\n\n%mm : tensor<4xf32>',
+    );
+    const empty = { ins: [], outs: ['%e'], other: [] };
+    expect(tooltipText({ ...PLAIN, summary: 'op', types: [], operandGroups: empty })).toBe(
+      'op\n\nins: none\nouts: %e',
+    );
+  });
+
   it('shows the summary, then each known type on its own line', () => {
     expect(
       tooltipText({

@@ -8,12 +8,12 @@ const GROUPED = 'One of the ops the focus became in this pass';
 /**
  * A node's tooltip: where it stands to the focus, whether it is in the focus's group or pinned,
  * every one of its tags in full (its tag line may cut some, or leave them out), its full
- * summary, then each value's type on a line of its own.
+ * summary, its `ins` and `outs`, then each value's type on a line of its own.
  */
 export function tooltipText(
   node: Pick<
     GraphNode,
-    'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned' | 'grouped' | 'tags'
+    'summary' | 'types' | 'operandGroups' | 'tint' | 'loopLevels' | 'pinned' | 'grouped' | 'tags'
   >,
 ): string {
   const first = [
@@ -30,13 +30,25 @@ export function tooltipText(
 const CONTEXT = 'Not shown itself: this box says which op the arguments in it belong to';
 
 /** The tooltip of a box that is no node. */
-export function contextTooltip(box: Pick<ContextBox, 'summary' | 'types'>): string {
+export function contextTooltip(
+  box: Pick<ContextBox, 'summary' | 'types' | 'operandGroups'>,
+): string {
   return `${CONTEXT}\n\n${aboutOp(box)}`;
 }
 
-function aboutOp({ summary, types }: Pick<GraphNode, 'summary' | 'types'>): string {
+function aboutOp({
+  summary,
+  types,
+  operandGroups,
+}: Pick<GraphNode, 'summary' | 'types' | 'operandGroups'>): string {
   const typed = types.flatMap((t) => (t.type ? [`${t.name} : ${t.type}`] : []));
-  return [summary, typed.join('\n')].filter(Boolean).join('\n\n');
+  // The ticks on the op's edge say only where each group starts: this names them.
+  const groups =
+    operandGroups &&
+    (['ins', 'outs'] as const)
+      .map((g) => `${g}: ${operandGroups[g].join(', ') || 'none'}`)
+      .join('\n');
+  return [summary, groups, typed.join('\n')].filter(Boolean).join('\n\n');
 }
 
 /**

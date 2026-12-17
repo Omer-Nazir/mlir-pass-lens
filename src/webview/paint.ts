@@ -24,6 +24,9 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     tint?.style.setProperty('fill', background);
     tint?.style.setProperty('stroke', foreground);
     node.querySelector<SVGPathElement>('.chevron')?.style.setProperty('stroke', foreground);
+    // A tick between an op's groups is part of its border.
+    for (const tick of node.querySelectorAll<SVGPathElement>('.cell-tick'))
+      tick.style.setProperty('stroke', foreground);
     // An argument named in its region's strip shows its colour in its name.
     const name = node.querySelector<SVGTextElement>('.arg-name');
     if (name) {

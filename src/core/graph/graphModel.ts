@@ -25,6 +25,7 @@ import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { hasNextIteration } from '../ssa/memory';
 import { regionExit, whileLoop } from '../ssa/regionExit';
+import { argumentGroup, type OperandGroups, operandGroups } from './operandGroups';
 import { BUILT_IN_QUOTED_NAME_OPS, type QuotedNameOps, quotedName } from './quotedName';
 import { OP_NAME_LIMIT, shortOpName } from './shortOpName';
 import type { Op, Region } from '../ssa/structure';
@@ -81,6 +82,13 @@ export interface GraphNode {
    * on below it. Only those with a line in and a line on from here.
    */
   modifies: string[];
+  /**
+   * An op written with `ins(…)` or `outs(…)`: the values of its operands in
+   * each group. Its lines end in a cell for each group.
+   */
+  operandGroups: OperandGroups | undefined;
+  /** An argument standing for an operand in an `ins(…)` or `outs(…)` group: which. */
+  argumentGroup: 'ins' | 'outs' | undefined;
 }
 
 /**
@@ -90,7 +98,7 @@ export interface GraphNode {
  */
 export type ContextBox = Pick<
   GraphNode,
-  'id' | 'label' | 'summary' | 'types' | 'box' | 'section' | 'sections'
+  'id' | 'label' | 'summary' | 'types' | 'box' | 'section' | 'sections' | 'operandGroups'
 >;
 
 /**
@@ -217,6 +225,8 @@ export function graphModel(
       ...placed(node),
       sections: node.kind === 'op' ? regionNames(graph, node.op) : undefined,
       modifies: modifies.get(id) ?? [],
+      operandGroups: node.kind === 'op' ? operandGroups(graph, node.op) : undefined,
+      argumentGroup: node.kind === 'argument' ? argumentGroup(graph, node.value) : undefined,
     };
   });
 
@@ -227,6 +237,7 @@ export function graphModel(
     types: definedTyped(graph, node),
     ...placed(node),
     sections: regionNames(graph, node.op),
+    operandGroups: operandGroups(graph, node.op),
   }));
   return { nodes, boxes, edges };
 }

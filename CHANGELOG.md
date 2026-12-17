@@ -138,6 +138,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   empty space or Escape closes it; a click on a line no longer counts as
   empty space
   ([#88](https://github.com/omernazir-10xe/mlir-pass-lens/issues/88)).
+- In the graph, an op written with `ins(…)` or `outs(…)` has its `ins`
+  lines end on the left of its top edge and its `outs` lines on the right,
+  with a short tick between them; operands in neither group end past a
+  second tick. Open, its argument strip has the same tick. A value in both
+  groups has one line, which forks just above the op. The op's tooltip
+  names its `ins` and `outs`
+  ([#85](https://github.com/omernazir-10xe/mlir-pass-lens/issues/85)).
 
 ### Changed
 

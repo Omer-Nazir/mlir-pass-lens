@@ -16,6 +16,7 @@ import type {
 import { isStyledText, type StyledText } from '../highlight/styledText';
 import type { CodeHint } from './codeHints';
 import type { NodeCode } from './nodeCode';
+import type { OperandGroups } from './operandGroups';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction =
@@ -301,8 +302,17 @@ function hasBoxFields(v: Record<string, unknown>): boolean {
     (v['box'] === undefined || typeof v['box'] === 'string') &&
     (v['section'] === undefined || typeof v['section'] === 'number') &&
     (v['sections'] === undefined ||
-      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
+      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
+    (v['operandGroups'] === undefined || isOperandGroups(v['operandGroups']))
   );
+}
+
+function isOperandGroups(v: unknown): v is OperandGroups {
+  return isRecord(v) && [v['ins'], v['outs'], v['other']].every(isNames);
+}
+
+function isNames(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((n) => typeof n === 'string');
 }
 
 function isNode(v: unknown): v is GraphNode {
@@ -327,8 +337,10 @@ function isNode(v: unknown): v is GraphNode {
     v['tags'].every((tag) => typeof tag === 'string') &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
-    Array.isArray(v['modifies']) &&
-    v['modifies'].every((n) => typeof n === 'string')
+    isNames(v['modifies']) &&
+    (v['argumentGroup'] === undefined ||
+      v['argumentGroup'] === 'ins' ||
+      v['argumentGroup'] === 'outs')
   );
 }
 

@@ -78,6 +78,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .pinned .arg-name { text-decoration: underline; }
 #graph .region-toggle:hover .chevron { stroke: var(--vscode-editor-foreground) !important; }
 #graph .strip { fill: var(--vscode-editor-foreground); fill-opacity: 0.06; stroke: none; }
+#graph .cell-tick { fill: none; stroke: var(--vscode-editor-foreground); stroke-width: 1.5; pointer-events: none; }
 #graph .arg-hit { fill: transparent; stroke: none; }
 #graph .arg-name { fill: var(--vscode-editor-foreground); }
 #graph .arg.unused .arg-name { fill: var(--vscode-descriptionForeground); }

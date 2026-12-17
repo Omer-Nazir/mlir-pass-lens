@@ -7,6 +7,7 @@ import type {
   BoundName,
   Box,
   Layout,
+  PlacedCells,
   PlacedEdge,
   Point,
   RegionFrame,
@@ -76,7 +77,14 @@ export function drawScene(
   metrics: Metrics,
 ): void {
   const regions = document.createElementNS(SVG_NS, 'g');
-  const stripped = new Set([...layout.strips.keys(), ...layout.bounds.map((b) => b.box)]);
+  // An open op with `ins` and `outs` shows its strip's ticks even when it names nothing.
+  const stripped = new Set([
+    ...layout.strips.keys(),
+    ...layout.bounds.map((b) => b.box),
+    ...[...layout.cells.keys()].filter(
+      (id) => layout.regions.has(id) || model.boxes.some((b) => b.id === id),
+    ),
+  ]);
   // Outer boxes first, so inner ones are drawn over them.
   const around = new Map([...model.nodes, ...model.boxes].map((n) => [n.id, n.box]));
   const outerFirst = [...model.nodes.filter((n) => layout.regions.has(n.id)), ...model.boxes].sort(
@@ -87,6 +95,9 @@ export function drawScene(
     const box = layout.boxes.get(node.id);
     if (!box) continue;
     const { body, head } = drawRegion(node, box, metrics, stripped.has(node.id));
+    // On the header's edge, over the header as the lines into the strip are.
+    const cells = layout.cells.get(node.id);
+    if (cells) head.append(...ticks(cells, box));
     regions.append(body);
     heads.append(head);
     // Its sections over it, under any box inside them.
@@ -114,23 +125,8 @@ export function drawScene(
     const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
       if (part.length < 2) return;
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.dataset['index'] = String(index);
-      path.dataset['source'] = edge.source;
-      path.dataset['target'] = edge.target;
-      path.setAttribute('d', pathOf(part));
-      path.setAttribute('class', `edge edge-${kind}`);
-      path.dataset['line'] = lineName({ edge: index });
+      edges.append(edgePath(edge, index, part, kind, arrow));
       hits.append(hitPath(part, { edge: index }));
-      const about = aboutMemref(edge);
-      if (about !== undefined) {
-        const title = document.createElementNS(SVG_NS, 'title');
-        title.textContent = about;
-        path.append(title);
-      }
-      if (!arrow) path.dataset['through'] = '';
-      else path.setAttribute('marker-end', arrowOf(kind, false));
-      edges.append(path);
     };
     const arrow = !edge.open && !through.has(edge.target);
     if (edge.leaves === undefined) line(own, edge.kind, arrow);
@@ -141,6 +137,13 @@ export function drawScene(
       line(own.slice(leaves), edge.kind, arrow);
     }
   });
+  // The rest of a value's line into an op's other groups: drawn, coloured and named as the line.
+  for (const fork of layout.forks) {
+    const edge = layout.edges[fork.edge]!;
+    const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
+    edges.append(edgePath(edge, fork.edge, points, edge.kind, true));
+    hits.append(hitPath(points, { edge: fork.edge }));
+  }
   layout.trunks.forEach(({ points, edges: of }, trunk) => {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', pathOf(points));
@@ -164,7 +167,9 @@ export function drawScene(
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
     if (box && !layout.regions.has(node.id))
-      nodes.append(drawNode(node, box, loopVariables.has(node.id), metrics));
+      nodes.append(
+        drawNode(node, box, loopVariables.has(node.id), metrics, layout.cells.get(node.id)),
+      );
   }
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   for (const id of stripped) {
@@ -485,7 +490,14 @@ function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
   return g;
 }
 
-function drawNode(node: GraphNode, box: Box, loopVariable: boolean, metrics: Metrics): SVGGElement {
+/** A node; one with `ins` and `outs` has a tick on its top edge where each group after the first starts. */
+function drawNode(
+  node: GraphNode,
+  box: Box,
+  loopVariable: boolean,
+  metrics: Metrics,
+  cells: PlacedCells | undefined,
+): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
@@ -500,8 +512,49 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean, metrics: Met
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
   if (node.grouped) g.append(groupOutline(box));
-  g.append(base, tint, ...line, ...wayArrows(node, arrowsAt(box), box.height));
+  g.append(base, tint, ...(cells ? ticks(cells, box) : []));
+  g.append(...line, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
+}
+
+/** How far a tick reaches each side of the edge it crosses. */
+const TICK = 4;
+
+/** A short tick across the edge at each group's start but the first, in coordinates from `origin`. */
+function ticks(cells: PlacedCells, origin: Point): SVGElement[] {
+  const y = cells.y - origin.y;
+  return cells.cells.slice(1).map(({ x }) => {
+    const tick = document.createElementNS(SVG_NS, 'path');
+    tick.setAttribute('d', `M ${x - origin.x} ${y - TICK} V ${y + TICK}`);
+    tick.setAttribute('class', 'cell-tick');
+    return tick;
+  });
+}
+
+/** One drawn part of an edge's line, coloured and named with it. */
+function edgePath(
+  edge: PlacedEdge,
+  index: number,
+  part: Point[],
+  kind: EdgeKind,
+  arrow: boolean,
+): SVGPathElement {
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.dataset['index'] = String(index);
+  path.dataset['source'] = edge.source;
+  path.dataset['target'] = edge.target;
+  path.setAttribute('d', pathOf(part));
+  path.setAttribute('class', `edge edge-${kind}`);
+  path.dataset['line'] = lineName({ edge: index });
+  const about = aboutMemref(edge);
+  if (about !== undefined) {
+    const title = document.createElementNS(SVG_NS, 'title');
+    title.textContent = about;
+    path.append(title);
+  }
+  if (!arrow) path.dataset['through'] = '';
+  else path.setAttribute('marker-end', arrowOf(kind, false));
+  return path;
 }
 
 /** An edge's arrowhead: a change to a memref keeps its own colour when its op is selected. */
