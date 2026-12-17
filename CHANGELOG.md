@@ -8,6 +8,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Added
 
+- Double-click several lines in the graph to pick them all; double-click a
+  picked line again to let go of it alone. The box shows for the picked line
+  under the pointer
+  ([#128](https://github.com/omernazir-10xe/mlir-pass-lens/issues/128)).
 - A setting, `mlirPassLens.graph.insAndOuts`, for where the lines into an op
   with `ins` and `outs` end. By default each group's lines come in the order
   that crosses fewest lines, not operand order; `ordered` keeps operand order,
