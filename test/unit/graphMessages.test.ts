@@ -30,6 +30,8 @@ const MODEL: GraphModel = {
       section: undefined,
       sections: undefined,
       modifies: [],
+      operandGroups: undefined,
+      argumentGroup: undefined,
     },
   ],
   boxes: [
@@ -41,6 +43,7 @@ const MODEL: GraphModel = {
       box: undefined,
       section: undefined,
       sections: undefined,
+      operandGroups: undefined,
     },
   ],
   edges: [
@@ -80,6 +83,20 @@ describe('graph messages', () => {
     expect(show({ ...MODEL, boxes: undefined })).toBeUndefined();
     expect(show({ ...MODEL, boxes: [{ ...box, label: 3 }] })).toBeUndefined();
     expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], box: 4 }] })).toBeUndefined();
+  });
+
+  it('accepts the ins and outs of an op and of an argument, and nothing malformed', () => {
+    const show = (model: unknown) => parseToWebview({ type: 'show', model, selection: SELECTION });
+    const [node] = MODEL.nodes;
+    const [box] = MODEL.boxes;
+    const operandGroups = { ins: ['%a'], outs: ['%b'], other: [] };
+    expect(show({ ...MODEL, nodes: [{ ...node, operandGroups }] })).toBeDefined();
+    expect(show({ ...MODEL, boxes: [{ ...box, operandGroups }] })).toBeDefined();
+    expect(show({ ...MODEL, nodes: [{ ...node, argumentGroup: 'outs' }] })).toBeDefined();
+    expect(show({ ...MODEL, nodes: [{ ...node, argumentGroup: 'in' }] })).toBeUndefined();
+    const broken = { ...operandGroups, outs: [3] };
+    expect(show({ ...MODEL, nodes: [{ ...node, operandGroups: broken }] })).toBeUndefined();
+    expect(show({ ...MODEL, boxes: [{ ...box, operandGroups: { ins: [] } }] })).toBeUndefined();
   });
 
   it('accepts an edge that is a start, step or end of a loop', () => {
