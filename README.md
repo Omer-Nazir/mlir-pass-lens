@@ -125,6 +125,8 @@ flag does.
 - Click a node to see its code: the navigation view goes to it. Double-click to
   _Probe_ it, which colors what feeds it and what it feeds, middle-click to focus
   it, right-click for more.
+- Double-click a line to see what it links: the rest fades, and a box names
+  its producer, value and consumers. Escape or a click on empty space closes it.
 - Ctrl+click (Cmd+click on macOS) marks several nodes; right-click one of them to
   hide or pin them all at once.
 - Without the navigation view beside it, the node's code shows below the
