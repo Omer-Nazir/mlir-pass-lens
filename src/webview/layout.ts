@@ -203,7 +203,6 @@ const STRAIGHT = { 'elk.layered.priority.straightness': '10' };
 const NAMED_PORTS = { 'elk.portLabels.placement': 'OUTSIDE ALWAYS_SAME_SIDE' };
 const REGION_PAD = 12;
 /** Beside the line from an op back to the top of a loop. */
-const NEXT_ITERATION = 'next iteration';
 /** Where a line runs into another one's side, its arrowhead stops short of it. */
 const LINK_GAP = 1;
 /** How far under an open op's strip its arguments' lines bend, at least. */
@@ -685,12 +684,7 @@ export async function layoutGraph(
       const back = at ?? port(entryPorts, loop, inPort(loop, `next:${own}:${e.value}`));
       for (const box of around.slice(0, around.indexOf(loop)))
         piece(box, () => port(exitPorts, box, outPort(box, i)));
-      ids.push(
-        add(loop, nextId(), from, back, {
-          shared: true,
-          labels: [{ id: `next:${i}`, text: NEXT_ITERATION, ...nameSize(NEXT_ITERATION) }],
-        }),
-      );
+      ids.push(add(loop, nextId(), from, back, { shared: true }));
       if (at !== undefined) {
         joined.add(i);
         return;
@@ -933,8 +927,6 @@ export async function layoutGraph(
   const splits = new Map<string, Point[]>();
   /** Where each port is, by id: an argument's name goes beside its port. */
   const ports = new Map<string, Point>();
-  /** Where ELK put the text beside each line that has one. */
-  const textAt = new Map<string, Box>();
   const boxOf = ({ x = 0, y = 0, width = 0, height = 0 }: Partial<Box>): Box => ({
     x,
     y,
@@ -954,8 +946,6 @@ export async function layoutGraph(
     for (const edge of node.edges ?? []) {
       routes.set(edge.id, sectionPoints(edge));
       if (edge.junctionPoints?.length) splits.set(edge.id, edge.junctionPoints);
-      const text = edge.labels?.[0];
-      if (text) textAt.set(edge.id, boxOf(text));
     }
   };
   collect(placed);
@@ -1107,12 +1097,6 @@ export async function layoutGraph(
     const at = pointsOf(i).slice(-1)[0];
     if (at) dots.push({ at, modified: false, edges: [i] });
   }
-  for (const [id, box] of textAt)
-    labels.push({
-      text: NEXT_ITERATION,
-      box,
-      edges: pieces.flatMap((ids, i) => (ids.includes(id) ? [i] : [])),
-    });
   // Each value's line, which branches to its uses. A change to a memref is a line of its own.
   const trunks: Trunk[] = [];
   const lines = edges.map((_, i) => ({ points: pointsOf(i), branch: 0 }));

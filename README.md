@@ -174,8 +174,8 @@ In the graph:
 - A dotted orange line into the side of another line is a change made under
   another name for the same buffer.
 - A dashed line out of the bottom of an open region is a memref modified in it.
-  One back to the top of a loop, marked _next iteration_, is what the loop
-  reads from the iteration before.
+  One back to the top of a loop is what the loop reads from the iteration
+  before.
 
 Turn this off with `mlirPassLens.navigation.memoryFlow`.
 

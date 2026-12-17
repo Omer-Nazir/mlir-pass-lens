@@ -234,7 +234,7 @@ describe('the box of an op that is not shown, around its shown argument', () => 
     expect(labels).toContain('Expand Regions');
   });
 
-  it('leaves a loop drawn round its iterations only when the loop is drawn', async () => {
+  it('leaves a loop drawn round its iterations only when the loop is drawn', () => {
     const memory = caseGraph(24);
     const load = focused('%x = ', memory);
     const shown = expandConsumers(memory, load, on(value('%z', memory)));
@@ -244,10 +244,8 @@ describe('the box of an op that is not shown, around its shown argument', () => 
     // The function's box is there for %j, the loop's isn't: the line doesn't go round the function.
     expect(model.boxes.map((b) => b.label)).toEqual(['func.func']);
     expect(next[0]!.loop).toBeUndefined();
-    expect((await layOut(model)).labels).toEqual([]);
     // With the loop's variable shown, its box is.
     const boxed = graphModel(memory, showing(shown, value('%k', memory)));
     expect(boxed.edges.find((e) => e.kind === 'next')!.loop).toBe(nodeKey(opAt(2, memory)));
-    expect((await layOut(boxed)).labels.map((l) => l.text)).toEqual(['next iteration']);
   });
 });

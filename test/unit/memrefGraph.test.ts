@@ -277,7 +277,8 @@ describe('drawing the lines for memrefs', () => {
       expect(p.x).toBeLessThan(loop.x + loop.width);
     }
     expect(layout.dots.map((d) => d.at)).toContainEqual(end);
-    expect(layout.labels.map((l) => l.text)).toEqual(['next iteration']);
+    // The dashed line back to the top says it is the next iteration's: no text beside it.
+    expect(layout.labels).toEqual([]);
   });
 
   it('goes all the way to the op when the line it would join is not shown', async () => {
