@@ -60,6 +60,11 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = node(n);
     if (moved) pinned.set(nodeKey(moved), moved);
   }
+  const group = new Map<string, Node>();
+  for (const n of state.group.values()) {
+    const moved = node(n);
+    if (moved) group.set(nodeKey(moved), moved);
+  }
   return {
     ...state,
     focus,
@@ -68,6 +73,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     opened,
     anchors,
     pinned,
+    group,
     trace: focus && rebaseTrace(to, focus, state.trace, node),
   };
 }
@@ -143,6 +149,7 @@ export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
     anchors: new Map(),
     whole: false,
     pinned: new Map(),
+    group: new Map(),
   };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }

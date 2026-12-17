@@ -4,11 +4,12 @@ import { fileDumps } from '../../core/dump/dumpRange';
 import { fingerprintText } from '../../core/dump/fingerprint';
 import { isTopLevelModuleScope } from '../../core/dump/header';
 import { nodeLabel } from '../../core/nav/dataflow';
-import { matchFocus } from '../../core/nav/matchFocus';
+import { type FocusMatch, matchFocus } from '../../core/nav/matchFocus';
 import { shownLevels } from '../../core/nav/shownLevels';
 import { neighbourPass, type PassStep } from '../../core/passes/neighbourPass';
 import { GraphCache } from '../../core/ssa/graphCache';
 import { dumpOfUri, DUMP_SCHEME, dumpText, dumpUri, entryTitle } from '../dumpDocuments';
+import type { GraphPanels } from '../graph/graphPanels';
 import type { Session } from '../session';
 import { readSetting } from '../settings';
 import type { Navigation } from './navigation';
@@ -17,17 +18,28 @@ import type { NavSource, NavView } from './navView';
 /** How long the note saying where the focus came from stays in the status bar. */
 const NOTE_MS = 8000;
 
+/** `: 8 ops at this location`, or `: 4 of 10 ops` when the pass left the others alone. */
+function foundHow({ by, group, atLocation }: FocusMatch): string {
+  if (by === 'position') return ' by op name and position';
+  if (group.size === 0) return ' by location';
+  const count = group.size === atLocation ? `${group.size}` : `${group.size} of ${atLocation}`;
+  return `: ${count} ops at this location`;
+}
+
 /**
- * Next Pass / Previous Pass: the active navigation view's focus, followed
- * into the neighbouring dump of the same op (or one holding it, or held by
+ * Next Pass / Previous Pass: the focus of the active navigation view, or of
+ * the active graph's, followed into the neighbouring dump of the same op (or one holding it, or held by
  * it), in a view that takes its place.
  */
 export class FollowPass implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[];
+  /** Views a step has left, or is leaving: a second click meanwhile makes no second view. */
+  private readonly left = new WeakSet<NavView>();
 
   constructor(
     private readonly navigation: Navigation,
     private readonly session: Session,
+    private readonly graphs: GraphPanels,
   ) {
     this.disposables = [
       vscode.commands.registerCommand('mlirPassLens.nextPass', () => this.step(1)),
@@ -36,7 +48,8 @@ export class FollowPass implements vscode.Disposable {
   }
 
   private async step(direction: 1 | -1): Promise<void> {
-    const view = this.navigation.activeView();
+    const graph = this.graphs.activePanel();
+    const view = graph?.view ?? this.navigation.activeView();
     if (!view) return;
     const target = await this.neighbour(view, direction);
     if (!target) {
@@ -46,7 +59,7 @@ export class FollowPass implements vscode.Disposable {
     }
     const cache = new GraphCache(target.text, { memory: view.graph.memory });
     const focus = view.state.focus;
-    const match = focus && matchFocus(view.graph, focus, cache.graph);
+    const match = focus && matchFocus(view.graph, focus, cache.graph, view.state.group);
     if (focus && !match) {
       const name = focus.value?.name ?? nodeLabel(view.graph, focus.node);
       const open = 'Open Without Focus';
@@ -56,18 +69,25 @@ export class FollowPass implements vscode.Disposable {
       );
       if (choice !== open) return;
     }
-    await this.navigation.openFollowed(
-      view,
-      target.source,
-      cache,
-      match?.focus,
-      shownLevels(view.graph, view.state),
-    );
+    if (this.left.has(view)) return;
+    this.left.add(view);
+    try {
+      await this.navigation.openFollowed(
+        view,
+        target.source,
+        cache,
+        match,
+        shownLevels(view.graph, view.state),
+      );
+    } catch (error) {
+      this.left.delete(view);
+      throw error;
+    }
+    // The keyboard goes back to the graph, for the next step.
+    graph?.reveal(true);
     if (match) {
-      const how = match.by === 'location' ? 'by location' : 'by op name and position';
-      const among = match.candidates > 1 ? `, first of ${match.candidates} ops there` : '';
       vscode.window.setStatusBarMessage(
-        `Focus followed from ${view.source.label} ${how}${among}`,
+        `Focus followed from ${view.source.label}${foundHow(match)}`,
         NOTE_MS,
       );
     }

@@ -23,7 +23,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const strip = new StripLocations();
   const documents = new DumpDocumentProvider(session, strip);
   const graphs = new GraphPanels(navigation, context.extensionUri);
-  const follow = new FollowPass(navigation, session);
+  const follow = new FollowPass(navigation, session, graphs);
   context.subscriptions.push(
     session,
     recent,

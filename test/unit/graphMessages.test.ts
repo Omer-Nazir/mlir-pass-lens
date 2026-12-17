@@ -17,6 +17,7 @@ const MODEL: GraphModel = {
       loopLevels: undefined,
       traced: false,
       pinned: false,
+      grouped: false,
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
       line: 1,

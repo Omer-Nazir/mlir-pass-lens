@@ -26,6 +26,8 @@ import {
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/** The radius of a box's corners. */
+const CORNER = 3;
 /** A way arrow's half width and height, and its distance in from the node's right end. */
 const ARROW_HALF = 5;
 const ARROW_HEIGHT = 7;
@@ -90,6 +92,7 @@ export function drawScene(
   const through = new Set(
     [...layout.strips.values()].flat().flatMap((name) => (name.used ? [name.id] : [])),
   );
+  const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
   const edges = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
@@ -97,7 +100,9 @@ export function drawScene(
     path.dataset['index'] = String(index);
     path.dataset['source'] = edge.source;
     path.dataset['target'] = edge.target;
-    path.setAttribute('d', pathOf(edge.points));
+    // A value leaving a region ends inside its box, a loop's bound at the variable in it.
+    const atOutline = grouped.has(edge.target) && edge.kind !== 'exit' && !edge.bound;
+    path.setAttribute('d', pathOf(atOutline ? toOutline(edge.points) : edge.points));
     path.setAttribute('class', `edge edge-${edge.kind}`);
     if (edge.kind === 'memory') {
       // Which buffer: the pointer on the line names it.
@@ -165,6 +170,7 @@ function drawRegion(
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
+  if (node.grouped) body.append(groupOutline(box));
   body.append(base, tint);
   if (strip > 0) {
     const band = rect(1, header, box.width - 2, strip);
@@ -406,8 +412,40 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
+  if (node.grouped) g.append(groupOutline(box));
   g.append(base, tint, ...line, ...wayArrows(node, box));
   return g;
+}
+
+/** How far outside a node the middle of its group's outline is, and where the outline ends. */
+const OUTLINE_GAP = 1.5;
+const OUTLINE_END = 3;
+
+/** An outline around a node, against its border: one of the ops the focus was followed to from another pass. */
+function groupOutline(box: Box): SVGRectElement {
+  const outline = rect(
+    -OUTLINE_GAP,
+    -OUTLINE_GAP,
+    box.width + 2 * OUTLINE_GAP,
+    box.height + 2 * OUTLINE_GAP,
+  );
+  // Round the same corner as the border inside it.
+  outline.setAttribute('rx', String(CORNER + OUTLINE_GAP));
+  outline.setAttribute('class', 'group-outline');
+  return outline;
+}
+
+/** A line's points with its end moved back to the outline of the node it leads to, which would cover its arrowhead. */
+function toOutline(points: readonly Point[]): Point[] {
+  const [before, end] = points.slice(-2);
+  if (!before || !end) return [...points];
+  const length = Math.hypot(end.x - before.x, end.y - before.y);
+  if (length <= OUTLINE_END) return [...points];
+  const back = OUTLINE_END / length;
+  return [
+    ...points.slice(0, -1),
+    { x: end.x + (before.x - end.x) * back, y: end.y + (before.y - end.y) * back },
+  ];
 }
 
 function rect(x: number, y: number, width: number, height: number): SVGRectElement {
@@ -416,7 +454,7 @@ function rect(x: number, y: number, width: number, height: number): SVGRectEleme
   r.setAttribute('y', String(y));
   r.setAttribute('width', String(width));
   r.setAttribute('height', String(height));
-  r.setAttribute('rx', '3');
+  r.setAttribute('rx', String(CORNER));
   return r;
 }
 

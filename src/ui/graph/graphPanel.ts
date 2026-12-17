@@ -36,7 +36,7 @@ export type GraphPlacement = 'beside' | 'tab';
 
 export const GRAPH_VIEW_TYPE = 'mlirPassLens.graph';
 
-/** The graph webview of one navigation view: it draws what the view shows. */
+/** The graph webview of a navigation view, and of the one that takes its place: it draws what the view shows. */
 export class GraphPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
   /** The page's script listens; until then a model would be lost. */
@@ -56,35 +56,28 @@ export class GraphPanel implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
-    readonly view: NavView,
+    private shown: NavView,
     private readonly navigation: Navigation,
     private readonly colors: MlirColors,
-    extensionUri: vscode.Uri,
+    private readonly extensionUri: vscode.Uri,
     onClosed: () => void,
     /** Where to open it, or the panel VS Code kept over a window reload. */
     where: GraphPlacement | vscode.WebviewPanel = 'beside',
   ) {
-    const dist = vscode.Uri.joinPath(extensionUri, 'dist');
     this.panel =
       typeof where === 'object'
         ? where
         : vscode.window.createWebviewPanel(
             GRAPH_VIEW_TYPE,
-            // The view's own tab label.
-            `Graph · ${basename(view.uri.path)}`,
+            titleOf(shown),
             // Beside, the graph is a companion to the view; as a tab, it is what you look at.
             where === 'beside'
               ? { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }
               : { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
           );
     const webview = this.panel.webview;
-    webview.options = { enableScripts: true, localResourceRoots: [dist] };
-    webview.html = graphHtml({
-      cspSource: webview.cspSource,
-      nonce: randomBytes(16).toString('base64'),
-      scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, 'graph.js')).toString(),
-      view: view.uri.toString(),
-    });
+    webview.options = { enableScripts: true, localResourceRoots: [this.dist] };
+    this.loadPage();
     this.disposables.push(
       // A hidden panel's page is unloaded; shown again, it says ready again and gets the model.
       webview.onDidReceiveMessage((data: unknown) => {
@@ -120,6 +113,38 @@ export class GraphPanel implements vscode.Disposable {
         onClosed();
       }),
     );
+  }
+
+  get view(): NavView {
+    return this.shown;
+  }
+
+  private get dist(): vscode.Uri {
+    return vscode.Uri.joinPath(this.extensionUri, 'dist');
+  }
+
+  private loadPage(): void {
+    const { webview } = this.panel;
+    webview.html = graphHtml({
+      cspSource: webview.cspSource,
+      nonce: randomBytes(16).toString('base64'),
+      scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(this.dist, 'graph.js')).toString(),
+      view: this.shown.uri.toString(),
+    });
+  }
+
+  /**
+   * Goes on with another view, in the same tab. The page starts afresh: node
+   * ids mean other nodes in another dump, so nothing drawn carries over.
+   */
+  show(view: NavView): void {
+    this.exporting?.fail(NOT_DRAWN);
+    this.shown = view;
+    this.panel.title = titleOf(view);
+    this.ready = false;
+    this.code = undefined;
+    this.codeRequest++;
+    this.loadPage();
   }
 
   /**
@@ -273,4 +298,9 @@ export class GraphPanel implements vscode.Disposable {
   dispose(): void {
     this.panel.dispose();
   }
+}
+
+/** After the view's own tab label. */
+function titleOf(view: NavView): string {
+  return `Graph · ${basename(view.uri.path)}`;
 }

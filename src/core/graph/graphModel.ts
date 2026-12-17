@@ -49,6 +49,8 @@ export interface GraphNode {
   loopLevels: { producer: number; consumer: number } | undefined;
   traced: boolean;
   pinned: boolean;
+  /** One of the several ops the focus was followed to from another pass. */
+  grouped: boolean;
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
   summary: string;
   types: TypedName[];
@@ -154,6 +156,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       loopLevels: state.focus && loopLevels(graph, state.focus.node, node),
       traced: traced?.has(id) ?? false,
       pinned: state.pinned.has(id),
+      grouped: state.group.has(id),
       summary: summary(graph, node),
       types: definedTyped(graph, node),
       line: nodeLine(node),

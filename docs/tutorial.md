@@ -188,8 +188,23 @@ locations in the dump, it was matched by op name and order.
 
 ![The next pass, focused on the same dispatch region, now %15](images/next-pass.png)
 
+The graph has the same arrows in its title bar. It stays open in its tab and
+shows the pass you step to, also when you step in the navigation view.
+
 With `--mlir-print-debuginfo` in the dump, ops are matched by their
 `loc(...)` instead, so renamed or moved ops are still found.
+
+A pass can also turn one op into several at the same location, as when it
+rewrites a `linalg.matmul` into a few `linalg.generic`s. The view then shows all
+of them, with a white bar beside them in the editor and a white outline in the
+graph (black in light themes). Every other op turns grey; select one to see its
+own producers and consumers in colour. The status bar says how many ops there
+are. The focus goes to the one that stands for the original: its result is used
+outside the group. ← from any op of the group goes back to the `linalg.matmul`.
+An op nested in another op's region counts as part of that op. Ops that were at
+the location before the pass and are still there, such as the padding of a
+convolution, are left out, and the status bar says so: _2 of 4 ops at this
+location_. The marks stay while the focus is in the group.
 
 ## 10. Follow data through memory
 

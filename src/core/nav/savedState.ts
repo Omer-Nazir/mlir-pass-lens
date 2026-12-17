@@ -26,6 +26,7 @@ export interface SavedState {
   anchors: SavedNode[];
   whole: boolean;
   pinned: SavedNode[];
+  group: SavedNode[];
 }
 
 export function saveState(graph: SsaGraph, state: NavState): SavedState {
@@ -67,6 +68,7 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
     anchors: [...state.anchors.values()].map(node),
     whole: state.whole,
     pinned: [...state.pinned.values()].map(node),
+    group: [...state.group.values()].map(node),
   };
 }
 
@@ -132,6 +134,7 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
   return {
     focus,
     pinned: collect(saved['pinned'], node, nodeKey),
+    group: collect(saved['group'], node, nodeKey),
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),
     hidden: collect(saved['hidden'], node, nodeKey),

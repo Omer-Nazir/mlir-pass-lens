@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { graphModel } from '../../src/core/graph/graphModel';
 import { nodeKey } from '../../src/core/nav/dataflow';
 import { gapFolded } from '../../src/core/nav/foldState';
+import { visibleNodes } from '../../src/core/nav/navState';
 import type { ExtensionApi } from '../../src/extension';
 
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -962,4 +963,73 @@ export async function run(): Promise<void> {
   assert.equal(navTabs.length, 1, 'each step replaces the view');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await vscode.commands.executeCommand('mlirPassLens.closeDump');
+
+  // A pass that splits the focus: all it became is shown, in a file of dumps too.
+  const split = await vscode.window.showTextDocument(
+    vscode.Uri.file(join(fixtures, 'single/split.mlir')),
+  );
+  const matmul = split.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('linalg.matmul'));
+  split.selection = new vscode.Selection(matmul, 3, matmul, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  const groupSize = () => {
+    const view = api.navigation.activeView()!;
+    const shown = visibleNodes(view.graph, view.state);
+    return [...view.state.group.keys()].filter((key) => shown.has(key)).length;
+  };
+  assert.equal(groupSize(), 0);
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  assert.equal(focusOf(), 'quantized-matmul %7 linalg.generic', 'the op whose result is used');
+  assert.equal(groupSize(), 8);
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  assert.equal(focusOf(), 'canonicalize %17 linalg.generic');
+  assert.equal(groupSize(), 8, 'the next step keeps the group');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  assert.equal(focusOf(), 'cse %2 linalg.matmul');
+
+  // The same steps from the graph, which stays in its tab and keeps the keyboard.
+  await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
+  await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+  const tabLabels = () =>
+    vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => t.label).join(', '));
+  const activeTab = () => vscode.window.tabGroups.activeTabGroup.activeTab?.label;
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  await settle();
+  const atSplit = ['split.mlir, %7 · quantized-matmul.mlir', 'Graph · %7 · quantized-matmul.mlir'];
+  assert.deepEqual(tabLabels(), atSplit);
+  assert.equal(activeTab(), 'Graph · %7 · quantized-matmul.mlir');
+  // Two clicks at once make one step.
+  await Promise.all([
+    vscode.commands.executeCommand('mlirPassLens.nextPass'),
+    vscode.commands.executeCommand('mlirPassLens.nextPass'),
+  ]);
+  await settle();
+  assert.deepEqual(tabLabels(), [
+    'split.mlir, %17 · canonicalize.mlir',
+    'Graph · %17 · canonicalize.mlir',
+  ]);
+  // The page draws the new view.
+  const stepped = join(tmpdir(), `mlir-pass-lens-step-${process.pid}.svg`);
+  const { showSaveDialog: askWhere } = window;
+  window.showSaveDialog = async () => vscode.Uri.file(stepped);
+  try {
+    await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgDark');
+    const drawn = await readFile(stepped, 'utf8');
+    assert.ok(drawn.includes('%17 = linalg.generic') && !drawn.includes('%7 ='), 'the new pass');
+  } finally {
+    window.showSaveDialog = askWhere;
+    await rm(stepped, { force: true });
+  }
+  // A step in the navigation view takes the graph along; a whole graph stays whole.
+  await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
+  await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  await settle();
+  assert.deepEqual(tabLabels(), atSplit);
+  assert.equal(activeTab(), '%7 · quantized-matmul.mlir');
+  assert.equal(api.navigation.activeView()!.state.whole, true);
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }

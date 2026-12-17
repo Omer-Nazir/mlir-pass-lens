@@ -42,6 +42,7 @@ import {
 import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
+import type { FocusMatch } from '../../core/nav/matchFocus';
 import type { Question } from '../../core/nav/trace';
 import {
   type Focus,
@@ -166,6 +167,10 @@ export class Navigation implements vscode.Disposable {
   /** A view got a new state (or, after a source edit, a new graph). */
   readonly onDidUpdateView = this.updated.event;
 
+  private readonly replaced = new vscode.EventEmitter<{ from: NavView; to: NavView }>();
+  /** A view took another's place (a step to the next or previous pass); the old one closes next. */
+  readonly onDidReplaceView = this.replaced.event;
+
   private readonly selected = new vscode.EventEmitter<NavView>();
   /** Another op was selected in a view, from the view itself. */
   readonly onDidSelect = this.selected.event;
@@ -181,6 +186,7 @@ export class Navigation implements vscode.Disposable {
     this.disposables.push(
       this.documents,
       this.updated,
+      this.replaced,
       this.selected,
       this.decorations,
       this.argumentHints,
@@ -769,7 +775,11 @@ export class Navigation implements vscode.Disposable {
     const label = this.sourceLabel(doc, lines, range.start);
     const view = this.createView({ uri: doc.uri, startLine: range.start, label }, cache, undefined);
     const rawTab = vscode.window.tabGroups.activeTabGroup.activeTab;
-    await this.open(view, { line: cursor.line - range.start, character: cursor.character }, true);
+    await this.open(
+      view,
+      { line: cursor.line - range.start, character: cursor.character },
+      vscode.ViewColumn.Active,
+    );
     // Replaced, unless closing it would lose unsaved edits.
     if (rawTab && !doc.isDirty) await vscode.window.tabGroups.close(rawTab, true);
     return view;
@@ -819,21 +829,24 @@ export class Navigation implements vscode.Disposable {
 
   /**
    * Opens a view of another dump (the next or previous pass's) in place of
-   * `from`, focused on `focus` with as many levels shown each way.
+   * `from`, focused on what its focus became, with as many levels shown each way;
+   * a whole graph stays whole.
    */
   async openFollowed(
     from: NavView,
     source: NavSource,
     cache: GraphCache,
-    focus: Focus | undefined,
+    match: Pick<FocusMatch, 'focus' | 'group'> | undefined,
     levels: { producers: number; consumers: number },
   ): Promise<NavView> {
-    const view = this.createView(source, cache, focus);
-    let state = view.state;
+    const view = this.createView(source, cache, match?.focus);
+    let state: NavState = { ...view.state, group: match?.group ?? new Map() };
     // The first level each way is shown already.
-    for (const way of ['producers', 'consumers'] as const)
-      if (state.focus && levels[way] > 1)
-        state = expandLevels(cache.graph, state, state.focus.node, way, levels[way]);
+    if (from.state.whole) state = wholeGraph(cache.graph, state);
+    else
+      for (const way of ['producers', 'consumers'] as const)
+        if (state.focus && levels[way] > 1)
+          state = expandLevels(cache.graph, state, state.focus.node, way, levels[way]);
     view.setState(state);
     view.collapsed = from.collapsed;
     const fromTab = vscode.window.tabGroups.all
@@ -842,7 +855,9 @@ export class Navigation implements vscode.Disposable {
         (t) =>
           t.input instanceof vscode.TabInputText && t.input.uri.toString() === from.uri.toString(),
       );
-    await this.open(view, undefined, true);
+    // Where the old view is: a step from its graph finds the graph's group active.
+    await this.open(view, undefined, fromTab?.group.viewColumn ?? vscode.ViewColumn.Active);
+    this.replaced.fire({ from, to: view });
     if (fromTab) await vscode.window.tabGroups.close(fromTab, true);
     return view;
   }
@@ -935,24 +950,24 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Shows a new view: beside the active editor if the setting says so (not
-   * when it replaces the editor), its cursor at `cursor` (a dump line), else
-   * on the focus.
+   * Shows a new view: in `column` if it takes an editor's place there, else
+   * beside the active editor if the setting says so. Its cursor is at `cursor`
+   * (a dump line), else on the focus.
    */
   private async open(
     view: NavView,
     cursor?: { line: number; character: number },
-    inPlace = false,
+    column?: vscode.ViewColumn,
   ): Promise<void> {
     this.documents.add(view);
     this.saved.save(view);
-    const beside = !inPlace && readSetting('navigation.openBeside', false);
+    const beside = readSetting('navigation.openBeside', false);
     this.opening.add(view);
     let editor: vscode.TextEditor;
     try {
       const doc = await vscode.workspace.openTextDocument(view.uri);
       editor = await vscode.window.showTextDocument(doc, {
-        viewColumn: beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
+        viewColumn: column ?? (beside ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active),
         preview: false,
       });
     } finally {
