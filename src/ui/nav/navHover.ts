@@ -213,7 +213,9 @@ function appendMenu(
                 ? '⋯ not connected ⋯'
                 : step.direction === 'pin'
                   ? '⋯ pinned ⋯'
-                  : '⋯ trace ⋯';
+                  : step.direction === 'group'
+                    ? '⋯ same location ⋯'
+                    : '⋯ trace ⋯';
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);

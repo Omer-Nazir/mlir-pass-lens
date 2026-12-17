@@ -3,15 +3,19 @@ import type { GraphNode } from '../core/graph/graphModel';
 import { badgeText } from '../ui/nav/badgeText';
 import type { BoundName } from './layout';
 
+const GROUPED = 'One of the ops the focus became in this pass';
+
 /**
- * A node's tooltip: where it stands to the focus, whether it is pinned, its full summary, then each
+ * A node's tooltip: where it stands to the focus, whether it is in the focus's group or pinned, its full summary, then each
  * value's type on a line of its own.
  */
 export function tooltipText(
-  node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned'>,
+  node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned' | 'grouped'>,
 ): string {
   const types = node.types.flatMap((t) => (t.type ? [`${t.name} : ${t.type}`] : []));
-  const first = [standing(node), node.pinned ? 'Pinned' : ''].filter(Boolean).join('\n');
+  const first = [standing(node), node.grouped ? GROUPED : '', node.pinned ? 'Pinned' : '']
+    .filter(Boolean)
+    .join('\n');
   return [first, node.summary, types.join('\n')].filter(Boolean).join('\n\n');
 }
 

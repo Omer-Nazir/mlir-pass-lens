@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { graphModel } from '../../src/core/graph/graphModel';
 import { nodeKey } from '../../src/core/nav/dataflow';
 import { gapFolded } from '../../src/core/nav/foldState';
+import { visibleNodes } from '../../src/core/nav/navState';
 import type { ExtensionApi } from '../../src/extension';
 
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -962,4 +963,31 @@ export async function run(): Promise<void> {
   assert.equal(navTabs.length, 1, 'each step replaces the view');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await vscode.commands.executeCommand('mlirPassLens.closeDump');
+
+  // A pass that splits the focus: all it became is shown, in a file of dumps too.
+  const split = await vscode.window.showTextDocument(
+    vscode.Uri.file(join(fixtures, 'single/split.mlir')),
+  );
+  const matmul = split.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('linalg.matmul'));
+  split.selection = new vscode.Selection(matmul, 3, matmul, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  const groupSize = () => {
+    const view = api.navigation.activeView()!;
+    const shown = visibleNodes(view.graph, view.state);
+    return [...view.state.group.keys()].filter((key) => shown.has(key)).length;
+  };
+  assert.equal(groupSize(), 0);
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  assert.equal(focusOf(), 'quantized-matmul %7 linalg.generic', 'the op whose result is used');
+  assert.equal(groupSize(), 8);
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  assert.equal(focusOf(), 'canonicalize %17 linalg.generic');
+  assert.equal(groupSize(), 8, 'the next step keeps the group');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  assert.equal(focusOf(), 'cse %2 linalg.matmul');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }

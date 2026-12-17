@@ -59,6 +59,8 @@ export interface LineStyles {
   argumentSummaries: Map<number, ChainTint>;
   /** Lines of the focus while another node is selected. */
   outlined: Set<number>;
+  /** Lines of the ops the focus was followed to from another pass, when there are several. */
+  group: Set<number>;
   context: Set<number>;
   /** Body lines of visible region ops, in the owner's tint. */
   regionBars: Map<number, LineTint>;
@@ -89,6 +91,7 @@ export function lineStyles(
     argumentBadges: [],
     argumentSummaries: new Map(),
     outlined: new Set(),
+    group: new Set(),
     context: new Set(),
     regionBars: new Map(),
     useSites: [],
@@ -181,6 +184,10 @@ export function lineStyles(
       end: site.end,
       role: dull ? 'related' : role === 'selected' ? 'focus' : role,
     });
+  }
+  for (const [line, node] of lines.nodeLines) {
+    const at = doc(line);
+    if (at !== undefined && state.group.has(nodeKey(node))) styles.group.add(at);
   }
   const traced = traceOf(graph, state)?.nodes;
   if (traced) {

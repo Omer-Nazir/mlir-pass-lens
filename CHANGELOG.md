@@ -133,6 +133,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- _Next Pass_ and _Previous Pass_ show every op a pass made of the focus, not
+  just one of them, each with a dashed outline in the editor and the graph
+  (theme colour `mlirPassLens.groupOutline`). The focus goes to the op whose
+  result is used outside the group, and the status bar says how many ops there
+  are. Ops with `loc(unknown)` no longer count as being at the same location
+  ([#83](https://github.com/omernazir-10xe/mlir-pass-lens/issues/83)).
 - In the graph, the names under an open region op's header no longer overlap:
   in some loops an argument's name was drawn over `start`, `step` or `end`
   ([#75](https://github.com/omernazir-10xe/mlir-pass-lens/issues/75)).

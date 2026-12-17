@@ -164,6 +164,7 @@ function drawRegion(
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
+  if (node.grouped) body.append(groupOutline(box));
   body.append(base, tint);
   if (strip > 0) {
     const band = rect(1, header, box.width - 2, strip);
@@ -413,8 +414,24 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
+  if (node.grouped) g.append(groupOutline(box));
   g.append(base, tint, ...line, ...wayArrows(node, box));
   return g;
+}
+
+/** How far outside a node its group's outline is: clear of the border, which has the role's colour. */
+const GROUP_GAP = 3;
+
+/** A dashed outline around a node: one of the ops the focus was followed to from another pass. */
+function groupOutline(box: Box): SVGRectElement {
+  const outline = rect(
+    -GROUP_GAP,
+    -GROUP_GAP,
+    box.width + 2 * GROUP_GAP,
+    box.height + 2 * GROUP_GAP,
+  );
+  outline.setAttribute('class', 'group-outline');
+  return outline;
 }
 
 function rect(x: number, y: number, width: number, height: number): SVGRectElement {

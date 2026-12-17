@@ -27,6 +27,16 @@ describe('OpLocations', () => {
     expect(locs.of(8)).toBe('fused["m.mlir":4:16, "m.mlir":5:3]');
   });
 
+  it('takes an unknown location for none', () => {
+    const unknown = new OpLocations([
+      '#loc = loc(unknown)',
+      '%0 = a.x loc(unknown)',
+      '%1 = a.x loc(#loc)',
+    ]);
+    expect(unknown.of(1)).toBeUndefined();
+    expect(unknown.of(2)).toBeUndefined();
+  });
+
   it('finds none on a line without one, or past the text', () => {
     expect(locs.of(9)).toBeUndefined();
     expect(locs.of(10)).toBeUndefined();

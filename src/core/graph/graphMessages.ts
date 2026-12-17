@@ -274,6 +274,7 @@ function isNode(v: unknown): v is GraphNode {
     (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
+    typeof v['grouped'] === 'boolean' &&
     typeof v['summary'] === 'string' &&
     Array.isArray(v['types']) &&
     v['types'].every(isTypedName) &&

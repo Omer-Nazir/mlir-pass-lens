@@ -192,7 +192,7 @@ export function unfocus(graph: SsaGraph, state: NavState): NavState {
   const anchors = new Map([[nodeKey(node), node]]);
   return connect(
     graph,
-    { ...state, focus: undefined, trace: undefined, anchors },
+    { ...state, focus: undefined, trace: undefined, anchors, group: new Map() },
     shownBut(graph, state),
   );
 }
@@ -346,6 +346,7 @@ function closeRegions(graph: SsaGraph, state: NavState, regions: readonly string
       opened: new Map([...around.opened].filter(([k]) => !closing.has(k))),
       trace: traced && [...traced.nodes.values()].some(inside) ? undefined : state.trace,
       anchors: new Map([...state.anchors].filter(([, node]) => !inside(node))),
+      group: new Map([...state.group].filter(([, node]) => !inside(node))),
     },
     shownBut(graph, around, (node) => !inside(node)),
   );
@@ -561,7 +562,8 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
  * keeps everything it showed, hung from the new focus as if it had been
  * expanded from there. The whole graph stays whole: the regions around a node
  * not shown open. In any other view, only expansion points reachable from such
- * a node stay. Either way, points no longer reached are dropped.
+ * a node stay. Either way, points no longer reached are dropped. The group of
+ * ops the focus came from stays one while the focus is in it.
  */
 export function focusHere(graph: SsaGraph, before: NavState, focus: Focus): NavState {
   const focusKey = nodeKey(focus.node);
@@ -577,8 +579,17 @@ export function focusHere(graph: SsaGraph, before: NavState, focus: Focus): NavS
     hidden: new Map([...state.hidden].filter(([k]) => k !== focusKey)),
     trace: undefined,
     anchors: new Map(),
+    group: inGroup(state, focus.node) ? state.group : new Map(),
   };
   return onlyReached(graph, connect(graph, next, keeps ? shownBut(graph, state) : new Map()));
+}
+
+/** Whether a node is one of the group's ops, or in one of their regions. */
+function inGroup(state: NavState, node: Node): boolean {
+  return (
+    state.group.has(nodeKey(node)) ||
+    enclosingOps(node).some((op) => state.group.has(nodeKey({ kind: 'op', op })))
+  );
 }
 
 /** Show Only Focus: everything else goes, but pins. The focus's arrows bring its neighbours back. */
@@ -591,11 +602,12 @@ export function focusOnly(state: NavState): NavState {
     opened: new Map(),
     anchors: new Map(),
     whole: false,
+    group: new Map(),
   };
 }
 
 /**
- * Reset View: the current focus back in its initial state, without pins. Without
+ * Reset View: the current focus, and its group, back in the initial state, without pins. Without
  * a focus only the whole graph has one to go back to: the overview.
  */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
