@@ -16,6 +16,7 @@ import type {
 import { isStyledText, type StyledText } from '../highlight/styledText';
 import type { CodeHint } from './codeHints';
 import type { NodeCode } from './nodeCode';
+import { type InsAndOuts, isInsAndOuts, type OperandGroups } from './operandGroups';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction =
@@ -30,7 +31,9 @@ export type NodeAction =
   | 'expandSubRegions'
   | 'expandAllSubRegions'
   | 'pin'
-  | 'unpin';
+  | 'unpin'
+  | 'addTag'
+  | 'editTags';
 
 /** What the menu of several marked nodes can do to all of them. */
 export type NodesAction = Extract<NodeAction, 'hide' | 'pin' | 'unpin'>;
@@ -70,7 +73,7 @@ export type LevelsChoice = number | 'all' | 'custom';
  * changed), if it still shows.
  */
 export type ToWebview =
-  | { type: 'show'; model: GraphModel; selection: Selection }
+  | { type: 'show'; model: GraphModel; selection: Selection; insAndOuts: InsAndOuts }
   | { type: 'selection'; selection: Selection }
   | { type: 'tooLarge'; nodes: number; limit: number; hasFocus: boolean }
   | ({ type: 'export' } & ExportRequest)
@@ -122,8 +125,10 @@ export function parseSavedGraph(data: unknown): SavedGraph | undefined {
 /** A message for the webview, or undefined for anything malformed. */
 export function parseToWebview(data: unknown): ToWebview | undefined {
   if (!isRecord(data)) return undefined;
-  if (data['type'] === 'show' && isModel(data['model']) && isSelection(data['selection']))
-    return { type: 'show', model: data['model'], selection: data['selection'] };
+  if (data['type'] === 'show' && isModel(data['model']) && isSelection(data['selection'])) {
+    const insAndOuts = isInsAndOuts(data['insAndOuts']) ? data['insAndOuts'] : 'grouped';
+    return { type: 'show', model: data['model'], selection: data['selection'], insAndOuts };
+  }
   if (data['type'] === 'selection' && isSelection(data['selection']))
     return { type: 'selection', selection: data['selection'] };
   if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit'])) {
@@ -208,6 +213,8 @@ const ACTIONS: readonly unknown[] = [
   'expandAllSubRegions',
   'pin',
   'unpin',
+  'addTag',
+  'editTags',
 ] satisfies NodeAction[];
 
 const NODES_ACTIONS: readonly unknown[] = ['hide', 'pin', 'unpin'] satisfies NodesAction[];
@@ -297,8 +304,17 @@ function hasBoxFields(v: Record<string, unknown>): boolean {
     (v['box'] === undefined || typeof v['box'] === 'string') &&
     (v['section'] === undefined || typeof v['section'] === 'number') &&
     (v['sections'] === undefined ||
-      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
+      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
+    (v['operandGroups'] === undefined || isOperandGroups(v['operandGroups']))
   );
+}
+
+function isOperandGroups(v: unknown): v is OperandGroups {
+  return isRecord(v) && [v['ins'], v['outs'], v['other']].every(isNames);
+}
+
+function isNames(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((n) => typeof n === 'string');
 }
 
 function isNode(v: unknown): v is GraphNode {
@@ -319,10 +335,14 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
     typeof v['grouped'] === 'boolean' &&
+    Array.isArray(v['tags']) &&
+    v['tags'].every((tag) => typeof tag === 'string') &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
-    Array.isArray(v['modifies']) &&
-    v['modifies'].every((n) => typeof n === 'string')
+    isNames(v['modifies']) &&
+    (v['argumentGroup'] === undefined ||
+      v['argumentGroup'] === 'ins' ||
+      v['argumentGroup'] === 'outs')
   );
 }
 

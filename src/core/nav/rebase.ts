@@ -4,6 +4,7 @@ import type { Op } from '../ssa/structure';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { otherOpsWithBody, overviewOps } from './regions';
+import type { Tagged } from './tags';
 import { computeTrace, type TraceSpec } from './trace';
 
 /**
@@ -65,6 +66,11 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const moved = node(n);
     if (moved) group.set(nodeKey(moved), moved);
   }
+  const tags = new Map<string, Tagged>();
+  for (const tagged of state.tags.values()) {
+    const moved = node(tagged.node);
+    if (moved) tags.set(nodeKey(moved), { node: moved, tags: tagged.tags });
+  }
   return {
     ...state,
     focus,
@@ -74,6 +80,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     anchors,
     pinned,
     group,
+    tags,
     trace: focus && rebaseTrace(to, focus, state.trace, node),
   };
 }
@@ -150,6 +157,7 @@ export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
     whole: false,
     pinned: new Map(),
     group: new Map(),
+    tags: new Map(),
   };
   return rebaseState(from, to, bare)?.focus ?? focus;
 }

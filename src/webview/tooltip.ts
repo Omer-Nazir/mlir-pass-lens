@@ -13,16 +13,20 @@ export class Tooltip {
   show(text: string, x: number, y: number): void {
     const el = this.element;
     if (el.textContent !== text) el.textContent = text;
-    el.style.display = 'block';
-    // Below right of the pointer, flipped where it would leave the window.
-    const { offsetWidth: width, offsetHeight: height } = el;
-    const left = x + OFFSET + width > window.innerWidth ? x - OFFSET - width : x + OFFSET;
-    const top = y + OFFSET + height > window.innerHeight ? y - OFFSET - height : y + OFFSET;
-    el.style.left = `${Math.max(left, 0)}px`;
-    el.style.top = `${Math.max(top, 0)}px`;
+    showAt(el, x, y);
   }
 
   hide(): void {
     this.element.style.display = 'none';
   }
+}
+
+/** Shows a fixed element below right of the pointer, flipped where it would leave the window. */
+export function showAt(el: HTMLElement, x: number, y: number): void {
+  el.style.display = 'block';
+  const { offsetWidth: width, offsetHeight: height } = el;
+  const left = x + OFFSET + width > window.innerWidth ? x - OFFSET - width : x + OFFSET;
+  const top = y + OFFSET + height > window.innerHeight ? y - OFFSET - height : y + OFFSET;
+  el.style.left = `${Math.max(left, 0)}px`;
+  el.style.top = `${Math.max(top, 0)}px`;
 }

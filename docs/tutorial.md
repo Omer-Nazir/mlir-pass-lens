@@ -163,7 +163,8 @@ In the graph:
   and its direct consumers orange, in the navigation view too. The focus keeps a
   green outline. It stays probed while you click other nodes.
 - Click empty space to clear the probe, which also clears a trace. Empty space
-  in the probed op's own box does nothing, so you can look around in it.
+  in the probed op's own box does nothing, so you can look around in it. While
+  lines are picked, the click only lets go of them.
 - Double-click the focus to see only its direct producers and consumers, and
   again for all of them.
 - Middle-click a node to make it the focus.
@@ -171,6 +172,17 @@ In the graph:
 - Each result of an op leaves it as one line, which branches to its uses: a dot
   shows where. An op with several results has a line for each one used, with its
   name beside it (`%r#0`, `%r#1`).
+- Double-click a line to see what it links: it and the nodes at its two ends
+  stand out and everything else fades. On a line that splits, the part before
+  the dot picks every branch, and a branch picks itself and the part back to
+  the producer. Double-click another line to pick it too, and a picked line
+  again to let go of it alone. While the pointer is on a picked line, a box
+  beside it names the producer, the value and each consumer; a line into an
+  open region names the argument, the op inside or the loop's `start`, `step`
+  or `end` it ends at. On a part two picked lines share, the box is for the one
+  picked first. The lines stay picked until you click empty space or press
+  Escape; nothing else changes, and an export shows them picked, without the
+  box. A plain click on a line does nothing.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
@@ -179,6 +191,18 @@ In the graph:
   view itself, its box has no chevron and a dimmed name. It is only there to show
   where the argument belongs: you can't select it, and it goes when the argument
   does.
+- On an op written with `ins(…)` or `outs(…)` (`linalg.generic`, `linalg.matmul`,
+  `iree_codegen.ukernel.generic` and the like), a short tick crosses the top
+  edge. The `ins` lines end left of it and the `outs` lines right of it. In each
+  group they come in the order that crosses fewest lines. A group with no
+  operands still gets a little room, so the tick shows it is empty. Operands in
+  neither group end past a second tick. A value in both groups has one line,
+  which forks at a dot just above the op to both sides of the tick. Opened, the
+  tick stays on the top edge, over the argument strip, and each line comes
+  straight down to its argument. Hover the op to read which values are in each
+  group (`ins: %A, %B`, `outs: %f`). Set `mlirPassLens.graph.insAndOuts` to
+  `ordered` to keep each group in operand order, or to `free` to drop the tick
+  and let the lines end anywhere.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click,
   double-click, middle-click or right-click it as you would that value's node.
@@ -192,6 +216,13 @@ In the graph:
   versions do the same for the whole graph, starting at the outermost ops.
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
+- _Add Tag…_ in that menu asks for a tag, or several separated by commas, and
+  writes them on a second, smaller line under the node's label (`check · bug 12`).
+  On an open region, the line goes under the name in its box's header. Only as
+  many tags as fit are shown, then how many more (`+1`), and a long one is cut;
+  hover the node to read them all. _Edit Tags…_ changes them, and leaves the
+  node without any when you clear the text. The view keeps them over a window
+  reload, like pins, and undo takes a change back.
 - Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a dashed
   outline; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
   _Unpin_ them all in one step, which one undo takes back. The focus can't be

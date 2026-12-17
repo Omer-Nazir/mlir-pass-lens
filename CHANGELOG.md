@@ -8,6 +8,15 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Added
 
+- Double-click several lines in the graph to pick them all; double-click a
+  picked line again to let go of it alone. The box shows for the picked line
+  under the pointer
+  ([#128](https://github.com/omernazir-10xe/mlir-pass-lens/issues/128)).
+- A setting, `mlirPassLens.graph.insAndOuts`, for where the lines into an op
+  with `ins` and `outs` end. By default each group's lines come in the order
+  that crosses fewest lines, not operand order; `ordered` keeps operand order,
+  and `free` drops the tick and lets the lines end anywhere
+  ([#125](https://github.com/omernazir-10xe/mlir-pass-lens/issues/125)).
 - Walks follow a loop-carried value around the loop: an `iter_args`
   argument's producers are its initial value and the matching `scf.yield`
   operand from the previous iteration, that operand's consumers include the
@@ -126,6 +135,26 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   built in; `mlirPassLens.graph.quotedNameOps` adds more, and turns one off
   when set to `null`
   ([#100](https://github.com/omernazir-10xe/mlir-pass-lens/issues/100)).
+- Tags on graph nodes: _Add Tag…_ and _Edit Tags…_ in a node's right-click
+  menu. A tagged node shows its tags on a second, smaller line under its
+  label, as many as fit, then `+N`; its tooltip lists them all. Only you
+  write tags, and the view keeps them like pins
+  ([#78](https://github.com/omernazir-10xe/mlir-pass-lens/issues/78)).
+- Double-click a line in the graph to see what it links: the line and the
+  nodes at its ends stand out and the rest fades. Hovering the picked line
+  opens a box that names the producer, the value and each consumer. On a line
+  that splits, the shared part picks every branch, and a branch itself and the
+  shared part. A click on empty space or Escape lets go of it; a click on a
+  line no longer counts as empty space. Exports show the picked line
+  ([#88](https://github.com/omernazir-10xe/mlir-pass-lens/issues/88)).
+- In the graph, an op written with `ins(…)` or `outs(…)` has its `ins`
+  lines end on the left of its top edge and its `outs` lines on the right,
+  with a short tick between them; operands in neither group end past a
+  second tick. Open, the tick stays on its top edge and the lines come
+  straight down to their arguments. A value in both
+  groups has one line, which forks just above the op. The op's tooltip
+  names its `ins` and `outs`
+  ([#85](https://github.com/omernazir-10xe/mlir-pass-lens/issues/85)).
 
 ### Changed
 

@@ -22,6 +22,7 @@ const MODEL: GraphModel = {
       traced: false,
       pinned: false,
       grouped: false,
+      tags: [],
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
@@ -30,6 +31,8 @@ const MODEL: GraphModel = {
       section: undefined,
       sections: undefined,
       modifies: [],
+      operandGroups: undefined,
+      argumentGroup: undefined,
     },
   ],
   boxes: [
@@ -41,6 +44,7 @@ const MODEL: GraphModel = {
       box: undefined,
       section: undefined,
       sections: undefined,
+      operandGroups: undefined,
     },
   ],
   edges: [
@@ -62,11 +66,14 @@ const SELECTION = { id: 'op:3', direct: false };
 
 describe('graph messages', () => {
   it('accepts a model to show, also after a JSON round trip that drops undefined fields', () => {
-    expect(parseToWebview({ type: 'show', model: MODEL, selection: SELECTION })).toEqual({
-      type: 'show',
-      model: MODEL,
-      selection: SELECTION,
-    });
+    expect(
+      parseToWebview({ type: 'show', model: MODEL, selection: SELECTION, insAndOuts: 'free' }),
+    ).toEqual({ type: 'show', model: MODEL, selection: SELECTION, insAndOuts: 'free' });
+    // Without a known way to place ins and outs, the default one.
+    for (const insAndOuts of [undefined, 'sideways', 3])
+      expect(
+        parseToWebview({ type: 'show', model: MODEL, selection: SELECTION, insAndOuts }),
+      ).toMatchObject({ insAndOuts: 'grouped' });
     const json: unknown = JSON.parse(
       JSON.stringify({ type: 'show', model: MODEL, selection: SELECTION }),
     );
@@ -80,6 +87,25 @@ describe('graph messages', () => {
     expect(show({ ...MODEL, boxes: undefined })).toBeUndefined();
     expect(show({ ...MODEL, boxes: [{ ...box, label: 3 }] })).toBeUndefined();
     expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], box: 4 }] })).toBeUndefined();
+    // A node's tags are the user's text: a list of strings, and nothing else.
+    const tagged = { ...MODEL, nodes: [{ ...MODEL.nodes[0]!, tags: ['check', 'bug 12'] }] };
+    expect(show(tagged)?.type).toBe('show');
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], tags: undefined }] })).toBeUndefined();
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], tags: ['a', 2] }] })).toBeUndefined();
+  });
+
+  it('accepts the ins and outs of an op and of an argument, and nothing malformed', () => {
+    const show = (model: unknown) => parseToWebview({ type: 'show', model, selection: SELECTION });
+    const [node] = MODEL.nodes;
+    const [box] = MODEL.boxes;
+    const operandGroups = { ins: ['%a'], outs: ['%b'], other: [] };
+    expect(show({ ...MODEL, nodes: [{ ...node, operandGroups }] })).toBeDefined();
+    expect(show({ ...MODEL, boxes: [{ ...box, operandGroups }] })).toBeDefined();
+    expect(show({ ...MODEL, nodes: [{ ...node, argumentGroup: 'outs' }] })).toBeDefined();
+    expect(show({ ...MODEL, nodes: [{ ...node, argumentGroup: 'in' }] })).toBeUndefined();
+    const broken = { ...operandGroups, outs: [3] };
+    expect(show({ ...MODEL, nodes: [{ ...node, operandGroups: broken }] })).toBeUndefined();
+    expect(show({ ...MODEL, boxes: [{ ...box, operandGroups: { ins: [] } }] })).toBeUndefined();
   });
 
   it('accepts an edge that is a start, step or end of a loop', () => {

@@ -112,6 +112,8 @@ flag does.
   an op to focus it.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
   focus, collapse or close regions.
+- _Add Tag…_ (right-click) writes a note on a node, shown under its label;
+  _Edit Tags…_ changes or removes them. Hover the node to read them all.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ (right-click an op or empty
   space in its box) close or open the regions directly inside the op; their
   _All_ versions go to any depth.
@@ -123,6 +125,10 @@ flag does.
 - Click a node to see its code: the navigation view goes to it. Double-click to
   _Probe_ it, which colors what feeds it and what it feeds, middle-click to focus
   it, right-click for more.
+- Double-click a line to see what it links: it and its ends stand out and the
+  rest fades. Double-click more lines to add them, or a picked one again to let
+  it go. Hover a picked line for a box that names its producer, value and
+  consumers. Escape or a click on empty space brings the colors back.
 - Ctrl+click (Cmd+click on macOS) marks several nodes; right-click one of them to
   hide or pin them all at once.
 - Without the navigation view beside it, the node's code shows below the
@@ -140,6 +146,13 @@ flag does.
   click one for the value it is set to.
 - A shown region argument sits on the box of its region's op, which shows where
   it belongs, even when that op isn't in the view.
+- On an op written with `ins(…)` or `outs(…)`, such as `linalg.generic` or
+  `linalg.matmul`, the `ins` lines end left of a short tick on its top edge and
+  the `outs` lines right of it. Open, the tick stays on its top edge and the
+  lines come straight down to their arguments. Its tooltip names both groups.
+  `mlirPassLens.graph.insAndOuts` sets how fixed those places are: in operand
+  order, in each group in the order that crosses fewest lines (the default), or
+  anywhere, with no tick.
 - Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
   (right-click empty space) bring you back.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
@@ -165,8 +178,8 @@ In the graph:
 - A dotted orange line into the side of another line is a change made under
   another name for the same buffer.
 - A dashed line out of the bottom of an open region is a memref modified in it.
-  One back to the top of a loop, marked _next iteration_, is what the loop
-  reads from the iteration before.
+  One back to the top of a loop is what the loop reads from the iteration
+  before.
 
 Turn this off with `mlirPassLens.navigation.memoryFlow`.
 
@@ -199,6 +212,7 @@ On macOS, use Cmd for undo and redo.
 | `mlirPassLens.navigation.hideLocations` | Hide `loc(...)` and `#loc` lines in navigation views      |
 | `mlirPassLens.trace.skipTrivialSources` | Ignore constants and function arguments as common sources |
 | `mlirPassLens.graph.quotedNameOps`      | Ops the graph labels by the name they wrap                |
+| `mlirPassLens.graph.insAndOuts`         | Where the lines into an op with `ins` and `outs` end      |
 
 ## Runtime dependency
 

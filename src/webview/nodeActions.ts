@@ -29,7 +29,8 @@ const LEVELS: [string, LevelsChoice][] = [
 
 /**
  * A node's menu: Focus Here, Trace to Focus (if there is a focus) and Hide on any
- * node but the focus; Levels each way on the focus; Pin or Unpin; Clear Trace on a traced node; Open
+ * node but the focus; Levels each way on the focus; Pin or Unpin; Add Tag, and Edit Tags on a
+ * tagged node (the extension asks for the text); Clear Trace on a traced node; Open
  * or Close Region on a region op, and all the regions in it; Unfocus on the focus.
  */
 export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
@@ -65,6 +66,17 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
     label: node.pinned ? 'Unpin' : 'Pin',
     message: { type: 'act', id, action: node.pinned ? 'unpin' : 'pin' },
   });
+  entries.push({
+    kind: 'action',
+    label: 'Add Tag…',
+    message: { type: 'act', id, action: 'addTag' },
+  });
+  if (node.tags.length > 0)
+    entries.push({
+      kind: 'action',
+      label: 'Edit Tags…',
+      message: { type: 'act', id, action: 'editTags' },
+    });
   if (node.traced)
     entries.push({
       kind: 'action',

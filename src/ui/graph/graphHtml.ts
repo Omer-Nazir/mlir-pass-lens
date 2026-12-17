@@ -46,6 +46,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .label { fill: var(--vscode-editor-foreground); }
 #graph .context { cursor: inherit; }
 #graph .context .label { fill: var(--vscode-descriptionForeground); }
+#graph .tags { fill: var(--vscode-descriptionForeground); }
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
 #graph .selected .node-tint { stroke-width: 2; }
@@ -62,11 +63,14 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .edge-memory.linked, #graph .detour.linked { stroke-width: 3.2; }
 #graph .detour { pointer-events: none; }
 #graph .arrow-head.modified { fill: var(--vscode-mlirPassLens-modifiedLine); }
-#tooltip { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
+#graph .edge-hit { fill: none; stroke: transparent; stroke-width: 12px; vector-effect: non-scaling-stroke; pointer-events: stroke; }
+#tooltip, #line-box { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
   background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
   border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
+#line-box .value, #line-box .note { color: var(--vscode-descriptionForeground); }
+#line-box .note { font-style: italic; }
 #graph .region-toggle { cursor: pointer; }
 #graph .toggle-hit { fill: transparent; stroke: none; }
 #graph .chevron { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
@@ -74,6 +78,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .pinned .arg-name { text-decoration: underline; }
 #graph .region-toggle:hover .chevron { stroke: var(--vscode-editor-foreground) !important; }
 #graph .strip { fill: var(--vscode-editor-foreground); fill-opacity: 0.06; stroke: none; }
+#graph .cell-tick { fill: none; stroke: var(--vscode-editor-foreground); stroke-width: 1.5; pointer-events: none; }
 #graph .arg-hit { fill: transparent; stroke: none; }
 #graph .arg-name { fill: var(--vscode-editor-foreground); }
 #graph .arg.unused .arg-name { fill: var(--vscode-descriptionForeground); }
@@ -91,6 +96,11 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .junction-name { fill: var(--vscode-descriptionForeground); font-style: italic; pointer-events: none; }
 #graph .junction.linked, #graph .junction-name.linked { fill: var(--vscode-editor-foreground); }
 #graph .junction.modified { fill: var(--vscode-mlirPassLens-modifiedLine); }
+/* A double-clicked line, over the colours above; an export shows it as it is shown. */
+#graph .edge.picked, #graph .detour.picked { stroke: var(--vscode-focusBorder); stroke-width: 2.6; }
+#graph .edge-memory.picked, #graph .detour.picked { stroke-width: 3.4; }
+#graph .arrow-head.picked, #graph .junction.picked { fill: var(--vscode-focusBorder); }
+#graph .junction-name.picked { fill: var(--vscode-editor-foreground); }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .head-tint { stroke: none !important; }
 #graph .header { fill: transparent; }

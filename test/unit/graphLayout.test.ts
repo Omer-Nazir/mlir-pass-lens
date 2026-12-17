@@ -149,13 +149,16 @@ describe('layoutGraph', () => {
       expect(layout.boxes.has(id(label))).toBe(false);
     expect(layout.strips.get(dispatch)!.map((n) => n.name)).toEqual(['%arg1', '%arg2']);
     expect(layout.strips.get(generic)!.map((n) => n.name)).toEqual(['%in', '%out']);
-    // Lines into a box with a strip are far enough apart for the names beside them.
-    for (const names of layout.strips.values()) {
+    // Lines into a box with a strip are far enough apart for the names beside them; an op with
+    // ins and outs places its own in its cells.
+    expect([...layout.cells.keys()]).toEqual([generic]);
+    const plain = [...layout.strips].filter(([owner]) => !layout.cells.has(owner));
+    for (const [, names] of plain) {
       const xs = names.flatMap((n) => (n.x === undefined ? [] : [n.x])).sort((p, q) => p - q);
       xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThanOrEqual(60));
     }
     // The last name fits inside its box.
-    for (const [owner, names] of layout.strips) {
+    for (const [owner, names] of plain) {
       const b = layout.boxes.get(owner)!;
       for (const n of names)
         if (n.x !== undefined) expect(n.x + 60).toBeLessThanOrEqual(b.x + b.width);

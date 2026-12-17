@@ -1,16 +1,13 @@
-import type {
-  ContextBox,
-  EdgeKind,
-  GraphEdge,
-  GraphModel,
-  GraphNode,
-} from '../core/graph/graphModel';
+import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
+import { aboutMemref } from './aboutMemref';
+import { lineName, type LineRef } from './pickedLine';
 import type {
   BoundName,
   Box,
   Layout,
+  PlacedCells,
   PlacedEdge,
   Point,
   RegionFrame,
@@ -21,6 +18,7 @@ import {
   CHEVRON,
   chevronRoom,
   headerSize,
+  labelMiddle,
   type Metrics,
   NAME_GAP,
   nameStarts,
@@ -31,6 +29,9 @@ import {
   pinRoom,
   ROUND_PAD,
   stripOf,
+  TAG_SCALE,
+  tagLineMiddle,
+  tagLineOf,
 } from './sizes';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -76,7 +77,14 @@ export function drawScene(
   metrics: Metrics,
 ): void {
   const regions = document.createElementNS(SVG_NS, 'g');
-  const stripped = new Set([...layout.strips.keys(), ...layout.bounds.map((b) => b.box)]);
+  // An open op with `ins` and `outs` shows its strip's ticks even when it names nothing.
+  const stripped = new Set([
+    ...layout.strips.keys(),
+    ...layout.bounds.map((b) => b.box),
+    ...[...layout.cells.keys()].filter(
+      (id) => layout.regions.has(id) || model.boxes.some((b) => b.id === id),
+    ),
+  ]);
   // Outer boxes first, so inner ones are drawn over them.
   const around = new Map([...model.nodes, ...model.boxes].map((n) => [n.id, n.box]));
   const outerFirst = [...model.nodes.filter((n) => layout.regions.has(n.id)), ...model.boxes].sort(
@@ -87,6 +95,9 @@ export function drawScene(
     const box = layout.boxes.get(node.id);
     if (!box) continue;
     const { body, head } = drawRegion(node, box, metrics, stripped.has(node.id));
+    // On the box's top edge, over the header as the lines into the strip are.
+    const cells = layout.cells.get(node.id);
+    if (cells) head.append(...ticks(cells, box));
     regions.append(body);
     heads.append(head);
     // Its sections over it, under any box inside them.
@@ -104,6 +115,7 @@ export function drawScene(
   );
   const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
   const edges = document.createElementNS(SVG_NS, 'g');
+  const hits = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
@@ -113,21 +125,8 @@ export function drawScene(
     const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
       if (part.length < 2) return;
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.dataset['index'] = String(index);
-      path.dataset['source'] = edge.source;
-      path.dataset['target'] = edge.target;
-      path.setAttribute('d', pathOf(part));
-      path.setAttribute('class', `edge edge-${kind}`);
-      const about = aboutMemref(edge);
-      if (about !== undefined) {
-        const title = document.createElementNS(SVG_NS, 'title');
-        title.textContent = about;
-        path.append(title);
-      }
-      if (!arrow) path.dataset['through'] = '';
-      else path.setAttribute('marker-end', arrowOf(kind, false));
-      edges.append(path);
+      edges.append(edgePath(edge, index, part, kind, arrow));
+      hits.append(hitPath(part, { edge: index }));
     };
     const arrow = !edge.open && !through.has(edge.target);
     if (edge.leaves === undefined) line(own, edge.kind, arrow);
@@ -138,16 +137,25 @@ export function drawScene(
       line(own.slice(leaves), edge.kind, arrow);
     }
   });
-  for (const { points, edges: of } of layout.trunks) {
+  // The rest of a value's line into an op's other groups: drawn, coloured and named as the line.
+  for (const fork of layout.forks) {
+    const edge = layout.edges[fork.edge]!;
+    const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
+    edges.append(edgePath(edge, fork.edge, points, edge.kind, true));
+    hits.append(hitPath(points, { edge: fork.edge }));
+  }
+  layout.trunks.forEach(({ points, edges: of }, trunk) => {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', pathOf(points));
+    path.dataset['line'] = lineName({ trunk });
+    hits.append(hitPath(points, { trunk }));
     path.setAttribute(
       'class',
       `edge edge-${trunkKind(of.map((i) => kindBefore(layout.edges[i]!)))}`,
     );
     path.dataset['edges'] = of.join(' ');
     edges.append(path);
-  }
+  });
   for (const detour of layout.detours) edges.append(...drawDetour(detour));
   for (const { at, modified, edges: of } of layout.dots)
     edges.append(junctionDot(at, of, modified));
@@ -159,7 +167,9 @@ export function drawScene(
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
     if (box && !layout.regions.has(node.id))
-      nodes.append(drawNode(node, box, loopVariables.has(node.id)));
+      nodes.append(
+        drawNode(node, box, loopVariables.has(node.id), metrics, layout.cells.get(node.id)),
+      );
   }
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   for (const id of stripped) {
@@ -170,7 +180,20 @@ export function drawScene(
     const bounds = layout.bounds.filter((b) => b.box === id);
     nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics, byId));
   }
-  layer.replaceChildren(regions, edges, heads, nodes);
+  // Under the lines, which keep their own pointer (a memref's says what changed it).
+  layer.replaceChildren(regions, hits, edges, heads, nodes);
+}
+
+/**
+ * A wide, unseen copy of a line: lines are thin, so a double-click a few
+ * pixels off one still finds it.
+ */
+function hitPath(points: Point[], line: LineRef): SVGPathElement {
+  const hit = document.createElementNS(SVG_NS, 'path');
+  hit.setAttribute('d', pathOf(points));
+  hit.setAttribute('class', 'edge-hit');
+  hit.dataset['line'] = lineName(line);
+  return hit;
 }
 
 /** How many boxes enclose a node, given the box around each. */
@@ -225,7 +248,7 @@ function drawRegion(
   coverTint.setAttribute('class', 'tint region-tint head-tint frame');
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  head.append(cover, coverTint, hit, ...lineOf(node, header));
+  head.append(cover, coverTint, hit, ...lineOf(node, header, metrics));
   if (isNode) head.append(...wayArrows(node, arrowsAt(box), box.height));
   return { body, head };
 }
@@ -408,20 +431,33 @@ function arrowsAt(box: Box): number {
   return box.width - ARROW_INSET;
 }
 
-/** A node's line from `left` on: region chevron, pin, then label. */
-function lineOf(node: NodeLine, height: number, left = PAD_X): SVGElement[] {
+/**
+ * A node's line from `left` on: region chevron, pin, then label; and under the
+ * label, a tagged node's tags, in a smaller font.
+ */
+function lineOf(node: NodeLine, height: number, metrics: Metrics, left = PAD_X): SVGElement[] {
   const line: SVGElement[] = [];
-  if (node.region) line.push(chevron(node.region, height));
+  const middle = labelMiddle(node, height, metrics);
+  if (node.region) line.push(chevron(node.region, middle));
   const afterChevron = left + chevronRoom(node);
-  if (node.pinned) line.push(pin(afterChevron, height));
-  const label = text(afterChevron + pinRoom(node), height / 2, node.label);
+  if (node.pinned) line.push(pin(afterChevron, middle));
+  const label = text(afterChevron + pinRoom(node), middle, node.label);
   label.setAttribute('class', 'label');
-  return [...line, label];
+  line.push(label);
+  const tags = tagLineOf(node, metrics);
+  if (tags) {
+    const under = text(afterChevron + pinRoom(node), tagLineMiddle(height, metrics), tags.text);
+    under.setAttribute('class', 'tags');
+    // The size it was measured at; an export reads it back as it reads the colours.
+    under.style.fontSize = `calc(var(--vscode-editor-font-size) * ${TAG_SCALE})`;
+    line.push(under);
+  }
+  return line;
 }
 
 /** A pushpin: it marks a pinned node, and takes no click of its own. */
-function pin(x: number, height: number): SVGPathElement {
-  const y = height / 2 - PIN / 2;
+function pin(x: number, middle: number): SVGPathElement {
+  const y = middle - PIN / 2;
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute(
     'd',
@@ -435,10 +471,10 @@ function pin(x: number, height: number): SVGPathElement {
  * The fold chevron an editor shows: pointing right on a closed region op
  * (a click opens it), down on an open one's box (a click closes it).
  */
-function chevron(region: 'closed' | 'open', height: number): SVGGElement {
+function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'region-toggle');
-  const top = height / 2 - CHEVRON / 2;
+  const top = middle - CHEVRON / 2;
   const hit = rect(PAD_X - 3, top - 3, CHEVRON + 6, CHEVRON + 6);
   hit.setAttribute('class', 'toggle-hit');
   const path = document.createElementNS(SVG_NS, 'path');
@@ -454,7 +490,14 @@ function chevron(region: 'closed' | 'open', height: number): SVGGElement {
   return g;
 }
 
-function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement {
+/** A node; one with `ins` and `outs` has a tick on its top edge where each group after the first starts. */
+function drawNode(
+  node: GraphNode,
+  box: Box,
+  loopVariable: boolean,
+  metrics: Metrics,
+  cells: PlacedCells | undefined,
+): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
@@ -464,28 +507,60 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  const line = lineOf(node, box.height, PAD_X + (loopVariable ? ROUND_PAD : 0));
+  const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
   if (node.grouped) g.append(groupOutline(box));
-  g.append(base, tint, ...line, ...wayArrows(node, arrowsAt(box), box.height));
+  g.append(base, tint, ...(cells ? ticks(cells, box) : []));
+  g.append(...line, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
+}
+
+/** How far a tick reaches each side of the edge it crosses. */
+const TICK = 4;
+
+/** A short tick across the edge at each group's start but the first, in coordinates from `origin`. */
+function ticks(cells: PlacedCells, origin: Point): SVGElement[] {
+  const y = cells.y - origin.y;
+  return cells.cells.slice(1).map(({ x }) => {
+    const tick = document.createElementNS(SVG_NS, 'path');
+    tick.setAttribute('d', `M ${x - origin.x} ${y - TICK} V ${y + TICK}`);
+    tick.setAttribute('class', 'cell-tick');
+    return tick;
+  });
+}
+
+/** One drawn part of an edge's line, coloured and named with it. */
+function edgePath(
+  edge: PlacedEdge,
+  index: number,
+  part: Point[],
+  kind: EdgeKind,
+  arrow: boolean,
+): SVGPathElement {
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.dataset['index'] = String(index);
+  path.dataset['source'] = edge.source;
+  path.dataset['target'] = edge.target;
+  path.setAttribute('d', pathOf(part));
+  path.setAttribute('class', `edge edge-${kind}`);
+  path.dataset['line'] = lineName({ edge: index });
+  const about = aboutMemref(edge);
+  if (about !== undefined) {
+    const title = document.createElementNS(SVG_NS, 'title');
+    title.textContent = about;
+    path.append(title);
+  }
+  if (!arrow) path.dataset['through'] = '';
+  else path.setAttribute('marker-end', arrowOf(kind, false));
+  return path;
 }
 
 /** An edge's arrowhead: a change to a memref keeps its own colour when its op is selected. */
 export function arrowOf(kind: string, linked: boolean): string {
   if (kind === 'memory') return 'url(#arrow-modified)';
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
-}
-
-/** What the pointer on a memref's line says, where the line alone doesn't. */
-function aboutMemref({ kind, value, as }: GraphEdge): string | undefined {
-  if (kind === 'memory')
-    return as === undefined ? `${value}, modified` : `${value}, modified as ${as}`;
-  if (kind === 'leave') return `${value}, modified in the region`;
-  if (kind === 'next') return `${value}, as this iteration leaves it for the next`;
-  return undefined;
 }
 
 /** How far outside a node the middle of its group's outline is, and where the outline ends. */

@@ -13,10 +13,12 @@ const PLAIN = {
   loopLevels: undefined,
   pinned: false,
   grouped: false,
+  tags: [] as string[],
+  operandGroups: undefined,
 } as const;
 
 const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
-  tooltipText({ summary: 'op', types: [], tint, loopLevels, pinned: false, grouped: false });
+  tooltipText({ ...PLAIN, summary: 'op', types: [], tint, loopLevels });
 
 describe('boundTooltip', () => {
   it("says which value a loop's start, step or end is, then shows its node's tooltip", () => {
@@ -34,13 +36,29 @@ describe('boundTooltip', () => {
 describe('contextTooltip', () => {
   it('says the op is not shown itself, then which op it is', () => {
     const types = [{ name: '%r', type: 'f32' }];
-    expect(contextTooltip({ summary: '%r = scf.for', types })).toMatch(
+    expect(contextTooltip({ summary: '%r = scf.for', types, operandGroups: undefined })).toMatch(
       /^Not shown itself: .*\n\n%r = scf\.for\n\n%r : f32$/,
     );
   });
 });
 
 describe('tooltipText', () => {
+  it("names an op's ins and outs after its summary, and says when a group is empty", () => {
+    const text = tooltipText({
+      ...PLAIN,
+      summary: '%mm = op ins(%A, %B) outs(%f) (%c8)',
+      types: [{ name: '%mm', type: 'tensor<4xf32>' }],
+      operandGroups: { ins: ['%A', '%B'], outs: ['%f'], other: ['%c8'] },
+    });
+    expect(text).toBe(
+      '%mm = op ins(%A, %B) outs(%f) (%c8)\n\nins: %A, %B\nouts: %f\n\n%mm : tensor<4xf32>',
+    );
+    const empty = { ins: [], outs: ['%e'], other: [] };
+    expect(tooltipText({ ...PLAIN, summary: 'op', types: [], operandGroups: empty })).toBe(
+      'op\n\nins: none\nouts: %e',
+    );
+  });
+
   it('shows the summary, then each known type on its own line', () => {
     expect(
       tooltipText({
@@ -67,6 +85,13 @@ describe('tooltipText', () => {
     expect(tooltipText({ ...node, tint: { role: 'focus', level: undefined } })).toBe(
       '◆  Focus\nPinned\n\nop',
     );
+  });
+
+  it('lists every tag of a node in full, under its other marks', () => {
+    const tags = ['check', 'slow? check after LICM', 'bug 12'];
+    const node = { ...PLAIN, summary: 'op', types: [], pinned: true, tags };
+    expect(tooltipText(node)).toBe('Pinned\nTags: check · slow? check after LICM · bug 12\n\nop');
+    expect(tooltipText({ ...node, pinned: false, tags: ['a'] })).toBe('Tags: a\n\nop');
   });
 
   it('says a node is one of those the focus was followed to', () => {

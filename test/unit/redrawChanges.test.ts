@@ -32,6 +32,8 @@ const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout =>
   detours: [],
   dots: [],
   labels: [],
+  cells: new Map(),
+  forks: [],
 });
 const still = { x: 0, y: 0, scale: 1 };
 

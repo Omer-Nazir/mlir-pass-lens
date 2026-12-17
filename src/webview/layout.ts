@@ -6,7 +6,9 @@ import type {
   GraphModel,
   GraphNode,
 } from '../core/graph/graphModel';
+import type { InsAndOuts } from '../core/graph/operandGroups';
 import { branchesOf, isNear, type Trunk } from './branches';
+import { type Cell, type CellContents, type CellPlans, type CellRow, cellPlans } from './cells';
 import { type Detour, type Frame, frameOf } from './detours';
 
 export interface Point {
@@ -69,6 +71,23 @@ export interface Layout {
   detours: Detour[];
   dots: Dot[];
   labels: EdgeLabel[];
+  /** The groups of ops with `ins` and `outs`, along their top edges, by box: an open one's as its strip has them. */
+  cells: Map<string, PlacedCells>;
+  /** Where a value in several of an op's groups goes on from its line to the others. */
+  forks: Fork[];
+}
+
+/** An op's groups, placed: its top edge, and where each group starts. */
+export interface PlacedCells {
+  y: number;
+  cells: Cell[];
+}
+
+/** A branch of a value's line, from a dot just above the op it ends at, to another group of that op. */
+export interface Fork {
+  points: Point[];
+  /** Its line's edge, as an index into `edges`. */
+  edge: number;
 }
 
 /** A loop's start, step or end, named in its strip beside its line. */
@@ -159,13 +178,17 @@ const NODE_GAP = 24;
  * Data flows down. Thoroughness 1 more than halves layout time on real
  * dumps (wide graphs with long edges) for a layout about as compact.
  */
+/** How far apart ELK puts the nodes of one layer and the next. */
+const LAYER_GAP = 36;
+/** How far from a layer's nodes ELK bends the lines between them and the next layer, at least. */
+const BEND_GAP = 16;
 const OPTIONS = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.layered.thoroughness': '1',
   'elk.spacing.nodeNode': String(NODE_GAP),
-  'elk.layered.spacing.nodeNodeBetweenLayers': '36',
-  'elk.layered.spacing.edgeNodeBetweenLayers': '16',
+  'elk.layered.spacing.nodeNodeBetweenLayers': String(LAYER_GAP),
+  'elk.layered.spacing.edgeNodeBetweenLayers': String(BEND_GAP),
 };
 /** One layout across region boxes, with every coordinate relative to the drawing. */
 const ROOT_OPTIONS = {
@@ -181,9 +204,14 @@ const STRAIGHT = { 'elk.layered.priority.straightness': '10' };
 const NAMED_PORTS = { 'elk.portLabels.placement': 'OUTSIDE ALWAYS_SAME_SIDE' };
 const REGION_PAD = 12;
 /** Beside the line from an op back to the top of a loop. */
-const NEXT_ITERATION = 'next iteration';
 /** Where a line runs into another one's side, its arrowhead stops short of it. */
 const LINK_GAP = 1;
+/** How far under an open op's strip its arguments' lines bend, at least. */
+const STRIP_CLEAR = 4;
+/** How far above an op a value in several of its groups forks. */
+const FORK_RISE = 10;
+/** Groups laid out for tests and other callers that measure no text. */
+const PLAIN_CELLS = cellPlans({ measure: (text) => text.length * 7, lineHeight: 18 });
 
 /**
  * A region box's ports. Values come in at the top, one port per value, so
@@ -207,6 +235,16 @@ const passPort = (id: string, value: string) => `${id}:pass:${value}`;
 /** An op that modifies a memref has a place for each value in and out, so that the lines round it fit. */
 const frameIn = (id: string, value: string) => `${id}:frame-in:${value}`;
 const frameOut = (id: string, value: string) => `${id}:frame-out:${value}`;
+/** A value's line ends in its group on an op with `ins` and `outs`, at a port of its own. */
+const cellPort = (id: string, value: string) => `${id}:cell:${value}`;
+/**
+ * An open op with `ins` and `outs` has its strip as a node at the top of its box,
+ * each argument's line coming in at the top and going on from the bottom: its
+ * ports are fixed, so the lines keep the groups' order.
+ */
+const stripNode = (box: string) => `${box}:strip`;
+const stripIn = (box: string, argument: string) => `${box}:strip-in:${argument}`;
+const stripOut = (box: string, argument: string) => `${box}:strip-out:${argument}`;
 
 /** The value an edge starts as: a memref modified under another name than its user's starts under that. */
 const nameAtSource = (e: GraphEdge): string => e.as ?? e.value;
@@ -242,6 +280,38 @@ export async function layoutGraph(
   model: GraphModel,
   size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
   elk: Pick<ELK, 'layout'>,
+  frame?: (
+    node: GraphNode | ContextBox | Section,
+    names: readonly string[],
+    loose: readonly string[],
+  ) => RegionFrame,
+  nameSize?: (name: string) => { width: number; height: number },
+  cellsOf?: CellPlans,
+  insAndOuts: InsAndOuts = 'ordered',
+): Promise<Layout> {
+  const once = (places: Places) => layOutOnce(model, size, elk, frame, nameSize, cellsOf, places);
+  if (insAndOuts !== 'grouped') return (await once({ kind: insAndOuts })).layout;
+  // ELK orders an op's lines only when their places are free: it orders them first, and
+  // that order is kept in each group.
+  const free = await once({ kind: 'probe' });
+  if (free.order.size === 0) return free.layout;
+  return (await once({ kind: 'ordered', order: free.order })).layout;
+}
+
+/**
+ * Where the lines into an op with `ins` and `outs` end: in their groups, in
+ * operand order or in `order` (values by op); anywhere ELK puts them, with
+ * the groups' room kept, to learn that order (`probe`); or with no groups.
+ */
+type Places =
+  | { kind: 'ordered'; order?: ReadonlyMap<string, readonly string[]> }
+  | { kind: 'probe' }
+  | { kind: 'free' };
+
+async function layOutOnce(
+  model: GraphModel,
+  size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
+  elk: Pick<ELK, 'layout'>,
   frame: (
     node: GraphNode | ContextBox | Section,
     names: readonly string[],
@@ -254,7 +324,9 @@ export async function layoutGraph(
   }),
   /** A value's name: ELK keeps room for it beside its line. */
   nameSize: (name: string) => { width: number; height: number } = () => ({ width: 0, height: 0 }),
-): Promise<Layout> {
+  cellsOf: CellPlans = PLAIN_CELLS,
+  places: Places = { kind: 'ordered' },
+): Promise<{ layout: Layout; order: Map<string, string[]> }> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   /** The ops that are only boxes. */
   const contexts = new Map(model.boxes.map((b) => [b.id, b]));
@@ -350,6 +422,41 @@ export async function layoutGraph(
    */
   const isNamed = (node: GraphNode) =>
     lined.has(node.id) || node.focus || node.pinned || byId.get(node.box ?? '')?.region !== 'open';
+  /** The arguments a box's strip names. */
+  const namedIn = (id: string): GraphNode[] =>
+    (children.get(id) ?? [])
+      .filter((c) => argBox(c) === id)
+      .map((c) => byId.get(c)!)
+      .filter(isNamed);
+  /** Open ops with `ins` and `outs`: the groups of their strip, and where each argument's line is in it. */
+  const stripRows = new Map<string, { row: CellRow; at: Map<string, number> }>();
+  /**
+   * ELK keeps a whole layer's gap under a strip node, where a box's other strips have only
+   * its padding. The node is shorter than the strip, so the ops under it sit higher, but only
+   * so much: ELK bends lines below the node, and they must bend below the strip, not across
+   * its names.
+   */
+  const stripNodeHeight = Math.max(1, cellsOf.stripHeight - (BEND_GAP - STRIP_CLEAR));
+  for (const id of regions) {
+    if (!opOf(id)?.operandGroups) continue;
+    const args = namedIn(id);
+    const of = (group: 'ins' | 'outs' | undefined) => args.filter((a) => a.argumentGroup === group);
+    const groups = { ins: of('ins'), outs: of('outs'), other: of(undefined) };
+    const row = cellsOf.strip({
+      ins: groups.ins.map((a) => a.label),
+      outs: groups.outs.map((a) => a.label),
+      other: groups.other.map((a) => a.label),
+    });
+    const at = new Map<string, number>();
+    for (const group of ['ins', 'outs', 'other'] as const)
+      groups[group].forEach((a, k) => at.set(a.id, row.at[group][k]!));
+    stripRows.set(id, { row, at });
+  }
+  /** The box whose strip node an argument's lines go through, if it has one. */
+  const stripBoxOf = (id: string): string | undefined => {
+    const box = argBox(id);
+    return box !== undefined && stripRows.get(box)?.at.has(id) ? box : undefined;
+  };
   /** The edges each value leaves a node by, its results' in their order. */
   const leavingBy = new Map<string, Map<string, number[]>>();
   edges.forEach((e, i) => {
@@ -378,6 +485,48 @@ export async function layoutGraph(
   const passPorts = new Map<string, NamedPort[]>();
   /** The ops with lines round them, with the room for those. */
   const frames = new Map<string, Frame>();
+  /** ELK spreads the ports on a node's bottom evenly: each name fits before the next one's line. */
+  const bottomWidth = (id: string, width: number): number => {
+    const passing = passPorts.get(id) ?? [];
+    const named = passing.flatMap(({ name }) => (name === undefined ? [] : [nameSize(name).width]));
+    return named.length < 2 ? width : Math.max(width, Math.max(...named) * (passing.length + 1));
+  };
+  /** Closed ops with `ins` and `outs`: the groups along their top edge, and where each value's lines end on it. */
+  const tops = new Map<string, { row: CellRow; ends: Map<string, number[]> }>();
+  const grouped = (node: GraphNode, width: number): void => {
+    const groups = node.operandGroups;
+    if (!groups || places.kind === 'free') return;
+    const seen = places.kind === 'ordered' ? places.order?.get(node.id) : undefined;
+    // In the order ELK chose; a value it didn't place keeps its operand's place.
+    const rank = (value: string) => {
+      const k = seen?.indexOf(value) ?? -1;
+      return k === -1 ? Infinity : k;
+    };
+    const ordered = (values: string[]) =>
+      seen ? [...values].sort((a, b) => rank(a) - rank(b)) : values;
+    const into = [...new Set(edges.flatMap((e) => (e.target === node.id ? [e.value] : [])))];
+    const has = (value: string) => into.includes(value);
+    const inGroup = new Set([...groups.ins, ...groups.outs, ...groups.other]);
+    // Values in no group (used in its regions) end with the operands in neither.
+    const contents: CellContents = {
+      ins: ordered(groups.ins.filter(has)),
+      outs: ordered(groups.outs.filter(has)),
+      other: ordered([...groups.other.filter(has), ...into.filter((v) => !inGroup.has(v))]),
+    };
+    const row = cellsOf.top(contents, width);
+    const ends = new Map<string, number[]>();
+    for (const group of ['ins', 'outs', 'other'] as const)
+      contents[group].forEach((value, k) =>
+        ends.set(value, [...(ends.get(value) ?? []), row.at[group][k]!]),
+      );
+    tops.set(node.id, { row, ends });
+  };
+  /** A node's box: a closed op with `ins` and `outs` is as wide as their lines need. */
+  const sizeOf = (node: GraphNode, loopVariable: boolean) => {
+    const { width, height } = size(node, loopVariable);
+    const top = tops.get(node.id)?.row;
+    return { width: top ? top.width : width, height };
+  };
   for (const node of model.nodes) {
     const { id } = node;
     if (regions.has(id) || argBox(id) !== undefined) continue;
@@ -386,18 +535,24 @@ export async function layoutGraph(
       const into = new Set(edges.flatMap((e) => (e.target === id ? [e.value] : [])));
       const isNamed = (value: string) => isOneOfSeveral(id, value);
       const of = { into: [...into], out: [...values.keys()], modifies: node.modifies, isNamed };
-      frames.set(id, frameOf(size(node, false), of, nameSize));
+      grouped(node, size(node, false).width);
+      const ends = tops.get(id)?.ends;
+      const fixed = ends && new Map([...ends].map(([value, [x = 0]]) => [value, x] as const));
+      frames.set(id, frameOf(sizeOf(node, false), of, nameSize, fixed));
       continue;
     }
     for (const [value, list] of values) {
       const isPassed = list.length > 1 && edges[list[0]!]!.operand !== undefined;
       const isResult = isOneOfSeveral(id, value) && list.some((i) => edges[i]!.kind !== 'memory');
-      if (list.length < 2 && !isResult) continue;
+      // An op with `ins` and `outs` has its ports fixed, and ELK puts a line without a port of
+      // its own at the corner: here each value leaves through one, spread as on any other op.
+      if (list.length < 2 && !isResult && !node.operandGroups) continue;
       const port = passPort(id, value);
       const name = isPassed || isResult ? value : undefined;
       passPorts.set(id, [...(passPorts.get(id) ?? []), { id: port, name }]);
       for (const i of list) portOf.set(i, port);
     }
+    grouped(node, bottomWidth(id, size(node, false).width));
   }
   /** Ports on a box's top for edges entering it, and on its bottom for edges leaving. */
   const entryPorts = new Map<string, Set<string>>();
@@ -468,6 +623,7 @@ export async function layoutGraph(
   const startOf = (i: number): string => {
     const e = edges[i]!;
     const box = argBox(e.source);
+    if (box !== undefined && stripBoxOf(e.source) !== undefined) return stripOut(box, e.source);
     if (box !== undefined) return port(entryPorts, box, argPort(box, e.source));
     if (regions.has(e.source) && !within(e.target, e.source)) {
       const value = nameAtSource(e);
@@ -570,12 +726,7 @@ export async function layoutGraph(
       const back = at ?? port(entryPorts, loop, inPort(loop, `next:${own}:${e.value}`));
       for (const box of around.slice(0, around.indexOf(loop)))
         piece(box, () => port(exitPorts, box, outPort(box, i)));
-      ids.push(
-        add(loop, nextId(), from, back, {
-          shared: true,
-          labels: [{ id: `next:${i}`, text: NEXT_ITERATION, ...nameSize(NEXT_ITERATION) }],
-        }),
-      );
+      ids.push(add(loop, nextId(), from, back, { shared: true }));
       if (at !== undefined) {
         joined.add(i);
         return;
@@ -591,7 +742,8 @@ export async function layoutGraph(
       if (leaving) return result();
       if (e.bound) return joinPort(e.bound.variable);
       if (intoBox) return port(entryPorts, e.target, inPort(e.target, origin));
-      return frames.has(e.target) ? frameIn(e.target, e.value) : e.target;
+      if (frames.has(e.target)) return frameIn(e.target, e.value);
+      return tops.has(e.target) ? cellPort(e.target, e.value) : e.target;
     };
     const common = around.find((box) => aroundTarget.includes(box));
     const up = common === undefined ? around : around.slice(0, around.indexOf(common));
@@ -614,10 +766,15 @@ export async function layoutGraph(
       );
     }
     const last = down[down.length - 1] ?? common;
+    const strip = leaving || passing ? undefined : stripBoxOf(e.target);
     if (passing && last !== undefined && last !== e.target) {
       piece(last, () => port(exitPorts, last, outPort(last, i)));
       piece(e.target, result);
-    } else piece(last, passing ? result : target);
+    } else if (strip !== undefined)
+      // Straight to the argument's place in the strip, across the box's top: ELK orders a
+      // box's own ports as it likes, so lines through one could cross between it and the strip.
+      piece(last, () => stripIn(strip, e.target));
+    else piece(last, passing ? result : target);
   };
   // The next iteration's go to where the others enter the loop.
   edges.forEach((e, i) => e.kind !== 'next' && route(i));
@@ -677,19 +834,36 @@ export async function layoutGraph(
     }
     if (node && !regions.has(id)) {
       const isVariable = loopVariables.has(id);
-      const { width, height } = size(node, isVariable);
-      const named = passing.flatMap(({ name }) =>
-        name === undefined ? [] : [nameSize(name).width],
-      );
+      const { width, height } = sizeOf(node, isVariable);
+      const top = tops.get(id);
+      if (top) {
+        // Each line ends where its group has it, so ELK places the producers to suit.
+        const ends = [...top.ends].map(([value, [x = 0]]) => ({ id: cellPort(id, value), x }));
+        return {
+          id,
+          width,
+          height,
+          layoutOptions: {
+            'elk.portConstraints': places.kind === 'probe' ? 'FIXED_SIDE' : 'FIXED_POS',
+            ...NAMED_PORTS,
+          },
+          ports: [
+            ...ends.map(({ id: port, x }) => ({ id: port, x, y: 0, ...north })),
+            ...passing.map((p, k) => ({
+              ...bottomPort(p),
+              x: (width * (k + 1)) / (passing.length + 1),
+              y: height,
+            })),
+          ],
+        };
+      }
       const ports = [
         ...(isVariable ? [{ id: joinPort(id), ...north }] : []),
         ...passing.map(bottomPort),
       ];
       return {
         id,
-        // ELK spreads the ports evenly: each name fits before the next one's line.
-        width:
-          named.length < 2 ? width : Math.max(width, Math.max(...named) * (passing.length + 1)),
+        width: bottomWidth(id, width),
         height,
         ...(ports.length > 0 && {
           layoutOptions: { 'elk.portConstraints': 'FIXED_ORDER', ...NAMED_PORTS },
@@ -698,14 +872,18 @@ export async function layoutGraph(
       };
     }
     const inside = children.get(id) ?? [];
-    const args = inside.filter((c) => argBox(c) !== undefined).map((c) => byId.get(c)!);
-    const loose = args.filter((a) => isNamed(a) && !lined.has(a.id)).map((a) => a.label);
+    const stripRow = stripRows.get(id);
+    // A strip node names its arguments itself.
+    const args = stripRow ? [] : namedIn(id);
+    const loose = args.filter((a) => !lined.has(a.id)).map((a) => a.label);
     const names = [
-      ...args.filter(isNamed).map((a) => a.label),
+      ...args.map((a) => a.label),
       ...edges.flatMap((e) => (e.bound && e.target === id ? [e.bound.role] : [])),
     ];
     const framed = frame(opOf(id) ?? sections.get(id)!, names, loose);
-    const { header, label = 0, minWidth, strip, portGap } = framed;
+    const { header, label = 0, minWidth, portGap } = framed;
+    // A strip node is the first thing in the box, right under its header, where the strip is drawn.
+    const top = stripRow ? header : header + framed.strip + REGION_PAD;
     const drawn = inside.filter((c) => argBox(c) === undefined);
     // ELK (0.11.1) places lines in groups, and keeps two groups only `nodeNode` apart, also
     // where ports meet: it has to be as wide as `portPort`. The nodes inside keep their own gap.
@@ -717,8 +895,10 @@ export async function layoutGraph(
       id,
       layoutOptions: {
         ...options,
-        'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
-        'elk.portConstraints': 'FIXED_SIDE',
+        'elk.padding': `[top=${top},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
+        // ELK (0.11.1) fails on a line into a box without a port when the box's ports have
+        // fixed sides: lines into a strip node cross the box's top that way.
+        'elk.portConstraints': stripRow ? 'FREE' : 'FIXED_SIDE',
         ...NAMED_PORTS,
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minimum.join(', ')})`,
@@ -738,13 +918,41 @@ export async function layoutGraph(
           bottomPort({ id: port, name: exitNames.get(port) }),
         ),
       ],
-      children: [...drawn.map(elkNode), ...(tapsIn.get(id) ?? []).map(tapNode)].map((child) =>
+      children: [
+        ...drawn.map(elkNode),
+        ...(tapsIn.get(id) ?? []).map(tapNode),
+        ...(stripRow ? [stripElkNode(id, stripRow)] : []),
+      ].map((child) =>
         wideGap
           ? { ...child, individualSpacings: { 'elk.spacing.nodeNode': String(NODE_GAP) } }
           : child,
       ),
-      edges: edgesIn.get(id) ?? [],
+      edges: [...(edgesIn.get(id) ?? []), ...(stripRow ? holdUnder(id, drawn) : [])],
     };
+  };
+  const stripElkNode = (id: string, { row, at }: { row: CellRow; at: Map<string, number> }) => ({
+    id: stripNode(id),
+    width: row.width,
+    height: stripNodeHeight,
+    layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+    ports: [...at].flatMap(([argument, x]) => [
+      { id: stripIn(id, argument), x, y: 0, ...north },
+      { id: stripOut(id, argument), x, y: stripNodeHeight, ...south },
+    ]),
+  });
+  /**
+   * Edges from a box's strip node to the plain nodes in it that no line leads to:
+   * none of them is placed beside the strip, over it.
+   */
+  const holdUnder = (id: string, drawn: readonly string[]): ElkExtendedEdge[] => {
+    const into = new Set(
+      (edgesIn.get(id) ?? []).flatMap((e) =>
+        e.targets.map((t) => drawn.find((d) => t === d || t.startsWith(`${d}:`))),
+      ),
+    );
+    return drawn
+      .filter((d) => !into.has(d) && !regions.has(d) && !tops.has(d) && !frames.has(d))
+      .map((d) => ({ id: `${stripNode(id)}:hold:${d}`, sources: [stripNode(id)], targets: [d] }));
   };
   const graph: ElkNode = {
     id: 'root',
@@ -764,8 +972,6 @@ export async function layoutGraph(
   const splits = new Map<string, Point[]>();
   /** Where each port is, by id: an argument's name goes beside its port. */
   const ports = new Map<string, Point>();
-  /** Where ELK put the text beside each line that has one. */
-  const textAt = new Map<string, Box>();
   const boxOf = ({ x = 0, y = 0, width = 0, height = 0 }: Partial<Box>): Box => ({
     x,
     y,
@@ -785,12 +991,19 @@ export async function layoutGraph(
     for (const edge of node.edges ?? []) {
       routes.set(edge.id, sectionPoints(edge));
       if (edge.junctionPoints?.length) splits.set(edge.id, edge.junctionPoints);
-      const text = edge.labels?.[0];
-      if (text) textAt.set(edge.id, boxOf(text));
     }
   };
   collect(placed);
   for (const list of tapsIn.values()) for (const tap of list) boxes.delete(tap.id);
+  const cells = new Map<string, PlacedCells>();
+  // An open op's groups are marked on its top edge, as a closed op's are: its lines cross
+  // that edge right above their places in the strip.
+  for (const [id, { row }] of stripRows) {
+    const at = boxes.get(stripNode(id));
+    const box = boxes.get(id);
+    boxes.delete(stripNode(id));
+    if (at && box && places.kind !== 'free') cells.set(id, placedCells(row, at.x, box.y));
+  }
   // An op's box is inside the room for the lines round it.
   const detours: Detour[] = [];
   for (const [id, frame] of frames) {
@@ -815,7 +1028,7 @@ export async function layoutGraph(
   for (const node of model.nodes) {
     const box = argBox(node.id);
     if (box === undefined || !isNamed(node)) continue;
-    const at = ports.get(argPort(box, node.id));
+    const at = ports.get(stripBoxOf(node.id) ? stripIn(box, node.id) : argPort(box, node.id));
     const names = strips.get(box) ?? [];
     names.push({
       id: node.id,
@@ -826,7 +1039,7 @@ export async function layoutGraph(
     strips.set(box, names);
   }
   // An edge through ports is several ELK edges, drawn as one.
-  const pointsOf = (i: number): Point[] => {
+  const routeOf = (i: number): Point[] => {
     const { source, target, kind } = edges[i]!;
     const points = (pieces[i] ?? []).flatMap((id, k) =>
       (routes.get(id) ?? []).slice(k === 0 ? 0 : 1),
@@ -839,23 +1052,47 @@ export async function layoutGraph(
       const { y, height } = boxes.get(source)!;
       points.unshift({ x: first.x, y: join?.y ?? y + height });
     }
+    // From an argument named in a strip node: through the strip, beside the name.
+    const strip = stripBoxOf(source);
+    if (strip !== undefined) points.unshift({ x: first.x, y: first.y - stripNodeHeight });
     // From the dot where it leaves the line of the name it was made under.
     const dot = splitOf.get(i);
     const own = dot ? startingAt(points, dot) : points;
     if (linked.has(i)) return intoSide(own, lineAt(i));
     // Round to the top of a loop: up to the line it joins, not along it.
-    if (joined.has(i)) return upTo(points, entryRun(i));
+    if (joined.has(i)) return upTo(points, entryRuns(i));
     if (frames.has(target) && !isLeaving(edges[i]!) && kind !== 'next')
       own.push({ x: last.x, y: boxes.get(target)!.y });
     return own;
   };
-  /** How far down the line a next iteration's joins at a loop's top runs before its first bend. */
-  const entryRun = (i: number): number => {
-    const top = pieceInto.get(pieces[i]!.slice(-1)[0]!);
-    const runs = [...routes].flatMap(([id, [start, bend]]) =>
-      start && bend && pieceFrom.get(id) === top ? [bend.y] : [],
+  // Into an open op's strip, a line turns above the box, as into a closed op, and comes
+  // straight down to its argument. ELK crosses the box where it likes, then turns in the strip.
+  const intoStrips = new Map<string, number[]>();
+  edges.forEach((e, i) => {
+    const box = stripBoxOf(e.target);
+    if (box !== undefined) intoStrips.set(box, [...(intoStrips.get(box) ?? []), i]);
+  });
+  let straight: Map<number, Point[]> | undefined;
+  const pointsOf = (i: number): Point[] => {
+    straight ??= new Map(
+      [...intoStrips].flatMap(([box, list]) =>
+        straightInto(
+          list.map((k) => [k, routeOf(k)] as const),
+          boxes.get(box)!.y,
+        ),
+      ),
     );
-    return Math.max(-Infinity, ...runs);
+    return straight.get(i) ?? routeOf(i);
+  };
+  /**
+   * The lines from where a next iteration's joins at a loop's top: down to
+   * their first bend, and on to the next point.
+   */
+  const entryRuns = (i: number): Run[] => {
+    const top = pieceInto.get(pieces[i]!.slice(-1)[0]!);
+    return [...routes].flatMap(([id, [start, bend, after]]) =>
+      start && bend && pieceFrom.get(id) === top ? [{ bend, after }] : [],
+    );
   };
   /** The line an edge runs into the side of, down to there. */
   const lineAt = (i: number): Point[] => {
@@ -905,12 +1142,6 @@ export async function layoutGraph(
     const at = pointsOf(i).slice(-1)[0];
     if (at) dots.push({ at, modified: false, edges: [i] });
   }
-  for (const [id, box] of textAt)
-    labels.push({
-      text: NEXT_ITERATION,
-      box,
-      edges: pieces.flatMap((ids, i) => (ids.includes(id) ? [i] : [])),
-    });
   // Each value's line, which branches to its uses. A change to a memref is a line of its own.
   const trunks: Trunk[] = [];
   const lines = edges.map((_, i) => ({ points: pointsOf(i), branch: 0 }));
@@ -936,6 +1167,28 @@ export async function layoutGraph(
     const name = names.get(start);
     if (name) labels.push({ ...name, edges: [...uses.keys()] });
   }
+  for (const [id, { row }] of tops) {
+    const box = boxes.get(id);
+    if (box) cells.set(id, placedCells(row, box.x, box.y));
+  }
+  // A value in several of an op's groups: its line ends in the first, and forks just above
+  // the op to the others.
+  const forks: Fork[] = [];
+  edges.forEach((e, i) => {
+    const ends = tops.get(e.target)?.ends.get(e.value);
+    const box = boxes.get(e.target);
+    const { points } = lines[i]!;
+    const [before, end] = points.slice(-2);
+    if (!ends || ends.length < 2 || !box || !before || !end || linked.has(i)) return;
+    const rise = Math.min(FORK_RISE, Math.max(0, (end.y - before.y) / 2));
+    const at = { x: end.x, y: end.y - rise };
+    for (const x of ends.slice(1))
+      forks.push({
+        edge: i,
+        points: [at, { x: box.x + x, y: at.y }, { x: box.x + x, y: end.y }],
+      });
+    dots.push({ at, modified: e.kind === 'memory', edges: [i] });
+  });
   const bounds: BoundName[] = [];
   const joining = new Map<string, number[]>();
   edges.forEach((e, i) => {
@@ -986,7 +1239,17 @@ export async function layoutGraph(
     points.splice(after, 0, { x: points[after]!.x, y: last.y });
     return { points, branch: after <= branch ? branch + 1 : branch, leaves: after };
   };
-  return {
+  // The order ELK gave each op's lines, left to right.
+  const order = new Map<string, string[]>();
+  if (places.kind === 'probe')
+    for (const [id, { ends }] of tops) {
+      const x = (value: string) => ports.get(cellPort(id, value))?.x ?? 0;
+      order.set(
+        id,
+        [...ends.keys()].sort((a, b) => x(a) - x(b)),
+      );
+    }
+  const layout: Layout = {
     width: placed.width ?? 0,
     height: placed.height ?? 0,
     boxes,
@@ -999,12 +1262,50 @@ export async function layoutGraph(
     detours,
     dots,
     labels,
+    cells,
+    forks,
     edges: edges.map((e, i) => ({
       ...e,
       open: joined.has(i) || (!linked.has(i) && isOut(e) && goesOn(e)),
       ...leavingPart(i),
     })),
   };
+  return { layout, order };
+}
+
+/**
+ * Lines down across a box's `top`, each ending straight below where it last
+ * turns: its turns below `top` are made above it instead, on levels of their
+ * own between the box and the lines' last runs above it.
+ */
+function straightInto(
+  lines: readonly (readonly [number, Point[]])[],
+  top: number,
+): [number, Point[]][] {
+  const turns = lines.flatMap(([i, points]) => {
+    const end = points[points.length - 1];
+    let at = points.length - 1;
+    while (at >= 0 && points[at]!.y >= top - 0.5) at--;
+    const above = points[at];
+    if (!end || !above || Math.abs(above.x - end.x) < 0.5) return [];
+    return [{ i, points: points.slice(0, at + 1), from: above, end }];
+  });
+  if (turns.length === 0) return [];
+  const floor = Math.max(...turns.map((t) => t.from.y));
+  // Of those that turn right, the one that ends furthest right turns highest, and so on left:
+  // then two that turn the same way cross only if one's turn holds the other's.
+  const rank = (t: { from: Point; end: Point }) =>
+    t.end.x > t.from.x ? -t.end.x : Number.MAX_VALUE / 2 + t.end.x;
+  turns.sort((a, b) => rank(a) - rank(b));
+  return turns.map(({ i, points, from, end }, k) => {
+    const y = floor + ((top - floor) * (k + 1)) / (turns.length + 1);
+    return [i, [...points, { x: from.x, y }, { x: end.x, y }, end]];
+  });
+}
+
+/** A row of groups placed with its left end at `x` and its top at `y`. */
+function placedCells(row: CellRow, x: number, y: number): PlacedCells {
+  return { y, cells: row.cells.map((cell) => ({ ...cell, x: x + cell.x })) };
 }
 
 /** A line's points from a dot on it on. */
@@ -1018,11 +1319,29 @@ function startingAt(points: readonly Point[], dot: Point): Point[] {
   return at === -1 ? [...points] : [dot, ...points.slice(at + 1)];
 }
 
-/** A line's points when it goes up into a line that runs down to `y` from the same place: up to where they meet. */
-function upTo(points: Point[], y: number): Point[] {
+/** A line's points when it goes up into lines that run down from the same place (`runs`): up to where it meets them. */
+function upTo(points: Point[], runs: readonly Run[]): Point[] {
   const [corner, end] = points.slice(-2);
   if (!corner || !end) return points;
-  return corner.y <= y ? points.slice(0, -1) : [...points.slice(0, -1), { x: end.x, y }];
+  const y = Math.max(-Infinity, ...runs.map((run) => run.bend.y));
+  const up = corner.y <= y ? points.slice(0, -1) : [...points.slice(0, -1), { x: end.x, y }];
+  // Coming in along one's bend: it stops where it meets the bend, not running along it.
+  const [before, last] = up.slice(-2);
+  if (!before || !last || Math.abs(before.y - last.y) > 0.5) return up;
+  for (const { bend, after } of runs) {
+    if (!after || Math.abs(bend.y - after.y) > 0.5 || Math.abs(last.y - bend.y) > 0.5) continue;
+    const [low, high] = [Math.min(bend.x, after.x), Math.max(bend.x, after.x)];
+    if (Math.max(before.x, last.x) <= low || Math.min(before.x, last.x) >= high) continue;
+    const x = Math.abs(before.x - low) < Math.abs(before.x - high) ? low : high;
+    return [...up.slice(0, -1), { x, y: last.y }];
+  }
+  return up;
+}
+
+/** A line from where it starts: its first bend, and the point after. */
+interface Run {
+  bend: Point;
+  after: Point | undefined;
 }
 
 /** A line's points when it runs into the side of another, `line`, beside its end. */
