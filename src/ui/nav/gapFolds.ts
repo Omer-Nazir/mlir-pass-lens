@@ -254,7 +254,11 @@ function atLine(line: number): vscode.Selection {
   return new vscode.Selection(line, 0, line, 0);
 }
 
-/** Fold commands act on the selections: run one on temporary selections, then restore the user's. */
+/**
+ * Fold commands act on the selections: run one on temporary selections, then
+ * restore the user's. Making or removing folds also scrolls to a selection, so
+ * this scrolls back (`revealLine` leaves sideways scrolling alone).
+ */
 async function withSelections(
   editor: vscode.TextEditor,
   selections: vscode.Selection[],
@@ -262,10 +266,39 @@ async function withSelections(
   args?: object,
 ): Promise<void> {
   const saved = editor.selections;
+  const anchor = scrollAnchor(editor);
   editor.selections = selections;
   try {
     await vscode.commands.executeCommand(command, args);
   } finally {
     editor.selections = saved;
+    await scrollTo(editor, anchor);
   }
+}
+
+/**
+ * The line to reveal at the top to get back to what is on screen now: not the
+ * first one, as the editor leaves room above it for its sticky lines.
+ */
+export function scrollAnchor(editor: vscode.TextEditor): number | undefined {
+  const config = vscode.workspace.getConfiguration('editor', editor.document);
+  let above = Math.max(
+    config.get('cursorSurroundingLines', 0),
+    config.get('stickyScroll.enabled', true) ? config.get('stickyScroll.maxLineCount', 5) : 0,
+  );
+  for (const { start, end } of editor.visibleRanges) {
+    const lines = end.line - start.line + 1;
+    if (above < lines) return start.line + above;
+    above -= lines;
+  }
+  return editor.visibleRanges[0]?.start.line;
+}
+
+/** Scrolls the active editor back to a `scrollAnchor`. */
+export async function scrollTo(
+  editor: vscode.TextEditor,
+  anchor: number | undefined,
+): Promise<void> {
+  if (anchor !== undefined && editor === vscode.window.activeTextEditor)
+    await vscode.commands.executeCommand('revealLine', { lineNumber: anchor, at: 'top' });
 }

@@ -68,6 +68,9 @@ flag does.
 - A badge like `▲2` shows how many steps an op is from the focus.
 - Expand one step at a time, collapse, or show up to 1, 3, 5 or all levels.
 - _Collapse IR_ hides everything else; _Show All IR_ brings it back.
+- _Hide Locations_ (title bar) hides every `loc(...)` and folds the `#loc` lines,
+  in all navigation views. An op's hover then shows its location. The text is
+  still there, so copy and search include it.
 - Hover a value for more actions: Focus, Trace, Hide, Select.
 - The scrollbar marks where the focus, producers and consumers are.
 
@@ -157,6 +160,7 @@ On macOS, use Cmd for undo and redo.
 | `mlirPassLens.diff.stripLocations`      | Hide `loc(...)` in diffs                                  |
 | `mlirPassLens.navigation.openBeside`    | Open navigation views beside the source                   |
 | `mlirPassLens.navigation.memoryFlow`    | Follow data through memref buffers                        |
+| `mlirPassLens.navigation.hideLocations` | Hide `loc(...)` and `#loc` lines in navigation views      |
 | `mlirPassLens.trace.skipTrivialSources` | Ignore constants and function arguments as common sources |
 
 ## Runtime dependency

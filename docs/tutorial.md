@@ -68,6 +68,12 @@ to fold everything else into gaps.
 
 ![The navigation view focused on %17, with producers above and the consumer below](images/navigation-view.png)
 
+In a dump printed with `--mlir-print-debuginfo`, _Hide Locations_ in the title
+bar hides every `loc(...)` and folds the `#loc` lines. Hover an op's result to
+read its location, or the op's name if it has no result. Only the display
+changes: copying and searching still include the hidden text, and passes are
+still matched by location.
+
 The badge on each line says how it relates to the focus:
 
 | Badge                          | Meaning                                                       |

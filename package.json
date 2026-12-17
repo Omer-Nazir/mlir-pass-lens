@@ -270,6 +270,18 @@
         "icon": "$(expand-all)"
       },
       {
+        "command": "mlirPassLens.hideLocations",
+        "title": "Hide Locations",
+        "category": "MLIR Pass Lens",
+        "icon": "$(location)"
+      },
+      {
+        "command": "mlirPassLens.showLocations",
+        "title": "Show Locations",
+        "category": "MLIR Pass Lens",
+        "icon": "$(eye-closed)"
+      },
+      {
         "command": "mlirPassLens.expandProducers",
         "title": "Expand Producers",
         "category": "MLIR Pass Lens"
@@ -548,11 +560,11 @@
         },
         {
           "command": "mlirPassLens.stripLocations",
-          "when": "!mlirPassLens.stripLocations"
+          "when": "resourceScheme != mlir-pass-lens-nav && !mlirPassLens.stripLocations"
         },
         {
           "command": "mlirPassLens.keepLocations",
-          "when": "mlirPassLens.stripLocations"
+          "when": "resourceScheme != mlir-pass-lens-nav && mlirPassLens.stripLocations"
         },
         {
           "command": "mlirPassLens.navigateValue",
@@ -581,6 +593,14 @@
         {
           "command": "mlirPassLens.showAllIr",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed"
+        },
+        {
+          "command": "mlirPassLens.hideLocations",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && !mlirPassLens.locationsHidden"
+        },
+        {
+          "command": "mlirPassLens.showLocations",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && mlirPassLens.locationsHidden"
         },
         {
           "command": "mlirPassLens.expandProducers",
@@ -902,6 +922,16 @@
           "group": "navigation@1"
         },
         {
+          "command": "mlirPassLens.hideLocations",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && !mlirPassLens.locationsHidden",
+          "group": "navigation@1.5"
+        },
+        {
+          "command": "mlirPassLens.showLocations",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && mlirPassLens.locationsHidden",
+          "group": "navigation@1.5"
+        },
+        {
           "command": "mlirPassLens.resetView",
           "when": "resourceScheme == mlir-pass-lens-nav",
           "group": "navigation@2"
@@ -1049,6 +1079,16 @@
           "command": "mlirPassLens.showAllIr",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.irCollapsed",
           "group": "5_view@1"
+        },
+        {
+          "command": "mlirPassLens.hideLocations",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && !mlirPassLens.locationsHidden",
+          "group": "5_view@1.5"
+        },
+        {
+          "command": "mlirPassLens.showLocations",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && mlirPassLens.locationsHidden",
+          "group": "5_view@1.5"
         },
         {
           "command": "mlirPassLens.undo",
@@ -1239,6 +1279,11 @@
           "type": "boolean",
           "default": true,
           "description": "Follow data through memref buffers: an op reading a buffer depends on the op that last wrote it. Applies to navigation views opened after a change."
+        },
+        "mlirPassLens.navigation.hideLocations": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hide loc(...) and #loc lines in navigation views. The view's title-bar toggle updates it."
         },
         "mlirPassLens.trace.skipTrivialSources": {
           "type": "boolean",

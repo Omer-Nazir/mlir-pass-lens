@@ -3,6 +3,7 @@ import { fingerprintText } from '../../src/core/dump/fingerprint';
 import {
   hasLocations,
   isLocDefinition,
+  locationSpans,
   stripLocations,
   stripLocationsFromText,
 } from '../../src/core/dump/locations';
@@ -33,6 +34,21 @@ describe('stripLocations', () => {
     expect(stripLocationsFromText(text)).toBe('%0 = foo.bar\n');
     expect(hasLocations(text)).toBe(true);
     expect(hasLocations('%0 = memref.alloc()\n')).toBe(false);
+  });
+});
+
+describe('locationSpans', () => {
+  it('gives every loc(...) of a line with the space before it', () => {
+    const line = '^bb0(%a: f32 loc("x(":1:1), %b: f32 loc(callsite(#loc1 at #loc2))):';
+    const spans = locationSpans(line);
+    expect(spans.map(({ start, end }) => line.slice(start, end))).toEqual([
+      ' loc("x(":1:1)',
+      ' loc(callsite(#loc1 at #loc2))',
+    ]);
+  });
+  it('finds none in names ending in loc, or without a closing paren', () => {
+    expect(locationSpans('%0 = memref.alloc() : memref<f32>')).toEqual([]);
+    expect(locationSpans('%0 = foo.bar loc(fused[')).toEqual([]);
   });
 });
 

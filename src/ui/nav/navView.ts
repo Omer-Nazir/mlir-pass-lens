@@ -3,7 +3,13 @@ import { emphasisOf } from '../../core/nav/emphasis';
 import { History } from '../../core/nav/history';
 import { type LineStyles, lineStyles } from '../../core/nav/lineStyles';
 import type { NavState } from '../../core/nav/navState';
-import type { RenderedView } from '../../core/nav/render';
+import {
+  type Gap,
+  gapsWithoutAliases,
+  type LocationText,
+  locationText,
+  type RenderedView,
+} from '../../core/nav/render';
 import { keptSelection } from '../../core/nav/selectedNodes';
 import type { Selection } from '../../core/nav/selection';
 import { layoutView, type ViewLines } from '../../core/nav/viewLines';
@@ -39,6 +45,8 @@ export class NavView {
   refreshPending = false;
   /** Lines the view doesn't show are folded into gaps; otherwise all IR shows, as when it opens. */
   collapsed = false;
+  /** Location text is hidden: `loc(...)` by decorations, `#loc` alias lines by folds. */
+  hidesLocations = false;
   /** The op the colours are about, here and in the graph; none: the focus, with all its producers and consumers. */
   private selected: Selection | undefined;
 
@@ -93,9 +101,15 @@ export class NavView {
     return true;
   }
 
-  /** The gaps to fold: none while all IR shows. */
-  get foldedGaps(): RenderedView['gaps'] {
+  /** The gaps to fold: while all IR shows, only location aliases that are hidden. */
+  get foldedGaps(): readonly Gap[] {
+    if (this.hidesLocations)
+      return gapsWithoutAliases(this.rendered, this.locations, this.collapsed);
     return this.collapsed ? this.rendered.gaps : [];
+  }
+
+  get locations(): LocationText {
+    return locationText(this.graph.structure.scanned.lines);
   }
 
   /** Why each line is shown; read by decorations and hovers. */

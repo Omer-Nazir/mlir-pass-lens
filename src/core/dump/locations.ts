@@ -12,12 +12,10 @@ export function isLocDefinition(line: string): boolean {
   return LOC_DEFINITION.test(line);
 }
 
-/** Removes every `loc(...)` (and the space before it) from one line. */
-export function stripLocations(line: string): string {
+/** Each `loc(...)` in a line, with the space before it. */
+export function locationSpans(line: string): { start: number; end: number }[] {
+  const spans: { start: number; end: number }[] = [];
   let at = line.indexOf('loc(');
-  if (at < 0) return line;
-  let out = '';
-  let copied = 0;
   while (at >= 0) {
     const prev = at > 0 ? line[at - 1]! : '';
     if (/[\w$.#]/.test(prev)) {
@@ -26,10 +24,19 @@ export function stripLocations(line: string): string {
     }
     const close = matchingParen(line, at + 3);
     if (close < 0) break;
-    const cut = prev === ' ' ? at - 1 : at;
-    out += line.slice(copied, cut);
-    copied = close + 1;
-    at = line.indexOf('loc(', copied);
+    spans.push({ start: prev === ' ' ? at - 1 : at, end: close + 1 });
+    at = line.indexOf('loc(', close + 1);
+  }
+  return spans;
+}
+
+/** Removes every `loc(...)` (and the space before it) from one line. */
+export function stripLocations(line: string): string {
+  let out = '';
+  let copied = 0;
+  for (const { start, end } of locationSpans(line)) {
+    out += line.slice(copied, start);
+    copied = end;
   }
   return out + line.slice(copied);
 }

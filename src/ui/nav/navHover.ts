@@ -21,6 +21,7 @@ import {
   producerPoints,
 } from '../../core/nav/dataflow';
 import { nameAt, opAtLine } from '../../core/nav/focusAt';
+import { locations } from '../../core/nav/opLocations';
 import { bodyOpCount } from '../../core/nav/regions';
 import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
@@ -113,8 +114,8 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     );
   }
 
-  const regionHover = !name && regionLinkAt(view, source, position.character, at);
-  if (regionHover) return regionHover;
+  const opHover = !name && opNameHover(view, source, position.character, at);
+  if (opHover) return opHover;
 
   if (name && target?.operand) {
     appendValue(md, graph, name.value, visible);
@@ -142,6 +143,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
       // can still become the focus or be traced to it.
       // Before there is a focus, there is nothing to trace to, but the
       // value can open as the focus of a graph.
+      if (target.node.kind === 'op') md.appendMarkdown(hiddenLocation(view, target.node.op));
       md.appendMarkdown(
         [
           link('Focus', 'mlirPassLens.focusHere', at),
@@ -227,6 +229,7 @@ function appendMenu(
     );
   }
   appendMemory(md, view, target.node);
+  if (target.node.kind === 'op') md.appendMarkdown(hiddenLocation(view, target.node.op));
   const applicable = applicableActions(view.graph, view.state, target);
   const links: string[] = [];
   if (applicable.collapseProducers)
@@ -269,24 +272,41 @@ function regionLink(view: NavView, node: Node, at: HoverPosition): string | unde
   return link(`Open region (${count} op${count === 1 ? '' : 's'})`, 'mlirPassLens.openRegion', at);
 }
 
+/** The location of an op whose text the view hides; empty when it shows, or there is none. */
+function hiddenLocation(view: NavView, op: Op): string {
+  if (!view.hidesLocations) return '';
+  const location = locations(view.graph).of(op.endLine);
+  if (location === undefined) return '';
+  const text =
+    location.length > LOCATION_CHARS ? `${location.slice(0, LOCATION_CHARS)}…` : location;
+  return `Location: \`${text.replaceAll('`', "'")}\`\n\n`;
+}
+
+/** A fused location can name hundreds of ops. */
+const LOCATION_CHARS = 400;
+
 /**
- * On the name of a shown region op (`linalg.generic`): the region link.
- * Ops without results have no name to hover, so this is where they get it.
+ * On the name of an op: the region link of a shown region op
+ * (`linalg.generic`), and the location, if hidden, of one without results.
+ * Neither has another name to hover.
  */
-function regionLinkAt(
+function opNameHover(
   view: NavView,
   line: number,
   column: number,
   at: HoverPosition,
 ): vscode.Hover | undefined {
   const op = opAtLine(view.graph, line);
-  if (!op || op.startLine !== line || op.regions.length === 0) return undefined;
-  if (!visibleNodes(view.graph, view.state).has(nodeKey({ kind: 'op', op }))) return undefined;
+  if (!op || op.startLine !== line) return undefined;
   const start = view.graph.structure.scanned.clean[line]?.indexOf(op.name) ?? -1;
   if (start < 0 || column < start || column > start + op.name.length) return undefined;
-  const region = regionLink(view, { kind: 'op', op }, at);
-  if (!region) return undefined;
-  const md = new vscode.MarkdownString(region, true);
+  const isShown = visibleNodes(view.graph, view.state).has(nodeKey({ kind: 'op', op }));
+  const region =
+    op.regions.length > 0 && isShown ? regionLink(view, { kind: 'op', op }, at) : undefined;
+  const hasResult = view.graph.info[op.id]!.results.length > 0;
+  const content = (hasResult ? '' : hiddenLocation(view, op)) + (region ?? '');
+  if (content === '') return undefined;
+  const md = new vscode.MarkdownString(content, true);
   md.isTrusted = { enabledCommands: COMMANDS };
   return new vscode.Hover(md, new vscode.Range(at.line, start, at.line, start + op.name.length));
 }
