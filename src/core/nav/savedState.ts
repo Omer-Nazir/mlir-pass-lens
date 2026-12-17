@@ -5,6 +5,7 @@ import { isRecord } from '../typeGuards';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { otherOpsWithBody } from './regions';
+import { cleanTags, type Tagged } from './tags';
 import { computeTrace, type TraceSpec } from './trace';
 
 /** A node by the identity key of its op or block argument. */
@@ -27,6 +28,8 @@ export interface SavedState {
   whole: boolean;
   pinned: SavedNode[];
   group: SavedNode[];
+  /** Left out while no node has tags, as in states saved before there were any. */
+  tags?: { node: SavedNode; tags: string[] }[];
 }
 
 export function saveState(graph: SsaGraph, state: NavState): SavedState {
@@ -69,6 +72,9 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
     whole: state.whole,
     pinned: [...state.pinned.values()].map(node),
     group: [...state.group.values()].map(node),
+    ...(state.tags.size > 0 && {
+      tags: [...state.tags.values()].map((t) => ({ node: node(t.node), tags: [...t.tags] })),
+    }),
   };
 }
 
@@ -131,10 +137,16 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
     }
   };
   const regionKey = (o: Op): string => nodeKey({ kind: 'op', op: o });
+  const tagged = (t: unknown): Tagged | undefined => {
+    if (!isRecord(t) || !Array.isArray(t['tags'])) return undefined;
+    const [found, tags] = [node(t['node']), cleanTags(t['tags'])];
+    return found && tags.length > 0 ? { node: found, tags } : undefined;
+  };
   return {
     focus,
     pinned: collect(saved['pinned'], node, nodeKey),
     group: collect(saved['group'], node, nodeKey),
+    tags: collect(saved['tags'], tagged, (t) => nodeKey(t.node)),
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),
     hidden: collect(saved['hidden'], node, nodeKey),

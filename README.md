@@ -112,6 +112,8 @@ flag does.
   an op to focus it.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
   focus, collapse or close regions.
+- _Add Tag…_ (right-click) writes a note on a node, shown under its label;
+  _Edit Tags…_ changes or removes them. Hover the node to read them all.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ (right-click an op or empty
   space in its box) close or open the regions directly inside the op; their
   _All_ versions go to any depth.

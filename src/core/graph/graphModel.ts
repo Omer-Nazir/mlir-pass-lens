@@ -59,6 +59,8 @@ export interface GraphNode {
   pinned: boolean;
   /** One of the several ops the focus was followed to from another pass. */
   grouped: boolean;
+  /** The user's tags, in their order; none on most nodes. */
+  tags: string[];
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
   summary: string;
   types: TypedName[];
@@ -215,6 +217,7 @@ export function graphModel(
       traced: traced?.has(id) ?? false,
       pinned: state.pinned.has(id),
       grouped: state.group.has(id),
+      tags: [...(state.tags.get(id)?.tags ?? [])],
       summary: summary(graph, node),
       types: definedTyped(graph, node),
       line: nodeLine(node),

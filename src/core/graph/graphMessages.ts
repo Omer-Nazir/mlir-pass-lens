@@ -31,7 +31,9 @@ export type NodeAction =
   | 'expandSubRegions'
   | 'expandAllSubRegions'
   | 'pin'
-  | 'unpin';
+  | 'unpin'
+  | 'addTag'
+  | 'editTags';
 
 /** What the menu of several marked nodes can do to all of them. */
 export type NodesAction = Extract<NodeAction, 'hide' | 'pin' | 'unpin'>;
@@ -209,6 +211,8 @@ const ACTIONS: readonly unknown[] = [
   'expandAllSubRegions',
   'pin',
   'unpin',
+  'addTag',
+  'editTags',
 ] satisfies NodeAction[];
 
 const NODES_ACTIONS: readonly unknown[] = ['hide', 'pin', 'unpin'] satisfies NodesAction[];
@@ -329,6 +333,8 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
     typeof v['grouped'] === 'boolean' &&
+    Array.isArray(v['tags']) &&
+    v['tags'].every((tag) => typeof tag === 'string') &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
     isNames(v['modifies']) &&

@@ -17,6 +17,7 @@ const NODE: GraphNode = {
   traced: false,
   pinned: false,
   grouped: false,
+  tags: [],
   summary: '',
   types: [],
   line: 4,
@@ -33,7 +34,7 @@ const labels = (node: GraphNode) => menuEntries(node, true).map((e) => e.label);
 
 describe('node actions', () => {
   it('offers Focus Here, Trace to Focus and Hide on any node but the focus', () => {
-    expect(labels(NODE)).toEqual(['Focus Here', 'Trace to Focus', 'Hide', 'Pin']);
+    expect(labels(NODE)).toEqual(['Focus Here', 'Trace to Focus', 'Hide', 'Pin', 'Add Tag…']);
     expect(menuEntries(NODE, true)[2]).toEqual({
       kind: 'action',
       label: 'Hide',
@@ -47,12 +48,33 @@ describe('node actions', () => {
       'Trace to Focus',
       'Hide',
       'Unpin',
+      'Add Tag…',
     ]);
     expect(menuEntries({ ...NODE, pinned: true, focus: true, ways: [] }, true)[0]).toEqual({
       kind: 'action',
       label: 'Unpin',
       message: { type: 'act', id: 'op:4', action: 'unpin' },
     });
+  });
+
+  it('offers Add Tag on any node, and Edit Tags on a tagged one, for the extension to ask', () => {
+    const tagged = { ...NODE, tags: ['check'] };
+    expect(labels(tagged)).toEqual([
+      'Focus Here',
+      'Trace to Focus',
+      'Hide',
+      'Pin',
+      'Add Tag…',
+      'Edit Tags…',
+    ]);
+    const messages = menuEntries(tagged, true)
+      .slice(-2)
+      .map((e) => e.kind === 'action' && e.message);
+    expect(messages).toEqual([
+      { type: 'act', id: 'op:4', action: 'addTag' },
+      { type: 'act', id: 'op:4', action: 'editTags' },
+    ]);
+    for (const message of messages) expect(parseFromWebview(message)).toEqual(message);
   });
 
   it('offers to hide and pin several marked nodes, with how many each changes', () => {
@@ -156,13 +178,25 @@ describe('node actions', () => {
   });
 
   it('offers no trace without a focus', () => {
-    expect(menuEntries(NODE, false).map((e) => e.label)).toEqual(['Focus Here', 'Hide', 'Pin']);
+    expect(menuEntries(NODE, false).map((e) => e.label)).toEqual([
+      'Focus Here',
+      'Hide',
+      'Pin',
+      'Add Tag…',
+    ]);
   });
 
   it('offers Clear Trace on a traced node, the focus too', () => {
     const traced = { ...NODE, traced: true };
-    expect(labels(traced)).toEqual(['Focus Here', 'Trace to Focus', 'Hide', 'Pin', 'Clear Trace']);
-    expect(menuEntries(traced, true)[4]).toEqual({
+    expect(labels(traced)).toEqual([
+      'Focus Here',
+      'Trace to Focus',
+      'Hide',
+      'Pin',
+      'Add Tag…',
+      'Clear Trace',
+    ]);
+    expect(menuEntries(traced, true)[5]).toEqual({
       kind: 'action',
       label: 'Clear Trace',
       message: { type: 'act', id: 'op:4', action: 'clearTrace' },
@@ -171,6 +205,7 @@ describe('node actions', () => {
       '▲ Levels',
       '▼ Levels',
       'Pin',
+      'Add Tag…',
       'Clear Trace',
       'Unfocus',
     ]);
@@ -178,8 +213,13 @@ describe('node actions', () => {
 
   it('offers levels each way the focus has', () => {
     const focus = { ...NODE, role: 'focus' as const, focus: true };
-    expect(labels(focus)).toEqual(['▲ Levels', '▼ Levels', 'Pin', 'Unfocus']);
-    expect(labels({ ...focus, ways: ['consumers'] })).toEqual(['▼ Levels', 'Pin', 'Unfocus']);
+    expect(labels(focus)).toEqual(['▲ Levels', '▼ Levels', 'Pin', 'Add Tag…', 'Unfocus']);
+    expect(labels({ ...focus, ways: ['consumers'] })).toEqual([
+      '▼ Levels',
+      'Pin',
+      'Add Tag…',
+      'Unfocus',
+    ]);
     const [up] = menuEntries(focus, true);
     expect(up?.kind === 'levels' && up.choices.map((c) => c.label)).toEqual([
       '1',

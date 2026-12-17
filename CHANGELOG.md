@@ -126,6 +126,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   built in; `mlirPassLens.graph.quotedNameOps` adds more, and turns one off
   when set to `null`
   ([#100](https://github.com/omernazir-10xe/mlir-pass-lens/issues/100)).
+- Tags on graph nodes: _Add Tag…_ and _Edit Tags…_ in a node's right-click
+  menu. A tagged node shows its tags on a second, smaller line under its
+  label, as many as fit, then `+N`; its tooltip lists them all. Only you
+  write tags, and the view keeps them like pins
+  ([#78](https://github.com/omernazir-10xe/mlir-pass-lens/issues/78)).
 
 ### Changed
 

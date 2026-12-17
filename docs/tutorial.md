@@ -192,6 +192,13 @@ In the graph:
   versions do the same for the whole graph, starting at the outermost ops.
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
+- _Add Tag…_ in that menu asks for a tag, or several separated by commas, and
+  writes them on a second, smaller line under the node's label (`check · bug 12`).
+  On an open region, the line goes under the name in its box's header. Only as
+  many tags as fit are shown, then how many more (`+1`), and a long one is cut;
+  hover the node to read them all. _Edit Tags…_ changes them, and leaves the
+  node without any when you clear the text. The view keeps them over a window
+  reload, like pins, and undo takes a change back.
 - Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a dashed
   outline; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
   _Unpin_ them all in one step, which one undo takes back. The focus can't be

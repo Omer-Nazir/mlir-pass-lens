@@ -13,10 +13,11 @@ const PLAIN = {
   loopLevels: undefined,
   pinned: false,
   grouped: false,
+  tags: [] as string[],
 } as const;
 
 const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
-  tooltipText({ summary: 'op', types: [], tint, loopLevels, pinned: false, grouped: false });
+  tooltipText({ ...PLAIN, summary: 'op', types: [], tint, loopLevels });
 
 describe('boundTooltip', () => {
   it("says which value a loop's start, step or end is, then shows its node's tooltip", () => {
@@ -67,6 +68,13 @@ describe('tooltipText', () => {
     expect(tooltipText({ ...node, tint: { role: 'focus', level: undefined } })).toBe(
       '◆  Focus\nPinned\n\nop',
     );
+  });
+
+  it('lists every tag of a node in full, under its other marks', () => {
+    const tags = ['check', 'slow? check after LICM', 'bug 12'];
+    const node = { ...PLAIN, summary: 'op', types: [], pinned: true, tags };
+    expect(tooltipText(node)).toBe('Pinned\nTags: check · slow? check after LICM · bug 12\n\nop');
+    expect(tooltipText({ ...node, pinned: false, tags: ['a'] })).toBe('Tags: a\n\nop');
   });
 
   it('says a node is one of those the focus was followed to', () => {
