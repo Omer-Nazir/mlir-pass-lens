@@ -1,12 +1,7 @@
-import type {
-  ContextBox,
-  EdgeKind,
-  GraphEdge,
-  GraphModel,
-  GraphNode,
-} from '../core/graph/graphModel';
+import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
+import { aboutMemref } from './aboutMemref';
 import type {
   BoundName,
   Box,
@@ -477,15 +472,6 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
 export function arrowOf(kind: string, linked: boolean): string {
   if (kind === 'memory') return 'url(#arrow-modified)';
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
-}
-
-/** What the pointer on a memref's line says, where the line alone doesn't. */
-function aboutMemref({ kind, value, as }: GraphEdge): string | undefined {
-  if (kind === 'memory')
-    return as === undefined ? `${value}, modified` : `${value}, modified as ${as}`;
-  if (kind === 'leave') return `${value}, modified in the region`;
-  if (kind === 'next') return `${value}, as this iteration leaves it for the next`;
-  return undefined;
 }
 
 /** How far outside a node the middle of its group's outline is, and where the outline ends. */
