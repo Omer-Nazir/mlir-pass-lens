@@ -141,7 +141,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - In the graph, an op written with `ins(…)` or `outs(…)` has its `ins`
   lines end on the left of its top edge and its `outs` lines on the right,
   with a short tick between them; operands in neither group end past a
-  second tick. Open, its argument strip has the same tick. A value in both
+  second tick. Open, the tick stays on its top edge and the lines come
+  straight down to their arguments. A value in both
   groups has one line, which forks just above the op. The op's tooltip
   names its `ins` and `outs`
   ([#85](https://github.com/omernazir-10xe/mlir-pass-lens/issues/85)).

@@ -147,8 +147,8 @@ flag does.
   it belongs, even when that op isn't in the view.
 - On an op written with `ins(…)` or `outs(…)`, such as `linalg.generic` or
   `linalg.matmul`, the `ins` lines end left of a short tick on its top edge and
-  the `outs` lines right of it. Open, its argument strip has the same tick. Its
-  tooltip names both groups.
+  the `outs` lines right of it. Open, the tick stays on its top edge and the
+  lines come straight down to their arguments. Its tooltip names both groups.
 - Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
   (right-click empty space) bring you back.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.

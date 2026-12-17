@@ -95,7 +95,7 @@ export function drawScene(
     const box = layout.boxes.get(node.id);
     if (!box) continue;
     const { body, head } = drawRegion(node, box, metrics, stripped.has(node.id));
-    // On the header's edge, over the header as the lines into the strip are.
+    // On the box's top edge, over the header as the lines into the strip are.
     const cells = layout.cells.get(node.id);
     if (cells) head.append(...ticks(cells, box));
     regions.append(body);

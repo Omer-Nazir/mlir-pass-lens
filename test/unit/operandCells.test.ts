@@ -222,7 +222,8 @@ describe('the ins and outs of an op', () => {
     );
     const row = open.layout.cells.get(generic)!;
     expect(groupsOf(open.layout, generic)).toEqual(['ins', 'outs']);
-    expect(row.y).toBe(box.y + header);
+    // On the box's top edge, as on the closed op.
+    expect(row.y).toBe(box.y);
     const names = open.layout.strips.get(generic)!;
     expect(names.map((n) => n.name)).toEqual(['%in', '%out']);
     expect(names.map((n) => groupAt(open.layout, generic, n.x!))).toEqual(['ins', 'outs']);
@@ -234,6 +235,13 @@ describe('the ins and outs of an op', () => {
       const end = open.end(from, arg);
       const name = names.find((n) => n.name === arg)!;
       expect(end).toEqual({ x: name.x, y: box.y + header });
+      // Straight down from above the box: no line crosses another between its top and the strip.
+      const line = open.layout.edges.find(
+        (e) => e.source === open.id(from) && e.target === open.id(arg),
+      )!;
+      const above = line.points.at(-2)!;
+      expect(above.x).toBe(name.x);
+      expect(above.y).toBeLessThan(box.y);
       const before = closed.layout.edges.find(
         (e) => e.source === closed.id(from) && e.target === closed.id('%y = linalg.generic'),
       )!;
@@ -246,6 +254,27 @@ describe('the ins and outs of an op', () => {
     }
     // The strip is no box of its own.
     expect([...open.layout.boxes.keys()].some((k) => k.endsWith(':strip'))).toBe(false);
+  });
+
+  it('turns the lines into an open strip above the box, even a value used outside it too', async () => {
+    const graph = read('generic-shared.mlir');
+    const open = await drawn(graph, opened(graph, 4));
+    const generic = open.id('%y = linalg.generic');
+    const box = open.layout.boxes.get(generic)!;
+    const names = open.layout.strips.get(generic)!;
+    for (const [from, arg] of [
+      ['%x = arith.negf', '%in'],
+      ['%w = arith.negf', '%in2'],
+      ['%o = tensor.empty', '%out'],
+    ] as const) {
+      const { points } = open.layout.edges.find(
+        (e) => e.source === open.id(from) && e.target === open.id(arg),
+      )!;
+      const x = names.find((n) => n.name === arg)!.x;
+      // Every point inside the box is on the one straight run down to the argument.
+      for (const p of points.filter((p) => p.y >= box.y)) expect(p.x).toBe(x);
+      expect(points.at(-2)!.y).toBeLessThan(box.y);
+    }
   });
 
   it('puts the ops under an open strip little lower than in any other box', async () => {

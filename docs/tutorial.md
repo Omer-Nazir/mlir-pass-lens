@@ -195,8 +195,8 @@ In the graph:
   operand order. A group with no operands still gets a little room, so the tick
   shows it is empty. Operands in neither group end past a second tick. A value
   in both groups has one line, which forks at a dot just above the op to both
-  sides of the tick. Opened, the op's argument strip has the same tick between
-  the `ins` and `outs` arguments. Hover the op to read which values are in each
+  sides of the tick. Opened, the tick stays on the top edge, over the argument
+  strip, and each line comes straight down to its argument. Hover the op to read which values are in each
   group (`ins: %A, %B`, `outs: %f`).
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click,

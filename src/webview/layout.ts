@@ -70,13 +70,13 @@ export interface Layout {
   detours: Detour[];
   dots: Dot[];
   labels: EdgeLabel[];
-  /** The groups of ops with `ins` and `outs`: along a closed one's top edge, or its open one's strip; by box. */
+  /** The groups of ops with `ins` and `outs`, along their top edges, by box: an open one's as its strip has them. */
   cells: Map<string, PlacedCells>;
   /** Where a value in several of an op's groups goes on from its line to the others. */
   forks: Fork[];
 }
 
-/** An op's groups, placed: the top edge's or strip's top, and where each group starts. */
+/** An op's groups, placed: its top edge, and where each group starts. */
 export interface PlacedCells {
   y: number;
   cells: Cell[];
@@ -730,13 +730,15 @@ export async function layoutGraph(
       );
     }
     const last = down[down.length - 1] ?? common;
+    const strip = leaving || passing ? undefined : stripBoxOf(e.target);
     if (passing && last !== undefined && last !== e.target) {
       piece(last, () => port(exitPorts, last, outPort(last, i)));
       piece(e.target, result);
-    } else piece(last, passing ? result : target);
-    // On through the box's strip, to where the argument is named.
-    const strip = leaving || passing ? undefined : stripBoxOf(e.target);
-    if (strip !== undefined) piece(strip, () => stripIn(strip, e.target));
+    } else if (strip !== undefined)
+      // Straight to the argument's place in the strip, across the box's top: ELK orders a
+      // box's own ports as it likes, so lines through one could cross between it and the strip.
+      piece(last, () => stripIn(strip, e.target));
+    else piece(last, passing ? result : target);
   };
   // The next iteration's go to where the others enter the loop.
   edges.forEach((e, i) => e.kind !== 'next' && route(i));
@@ -855,7 +857,9 @@ export async function layoutGraph(
       layoutOptions: {
         ...options,
         'elk.padding': `[top=${top},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
-        'elk.portConstraints': 'FIXED_SIDE',
+        // ELK (0.11.1) fails on a line into a box without a port when the box's ports have
+        // fixed sides: lines into a strip node cross the box's top that way.
+        'elk.portConstraints': stripRow ? 'FREE' : 'FIXED_SIDE',
         ...NAMED_PORTS,
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minimum.join(', ')})`,
@@ -957,10 +961,13 @@ export async function layoutGraph(
   collect(placed);
   for (const list of tapsIn.values()) for (const tap of list) boxes.delete(tap.id);
   const cells = new Map<string, PlacedCells>();
+  // An open op's groups are marked on its top edge, as a closed op's are: its lines cross
+  // that edge right above their places in the strip.
   for (const [id, { row }] of stripRows) {
     const at = boxes.get(stripNode(id));
+    const box = boxes.get(id);
     boxes.delete(stripNode(id));
-    if (at) cells.set(id, placedCells(row, at.x, at.y));
+    if (at && box) cells.set(id, placedCells(row, at.x, box.y));
   }
   // An op's box is inside the room for the lines round it.
   const detours: Detour[] = [];
@@ -997,7 +1004,7 @@ export async function layoutGraph(
     strips.set(box, names);
   }
   // An edge through ports is several ELK edges, drawn as one.
-  const pointsOf = (i: number): Point[] => {
+  const routeOf = (i: number): Point[] => {
     const { source, target, kind } = edges[i]!;
     const points = (pieces[i] ?? []).flatMap((id, k) =>
       (routes.get(id) ?? []).slice(k === 0 ? 0 : 1),
@@ -1022,6 +1029,25 @@ export async function layoutGraph(
     if (frames.has(target) && !isLeaving(edges[i]!) && kind !== 'next')
       own.push({ x: last.x, y: boxes.get(target)!.y });
     return own;
+  };
+  // Into an open op's strip, a line turns above the box, as into a closed op, and comes
+  // straight down to its argument. ELK crosses the box where it likes, then turns in the strip.
+  const intoStrips = new Map<string, number[]>();
+  edges.forEach((e, i) => {
+    const box = stripBoxOf(e.target);
+    if (box !== undefined) intoStrips.set(box, [...(intoStrips.get(box) ?? []), i]);
+  });
+  let straight: Map<number, Point[]> | undefined;
+  const pointsOf = (i: number): Point[] => {
+    straight ??= new Map(
+      [...intoStrips].flatMap(([box, list]) =>
+        straightInto(
+          list.map((k) => [k, routeOf(k)] as const),
+          boxes.get(box)!.y,
+        ),
+      ),
+    );
+    return straight.get(i) ?? routeOf(i);
   };
   /**
    * The lines from where a next iteration's joins at a loop's top: down to
@@ -1205,6 +1231,36 @@ export async function layoutGraph(
       ...leavingPart(i),
     })),
   };
+}
+
+/**
+ * Lines down across a box's `top`, each ending straight below where it last
+ * turns: its turns below `top` are made above it instead, on levels of their
+ * own between the box and the lines' last runs above it.
+ */
+function straightInto(
+  lines: readonly (readonly [number, Point[]])[],
+  top: number,
+): [number, Point[]][] {
+  const turns = lines.flatMap(([i, points]) => {
+    const end = points[points.length - 1];
+    let at = points.length - 1;
+    while (at >= 0 && points[at]!.y >= top - 0.5) at--;
+    const above = points[at];
+    if (!end || !above || Math.abs(above.x - end.x) < 0.5) return [];
+    return [{ i, points: points.slice(0, at + 1), from: above, end }];
+  });
+  if (turns.length === 0) return [];
+  const floor = Math.max(...turns.map((t) => t.from.y));
+  // Of those that turn right, the one that ends furthest right turns highest, and so on left:
+  // then two that turn the same way cross only if one's turn holds the other's.
+  const rank = (t: { from: Point; end: Point }) =>
+    t.end.x > t.from.x ? -t.end.x : Number.MAX_VALUE / 2 + t.end.x;
+  turns.sort((a, b) => rank(a) - rank(b));
+  return turns.map(({ i, points, from, end }, k) => {
+    const y = floor + ((top - floor) * (k + 1)) / (turns.length + 1);
+    return [i, [...points, { x: from.x, y }, { x: end.x, y }, end]];
+  });
 }
 
 /** A row of groups placed with its left end at `x` and its top at `y`. */
