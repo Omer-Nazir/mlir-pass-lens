@@ -5,6 +5,7 @@ import type { Selection } from '../nav/selection';
 import type { Tint, TintRole } from '../nav/nodeTint';
 import type {
   BoundRole,
+  ContextBox,
   EdgeKind,
   GraphEdge,
   GraphModel,
@@ -268,18 +269,38 @@ function isModel(value: unknown): value is GraphModel {
   return (
     isRecord(value) &&
     Array.isArray(value['nodes']) &&
+    Array.isArray(value['boxes']) &&
     Array.isArray(value['edges']) &&
     value['nodes'].every(isNode) &&
+    value['boxes'].every(isContextBox) &&
     value['edges'].every(isEdge)
   );
 }
 
-function isNode(v: unknown): v is GraphNode {
-  if (!isRecord(v)) return false;
+function isContextBox(v: unknown): v is ContextBox {
+  return isRecord(v) && hasBoxFields(v);
+}
+
+/** What a node and a box that is no node both have. */
+function hasBoxFields(v: Record<string, unknown>): boolean {
   return (
     typeof v['id'] === 'string' &&
-    (v['kind'] === 'op' || v['kind'] === 'argument') &&
     typeof v['label'] === 'string' &&
+    typeof v['summary'] === 'string' &&
+    Array.isArray(v['types']) &&
+    v['types'].every(isTypedName) &&
+    (v['box'] === undefined || typeof v['box'] === 'string') &&
+    (v['section'] === undefined || typeof v['section'] === 'number') &&
+    (v['sections'] === undefined ||
+      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
+  );
+}
+
+function isNode(v: unknown): v is GraphNode {
+  return (
+    isRecord(v) &&
+    hasBoxFields(v) &&
+    (v['kind'] === 'op' || v['kind'] === 'argument') &&
     Array.isArray(v['ways']) &&
     v['ways'].every(isWay) &&
     Array.isArray(v['expanded']) &&
@@ -293,14 +314,8 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
     typeof v['grouped'] === 'boolean' &&
-    typeof v['summary'] === 'string' &&
-    Array.isArray(v['types']) &&
-    v['types'].every(isTypedName) &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
-    (v['section'] === undefined || typeof v['section'] === 'number') &&
-    (v['sections'] === undefined ||
-      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
     Array.isArray(v['modifies']) &&
     v['modifies'].every((n) => typeof n === 'string')
   );
@@ -367,7 +382,8 @@ function isEdge(value: unknown): value is GraphEdge {
     (value['operand'] === undefined || typeof value['operand'] === 'string') &&
     (value['bound'] === undefined || isLoopBound(value['bound'])) &&
     (value['as'] === undefined || typeof value['as'] === 'string') &&
-    (value['section'] === undefined || isCount(value['section']))
+    (value['section'] === undefined || isCount(value['section'])) &&
+    (value['loop'] === undefined || typeof value['loop'] === 'string')
   );
 }
 

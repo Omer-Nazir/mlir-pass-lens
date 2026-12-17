@@ -42,7 +42,8 @@ export function animate(layer: SVGGElement, layout: Layout, change: Changes): vo
     return;
   }
   edges.forEach((edge) => {
-    const index = Number(edge.dataset['index']);
-    if (change.addedEdges.has(index)) edge.animate([{ opacity: 0 }, {}], timing);
+    // A line several edges share is new when all of them are.
+    const indices = (edge.dataset['index'] ?? edge.dataset['edges'] ?? '').split(' ').map(Number);
+    if (indices.every((i) => change.addedEdges.has(i))) edge.animate([{ opacity: 0 }, {}], timing);
   });
 }

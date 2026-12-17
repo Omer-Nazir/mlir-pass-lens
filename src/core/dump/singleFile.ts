@@ -1,4 +1,5 @@
 import { type DumpHeader, isHeaderLine, parseHeader, type Scope } from './header';
+import type { Steps } from '../steps';
 import { appendLine, mergeRanges, type TextRange } from './textRange';
 
 export interface RawDump {
@@ -18,6 +19,8 @@ export interface SingleFileIndex {
   interleaved: boolean;
 }
 
+/** How much of the file is split in one step. */
+const STEP_BYTES = 1024 * 1024;
 const NEWLINE = 0x0a;
 const SPACE = 0x20;
 const TAB = 0x09;
@@ -42,7 +45,7 @@ const BLOB_CLOSE = Buffer.from('\n#-}');
  * indented below such a line, or closes a bracket the IR above left open. Anything else at column 0 starts log text, and
  * the indented lines after it (diagnostic snippets, timing rows) stay in it.
  */
-export function indexSingleFile(input: Uint8Array): SingleFileIndex {
+export function* indexSingleFile(input: Uint8Array): Steps<SingleFileIndex> {
   const bytes = Buffer.from(input.buffer, input.byteOffset, input.byteLength);
   const dumps: RawDump[] = [];
   const log: TextRange[] = [];
@@ -52,8 +55,13 @@ export function indexSingleFile(input: Uint8Array): SingleFileIndex {
   let preambleHasIr = false;
   let line = 0;
   let pos = 0;
+  let stepEnd = STEP_BYTES;
 
   while (pos < bytes.length) {
+    if (pos >= stepEnd) {
+      yield;
+      stepEnd = pos + STEP_BYTES;
+    }
     const nl = bytes.indexOf(NEWLINE, pos);
     let end = nl < 0 ? bytes.length : nl + 1;
     const first = bytes[pos]!;

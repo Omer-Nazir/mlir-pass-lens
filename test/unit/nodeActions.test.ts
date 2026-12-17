@@ -20,6 +20,7 @@ const NODE: GraphNode = {
   types: [],
   line: 4,
   parent: undefined,
+  box: undefined,
   section: undefined,
   sections: undefined,
   modifies: [],

@@ -10,7 +10,7 @@ const layout = (boxes: Record<string, Box>, regions: string[]): Layout => ({
   edges: [],
   strips: new Map(),
   sections: new Map(),
-  junctions: [],
+  trunks: [],
   bounds: [],
   joins: [],
   detours: [],

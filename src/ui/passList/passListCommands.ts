@@ -27,12 +27,10 @@ export function registerPassListCommands(
       if (entry) await action(entry);
       else void vscode.window.showInformationMessage('Select a pass in the pass list first.');
     };
-  // Select for Compare marks an entry of the current load; loading or reloading forgets it.
+  // Select for Compare marks an entry; closing or reloading its source forgets it.
   let marked: PassEntry | undefined;
-  let markedGeneration = session.generation;
   const setMarked = (entry: PassEntry | undefined): void => {
     marked = entry;
-    markedGeneration = session.generation;
     void setContext('mlirPassLens.compareMarked', entry !== undefined);
   };
   const openAfter = withEntry((entry) => openDump(session, entry.after ?? entry.primary));
@@ -78,8 +76,8 @@ export function registerPassListCommands(
       }),
     ),
     session.onDidChange(() => {
-      // Regrouping (a profile edit) keeps the dumps; only a load or reload replaces them.
-      if (session.generation !== markedGeneration) setMarked(undefined);
+      // Regrouping (a profile edit) keeps the dumps.
+      if (marked && !session.sourceOf(marked.primary)) setMarked(undefined);
     }),
     vscode.commands.registerCommand(
       'mlirPassLens.revealInFile',
@@ -97,9 +95,12 @@ export function registerPassListCommands(
               ? vscode.window.activeTextEditor?.document.uri
               : undefined;
         const shown = uri && shownDump(session, uri);
-        if (shown) return saveDumpAs(session, shown.dump, shown.view);
+        if (shown) return saveDumpAs(shown.open, shown.dump, shown.view);
         if (arg instanceof vscode.Uri) return;
-        await withEntry((entry) => saveDumpAs(session, entry.after ?? entry.primary))(arg);
+        await withEntry(async (entry) => {
+          const open = session.sourceOf(entry.primary);
+          if (open) await saveDumpAs(open, entry.after ?? entry.primary);
+        })(arg);
       },
     ),
   ];
@@ -107,7 +108,7 @@ export function registerPassListCommands(
 
 /** Opens the original file: at the header line of a single file, or the tree file itself. */
 async function revealInFile(session: Session, dump: Dump): Promise<void> {
-  const source = session.source;
+  const source = session.sourceOf(dump)?.source;
   if (!source) return;
   const uri = vscode.Uri.file(dumpFilePath(source, dump));
   const line = dump.source.kind === 'range' ? dump.source.headerLine : 0;

@@ -8,8 +8,6 @@ export interface DumpAnalysis {
   entries: PassEntry[];
   /** Phases from the first profile that applies, if any. */
   phases: PhaseAssignment | undefined;
-  /** The entry each Before or After dump belongs to. */
-  entryOf: Map<Dump, PassEntry>;
 }
 
 /** Everything the pass list needs from a loaded source's dumps. */
@@ -27,10 +25,5 @@ export function analyzeDumps(
     // Containers named by the profile can only be judged once entries are paired.
     if (profile.containerPasses) markContainerPasses(entries, dumps, profile.containerPasses);
   }
-  const entryOf = new Map<Dump, PassEntry>();
-  for (const entry of entries) {
-    if (entry.before) entryOf.set(entry.before, entry);
-    if (entry.after) entryOf.set(entry.after, entry);
-  }
-  return { entries, phases, entryOf };
+  return { entries, phases };
 }
