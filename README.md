@@ -90,7 +90,8 @@ flag does.
 - **←** / **→** in the title bar of the view or its graph open the same view on
   the previous or next pass that changed something. An open graph goes along.
 - Ops are matched by `loc(...)` when the dump has locations, otherwise by name
-  and order.
+  and order. An op merged with others has all their locations, `loc(fused[...])`:
+  stepping back from it shows every op it was made of.
 - When a pass made several ops of the focus, all of them are shown, marked with
   a white bar in the editor and a white outline in the graph (black in light
   themes). The other ops turn grey. The focus is the one whose result is used

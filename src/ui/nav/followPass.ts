@@ -18,12 +18,16 @@ import type { NavSource, NavView } from './navView';
 /** How long the note saying where the focus came from stays in the status bar. */
 const NOTE_MS = 8000;
 
-/** `: 8 ops at this location`, or `: 4 of 10 ops` when the pass left the others alone. */
+/**
+ * `: 8 ops at this location`, or `: 4 of 10 ops` when the pass left the others
+ * alone. A location a pass made of several counts as each of them.
+ */
 function foundHow({ by, group, atLocation }: FocusMatch): string {
   if (by === 'position') return ' by op name and position';
-  if (group.size === 0) return ' by location';
+  const at = by === 'fused' ? 'fused location' : 'location';
+  if (group.size === 0) return ` by ${at}`;
   const count = group.size === atLocation ? `${group.size}` : `${group.size} of ${atLocation}`;
-  return `: ${count} ops at this location`;
+  return `: ${count} ops at this ${at}`;
 }
 
 /**

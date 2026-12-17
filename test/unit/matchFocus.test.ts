@@ -14,6 +14,7 @@ import { focusAt } from '../../src/core/nav/focusAt';
 import { lineStyles } from '../../src/core/nav/lineStyles';
 import { type FocusMatch, matchFocus } from '../../src/core/nav/matchFocus';
 import {
+  type Focus,
   focusOnValue,
   initialState,
   type NavState,
@@ -232,6 +233,118 @@ describe('a focus a pass split into several ops', () => {
     const after = graph(['%0 = c.z loc(unknown)', '%1 = b.y loc(unknown)']);
     expect(matchFocus(before, focusOn(before, '%0'), after)).toBeUndefined();
     expect(matchFocus(before, focusOn(before, '%1'), after)?.by).toBe('position');
+  });
+});
+
+describe('a focus merged with other ops, at a fused location', () => {
+  /** Real dumps: IREE puts dispatches in an execution region, then two of them in a concurrent one. */
+  const [LOOSE, EXECUTED, CONCURRENT] = (() => {
+    const lines = fixtureBytes('single/fused.mlir').toString().split('\n');
+    return fileDumps(lines).map((d) => graph(lines.slice(d.start, d.end + 1)));
+  })() as [SsaGraph, SsaGraph, SsaGraph];
+  const dispatch = (g: SsaGraph, n: number): Focus => {
+    const op = g.structure.ops.filter((o) => o.name === 'stream.async.dispatch')[n]!;
+    return focusOnValue(g.info[op.id]!.results[0]!);
+  };
+  const targets = (g: SsaGraph, match: FocusMatch | undefined) =>
+    [...(match?.group.values() ?? [])].map(
+      (n) => /dispatch_\d/.exec(g.structure.scanned.lines[nodeLine(n)]!)?.[0],
+    );
+
+  it('goes back to every op it was made of, in its own function', () => {
+    const match = matchFocus(EXECUTED, focusOn(EXECUTED, '%results'), LOOSE)!;
+    expect(match.by).toBe('fused');
+    expect(targets(LOOSE, match)).toEqual(['dispatch_0', 'dispatch_1', 'dispatch_2']);
+    expect(focusName(match)).toBe('%4');
+    const two = matchFocus(CONCURRENT, focusOn(CONCURRENT, '%4#0'), EXECUTED)!;
+    expect(targets(EXECUTED, two)).toEqual(['dispatch_0', 'dispatch_1']);
+  });
+
+  it('leaves an op that is still there itself, not the region now around it', () => {
+    for (const n of [0, 1, 2]) {
+      const match = matchFocus(LOOSE, dispatch(LOOSE, n), EXECUTED)!;
+      expect(match.focus.node).toEqual(dispatch(EXECUTED, n).node);
+      expect(match.by).toBe('location');
+      expect(match.group.size).toBe(0);
+    }
+  });
+
+  it('is followed as a group whose ops have their own locations', () => {
+    const two = matchFocus(CONCURRENT, focusOn(CONCURRENT, '%4#0'), EXECUTED)!;
+    const first = { ...two, focus: dispatch(EXECUTED, 0) };
+    for (const to of [LOOSE, CONCURRENT]) {
+      const next = matchFocus(EXECUTED, first.focus, to, two.group)!;
+      expect(targets(to, next)).toEqual(['dispatch_0', 'dispatch_1']);
+      expect(next.focus.node).toEqual(dispatch(to, 0).node);
+    }
+  });
+
+  // What `canonicalize` makes of `(%x + 3) + 4`: it names the second add and the first constant.
+  const ADDS = graph([
+    'func.func @f(%x: i32, %y: i32) -> i32 {',
+    '  %c3 = arith.constant 3 : i32 loc("m":2:9)',
+    '  %c4 = arith.constant 4 : i32 loc("m":3:9)',
+    '  %0 = arith.addi %x, %c3 : i32 loc("m":4:8)',
+    '  %1 = arith.addi %0, %c4 : i32 loc("m":5:8)',
+    '  %2 = arith.addi %1, %y : i32 loc("m":6:8)',
+    '  return %2 : i32 loc("m":7:3)',
+    '}',
+  ]);
+  const ADDED = graph([
+    '#loc9 = loc(fused["m":5:8, "m":2:9])',
+    'func.func @f(%x: i32, %y: i32) -> i32 {',
+    '  %c7 = arith.constant 7 : i32 loc(#loc9)',
+    '  %0 = arith.addi %x, %c7 : i32 loc(#loc9)',
+    '  %1 = arith.addi %0, %y : i32 loc("m":6:8)',
+    '  return %1 : i32 loc("m":7:3)',
+    '}',
+  ]);
+
+  it('goes to what it was merged into, and back', () => {
+    const match = matchFocus(ADDS, focusOn(ADDS, '%1'), ADDED)!;
+    expect(match.by).toBe('fused');
+    expect(focusName(match)).toBe('%0');
+    expect(groupNames(ADDED, match)).toEqual(['%c7', '%0']);
+    const back = matchFocus(ADDED, match.focus, ADDS, match.group)!;
+    expect(groupNames(ADDS, back)).toEqual(['%c3', '%1']);
+    expect(focusName(back)).toBe('%1');
+    expect(focusName(matchFocus(ADDS, back.focus, ADDED, back.group))).toBe('%0');
+    // The location doesn't name the first add: only its op name is left to go by.
+    expect(matchFocus(ADDS, focusOn(ADDS, '%0'), ADDED)?.by).toBe('position');
+    expect(focusName(matchFocus(ADDS, focusOn(ADDS, '%2'), ADDED))).toBe('%1');
+  });
+
+  it('is not matched by an op that shares only some of its locations, or in another function', () => {
+    const before = graph(['%0 = a.x loc(fused["m":1:1, "m":2:2])']);
+    const after = graph(['%0 = b.y loc(fused["m":2:2, "m":3:3])']);
+    expect(matchFocus(before, focusOn(before, '%0'), after)).toBeUndefined();
+    const inF = (name: string, op: string) => graph([`func.func @${name}() {`, `  ${op}`, '}']);
+    const op = inF('f', '%0 = a.x loc("m":1:1)');
+    const merged = '%0 = b.y loc(fused["m":1:1, "m":2:2])';
+    expect(matchFocus(op, focusOn(op, '%0'), inF('f', merged))?.by).toBe('fused');
+    expect(matchFocus(op, focusOn(op, '%0'), inF('g', merged))).toBeUndefined();
+  });
+
+  it('is found around its own body, which keeps its locations', () => {
+    const generic = (result: string, locs: string[], loc: string) => [
+      `  ${result} = linalg.generic ins(%x : f32) outs(%x : f32) {`,
+      '  ^bb0(%in: f32, %out: f32):',
+      ...locs.map((l, i) => `    %m${i} = arith.mulf %in, %in : f32 loc(${l})`),
+      `  } loc(${loc})`,
+    ];
+    const wrap = (lines: string[]) =>
+      graph(['func.func @f(%x: f32) {', ...lines, '  my.use %b : f32', '}']);
+    const before = wrap([
+      ...generic('%a', ['"m":1:1'], '"m":1:1'),
+      ...generic('%b', ['"m":2:2'], '"m":2:2'),
+    ]);
+    const after = wrap(generic('%b', ['"m":1:1', '"m":2:2'], 'fused["m":1:1, "m":2:2]'));
+    expect(focusName(matchFocus(before, focusOn(before, '%a'), after))).toBe('%b');
+    expect(groupNames(before, matchFocus(after, focusOn(after, '%b'), before))).toEqual([
+      '%a',
+      '%b',
+    ]);
+    expect(focusName(matchFocus(after, focusOn(after, '%m1'), before))).toBe('%m0');
   });
 });
 

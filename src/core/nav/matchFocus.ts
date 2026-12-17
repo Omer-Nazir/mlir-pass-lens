@@ -1,4 +1,4 @@
-import { OpLocations } from '../dump/opLocation';
+import { locationParts, OpLocations } from '../dump/opLocation';
 import type { SsaGraph } from '../ssa/graph';
 import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
@@ -9,8 +9,12 @@ import { enclosingOps } from './regions';
 /** A focus found in another dump, and how. */
 export interface FocusMatch {
   focus: Focus;
-  /** `location`: the same `loc(...)`; `position`: the same op name, by order or place. */
-  by: 'location' | 'position';
+  /**
+   * `location`: the same `loc(...)`; `fused`: one a pass made of several, its
+   * own among them, or the other way round; `position`: the same op name, by
+   * order or place.
+   */
+  by: 'location' | 'fused' | 'position';
   /**
    * The ops the focus turned into, the new focus's own among them, when there
    * are several; empty when it is one op.
@@ -30,10 +34,11 @@ function locations(graph: SsaGraph): OpLocations {
 
 /**
  * The focus of one dump in another (the next or previous pass's): what is at
- * its location, else the op of the same name in the same order among its kind,
- * else the one nearest in the text. A value maps to the same result, or the
- * same argument of the matched op's region. `group` is the view's own, which
- * is followed with its focus. Undefined when no op has its location or name.
+ * its location, or at one fused with it, else the op of the same name in the
+ * same order among its kind, else the one nearest in the text. A value maps to
+ * the same result, or the same argument of the matched op's region. `group` is
+ * the view's own, which is followed with its focus. Undefined when no op has
+ * its location or name.
  */
 export function matchFocus(
   from: SsaGraph,
@@ -49,7 +54,7 @@ export function matchFocus(
     const several = there.ops.length > 1 ? there.ops : [];
     return {
       focus: mapFocus(to, focus, there.op),
-      by: 'location',
+      by: there.by,
       group: new Map(several.map((o) => [keyOf(o), { kind: 'op', op: o }])),
       atLocation: there.atLocation,
     };
@@ -75,68 +80,171 @@ function matchLocation(
   op: Op,
   to: SsaGraph,
   group: NavState['group'],
-): { op: Op; ops: Op[]; atLocation: number } | undefined {
+): { op: Op; ops: Op[]; by: 'location' | 'fused'; atLocation: number } | undefined {
   const loc = locations(from).of(op.endLine);
   if (loc === undefined) return undefined;
-  const ours = opsAt(from, loc);
+  const grouped = group.has(keyOf(op));
+  const exact = (l: string) => l === loc;
+  const oursHere = [...opsAt(from, exact).keys()];
+  const theirsHere = [...opsAt(to, exact).keys()];
+  const around = enclosingOps({ kind: 'op', op });
+  if (!grouped && around.some((o) => isMergedWith(locations(from).of(o.endLine), loc))) {
+    // Merging and splitting the op around it leaves it as it is, but not as deep.
+    const same = oursHere.filter((o) => o.name === op.name);
+    const others = theirsHere.filter((o) => o.name === op.name);
+    if (same.length === others.length)
+      return { op: others[same.indexOf(op)]!, ops: [], by: 'location', atLocation: others.length };
+  }
+
+  // A group's ops can have other locations: those fused in an op they came from.
+  const locs = new Set([loc]);
+  if (grouped) {
+    for (const node of group.values()) {
+      const at = node.kind === 'op' ? locations(from).of(node.op.endLine) : undefined;
+      if (at !== undefined) locs.add(at);
+    }
+  }
+  // What was in the op can outlive it, in the op it was merged into.
+  const inside = new Set(
+    oursHere.filter((o) => enclosingOps({ kind: 'op', op: o }).includes(op)).map((o) => o.name),
+  );
+  const merged = (l: string) => [...locs].some((ours) => sameOrPart(ours, l));
+  const isGone = theirsHere.every((o) => inside.has(o.name)) && !hasSymbolOf(from, op, to);
+  const mergedInto = isGone ? inSameFunction(from, op, to, opsAt(to, merged)) : undefined;
+  const fused =
+    mergedInto !== undefined &&
+    [...mergedInto.keys()].some((o) => !locs.has(locations(to).of(o.endLine)!));
+
+  const isHere = fused ? merged : (l: string) => locs.has(l);
+  const ours = opsAt(from, isHere);
+  let all = fused ? mergedInto : opsAt(to, isHere);
+  if (grouped && !fused) {
+    // Functions outlined from this one have its locations too.
+    const near = inSameFunction(from, op, to, all);
+    if (near.size > 0) all = near;
+  }
   const depth = ours.get(op) ?? 0;
-  const before = byName(atDepth(ours, depth));
-  const all = opsAt(to, loc);
-  let there: Op[] = [];
   // Nothing as deep: the op around it stands for what was in it.
-  for (let d = depth; d >= 0 && there.length === 0; d--) there = atDepth(all, d);
+  let level = depth;
+  while (level > 0 && atDepth(all, level).length === 0) level--;
+  const there = atDepth(all, level);
   if (there.length === 0) return undefined;
 
-  const after = byName(there);
-  const leftAlone = (name: string) => before.get(name)?.length === after.get(name)?.length;
+  const before = byKind(from, atDepth(ours, fused ? level : depth));
+  const after = byKind(to, there);
+  const leftAlone = (kind: string) => before.get(kind)?.length === after.get(kind)?.length;
   /** The op of the other dump in the same place among its kind. */
-  const twin = (o: Op, among: Map<string, Op[]>, others: Map<string, Op[]>) =>
-    others.get(o.name)?.[among.get(o.name)!.indexOf(o)];
+  const twin = (kind: string, o: Op, among: Map<string, Op[]>, others: Map<string, Op[]>) =>
+    others.get(kind)?.[among.get(kind)!.indexOf(o)];
   const wasInGroup = (o: Op) => {
-    const old = leftAlone(o.name) ? twin(o, after, before) : undefined;
+    const kind = kindOf(to, o);
+    const old = leftAlone(kind) ? twin(kind, o, after, before) : undefined;
     return old !== undefined && group.has(keyOf(old));
   };
-  const atLocation = there.length;
+  const found = (one: Op, ops: Op[]) => ({
+    op: one,
+    ops,
+    by: [one, ...ops].some((o) => locs.has(locations(to).of(o.endLine)!))
+      ? ('location' as const)
+      : ('fused' as const),
+    atLocation: there.length,
+  });
 
-  const own = leftAlone(op.name) ? twin(op, before, after) : undefined;
-  const grouped = group.has(keyOf(op));
-  if (own && (!grouped || (there.every((o) => leftAlone(o.name)) && before.size === after.size)))
-    return { op: own, ops: grouped ? there.filter(wasInGroup) : [], atLocation };
+  const kind = kindOf(from, op);
+  const own = leftAlone(kind) ? twin(kind, op, before, after) : undefined;
+  const groupStays = () =>
+    there.every((o) => leftAlone(kindOf(to, o))) &&
+    [...group.values()].every((n) => n.kind !== 'op' || leftAlone(kindOf(from, n.op)));
+  if (own && (!grouped || groupStays())) return found(own, there.filter(wasInGroup));
 
-  const became = there.filter((o) => !leftAlone(o.name) || wasInGroup(o));
+  const became = there.filter((o) => !leftAlone(kindOf(to, o)) || wasInGroup(o));
   // It is gone, and the rest is as it was: they are all there is to show for it.
   const ops = became.length > 0 ? became : there;
-  return { op: standsFor(to, ops), ops, atLocation };
+  return found(standsFor(to, ops), ops);
+}
+
+/** Whether a location is one made of several, all of `loc` among them. */
+function isMergedWith(location: string | undefined, loc: string): boolean {
+  if (location === undefined) return false;
+  return locationParts(location).length > locationParts(loc).length && sameOrPart(location, loc);
 }
 
 /**
- * The ops with a location, and how many ops around each have it too: an op's
+ * Whether one location is all in the other: what a merged op was made of, or
+ * the other way round. Sharing only some is no sign of that, as late in a
+ * compilation most fused locations do.
+ */
+function sameOrPart(a: string, b: string): boolean {
+  const [few, many] = [locationParts(a), locationParts(b)].sort((x, y) => x.length - y.length);
+  return few!.length > 0 && few!.every((part) => many!.includes(part));
+}
+
+/**
+ * The ops with a location, and how many ops around each have one too: an op's
  * body is often printed with the op's own location.
  */
-function opsAt(graph: SsaGraph, loc: string): Map<Op, number> {
+function opsAt(graph: SsaGraph, isHere: (location: string) => boolean): Map<Op, number> {
   const locs = locations(graph);
   const depths = new Map<Op, number>();
   // In text order, so an op comes after those around it.
   for (const op of graph.structure.ops) {
-    if (locs.of(op.endLine) !== loc) continue;
+    const loc = locs.of(op.endLine);
+    if (loc === undefined || !isHere(loc)) continue;
     const around = enclosingOps({ kind: 'op', op }).find((owner) => depths.has(owner));
     depths.set(op, around ? depths.get(around)! + 1 : 0);
   }
   return depths;
 }
 
+/** An op's own symbol, right after its name and visibility; a later `@` is a reference. */
+const OWN_SYMBOL = /^\s*[\w$.-]+\s+(?:[a-z]+\s+)*@("(?:[^"\\]|\\.)*"|[\w$.-]+)/;
+
+function symbolOf(graph: SsaGraph, op: Op): string | undefined {
+  return OWN_SYMBOL.exec(graph.structure.scanned.lines[op.startLine] ?? '')?.[1];
+}
+
+/** Whether the op is a function or the like that the other dump has too: it was not merged. */
+function hasSymbolOf(from: SsaGraph, op: Op, to: SsaGraph): boolean {
+  const symbol = symbolOf(from, op);
+  return symbol !== undefined && to.structure.ops.some((o) => symbolOf(to, o) === symbol);
+}
+
+/** Those of `ops` in the function the op is in. */
+function inSameFunction(
+  from: SsaGraph,
+  op: Op,
+  to: SsaGraph,
+  ops: Map<Op, number>,
+): Map<Op, number> {
+  const functionOf = (graph: SsaGraph, o: Op) => {
+    for (const owner of enclosingOps({ kind: 'op', op: o })) {
+      const symbol = symbolOf(graph, owner);
+      if (symbol !== undefined) return symbol;
+    }
+    return undefined;
+  };
+  const here = functionOf(from, op);
+  return new Map([...ops].filter(([o]) => functionOf(to, o) === here));
+}
+
 function atDepth(depths: ReadonlyMap<Op, number>, depth: number): Op[] {
   return [...depths].filter(([, d]) => d === depth).map(([op]) => op);
 }
 
-function byName(ops: readonly Op[]): Map<string, Op[]> {
-  const named = new Map<string, Op[]>();
+/** An op's name and location: a step tells apart ops that differ in either. */
+function kindOf(graph: SsaGraph, op: Op): string {
+  return `${op.name} ${locations(graph).of(op.endLine)}`;
+}
+
+function byKind(graph: SsaGraph, ops: readonly Op[]): Map<string, Op[]> {
+  const kinds = new Map<string, Op[]>();
   for (const op of ops) {
-    const list = named.get(op.name);
+    const kind = kindOf(graph, op);
+    const list = kinds.get(kind);
     if (list) list.push(op);
-    else named.set(op.name, [op]);
+    else kinds.set(kind, [op]);
   }
-  return named;
+  return kinds;
 }
 
 /**

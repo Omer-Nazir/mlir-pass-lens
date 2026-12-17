@@ -206,6 +206,15 @@ the location before the pass and are still there, such as the padding of a
 convolution, are left out, and the status bar says so: _2 of 4 ops at this
 location_. The marks stay while the focus is in the group.
 
+It works the other way round too, when a pass makes one op of several and gives
+it all their locations: `loc(fused["a.mlir":4:8, "a.mlir":5:8])`. IREE does this
+when it puts dispatches in a `stream.async.execute`. ← from the
+`stream.async.execute` shows and marks all of those dispatches, and the status
+bar says _3 of 4 ops at this fused location_: a constant at one of their
+locations was there before and after. A pass that keeps only one of the
+locations, as `linalg-fuse-elementwise-ops` does, leaves nothing to find the
+others by.
+
 ## 10. Follow data through memory
 
 After bufferization, data also flows through memref buffers. Filter the pass

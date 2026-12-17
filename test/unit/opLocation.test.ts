@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OpLocations } from '../../src/core/dump/opLocation';
+import { locationParts, OpLocations } from '../../src/core/dump/opLocation';
 
 describe('OpLocations', () => {
   const lines = [
@@ -41,5 +41,36 @@ describe('OpLocations', () => {
     expect(locs.of(9)).toBeUndefined();
     expect(locs.of(10)).toBeUndefined();
     expect(locs.of(99)).toBeUndefined();
+  });
+});
+
+describe('locationParts', () => {
+  it('is the location itself, unless it is fused', () => {
+    expect(locationParts('"a.mlir":1:2')).toEqual(['"a.mlir":1:2']);
+    expect(locationParts('callsite("a":1:2 at "b":3:4)')).toEqual(['callsite("a":1:2 at "b":3:4)']);
+    expect(locationParts('"fused[x]"')).toEqual(['"fused[x]"']);
+  });
+
+  it('splits a fused one, also nested, with metadata, or with commas in its parts', () => {
+    expect(locationParts('fused["a":1:2, callsite("b":3:4 at "c":5:6), "a":1:2]')).toEqual([
+      '"a":1:2',
+      'callsite("b":3:4 at "c":5:6)',
+    ]);
+    expect(locationParts('fused[fused["a, b]":1:2, "c":3:4], "op"("d":5:6)]')).toEqual([
+      '"a, b]":1:2',
+      '"c":3:4',
+      '"op"("d":5:6)',
+    ]);
+    expect(locationParts('fused<#di<x = "]>", f = () -> i32>>["a":1:2, "b":3:4]')).toEqual([
+      '"a":1:2',
+      '"b":3:4',
+    ]);
+  });
+
+  it('leaves unknown ones out, and takes broken text as it is', () => {
+    expect(locationParts('fused[unknown, "a":1:2]')).toEqual(['"a":1:2']);
+    expect(locationParts('unknown')).toEqual([]);
+    expect(locationParts('fused["a":1:2')).toEqual(['fused["a":1:2']);
+    expect(locationParts('fused<')).toEqual(['fused<']);
   });
 });
