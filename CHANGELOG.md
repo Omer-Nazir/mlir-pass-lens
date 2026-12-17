@@ -158,6 +158,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- In the graph, a memref's line into an op that modifies it ends in an orange
+  arrowhead, and the change leaves the op's bottom with an orange arrowhead
+  pointing out. The dotted line round the op and its two dots are gone, and so
+  is the room beside the op they took
+  ([#131](https://github.com/omernazir-10xe/mlir-pass-lens/issues/131)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead
