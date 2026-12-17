@@ -3,7 +3,14 @@ import { nodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, visibleNodes } from '../../src/core/nav/navState';
 import { nodeLines } from '../../src/core/nav/nodeLines';
-import { NAV_HEADER, renderView, shownDocLine, sourceAt } from '../../src/core/nav/render';
+import {
+  gapsWithoutAliases,
+  locationText,
+  NAV_HEADER,
+  renderView,
+  shownDocLine,
+  sourceAt,
+} from '../../src/core/nav/render';
 import { buildGraph } from '../../src/core/ssa/graph';
 
 export const CHAIN = [
@@ -84,6 +91,46 @@ describe('renderView', () => {
     expect(shownDocLine(view, 0)).toBeUndefined();
     expect(renderView(source, new Set([1, 2, 3, 4])).gaps).toEqual([{ line: 0, end: 1 }]);
     expect(renderView(source, new Set([0, 1, 2, 3, 4])).gaps).toEqual([]);
+  });
+});
+
+describe('hidden locations', () => {
+  const source = [
+    '#loc1 = loc("x":1:1)', // 0
+    '#map = affine_map<(d0) -> (d0)>', // 1
+    '#loc2 = loc("x":2:1)', // 2
+    '#loc3 = loc("x":3:1)', // 3
+    '%0 = foo.bar loc(#loc1)', // 4
+    '%1 = foo.baz %0 : f32', // 5
+    '#loc4 = loc("x":4:1)', // 6
+  ];
+  const text = locationText(source);
+
+  it('are the loc(...) of ops and the lines that define aliases', () => {
+    expect(text.spans).toEqual([{ line: 4, start: 12, end: 23 }]);
+    expect([...text.aliasLines]).toEqual([0, 2, 3, 6]);
+  });
+
+  it('fold only the alias lines while all IR shows', () => {
+    const view = renderView(source, new Set([4]));
+    expect(gapsWithoutAliases(view, text, false)).toEqual([
+      { line: 0, end: 1 },
+      { line: 2, end: 4 },
+      { line: 6, end: 7 },
+    ]);
+  });
+
+  it('join the gaps of a collapsed view', () => {
+    const view = renderView(source, new Set([1, 3, 4]));
+    expect(gapsWithoutAliases(view, text, true)).toEqual([
+      { line: 0, end: 1 },
+      { line: 2, end: 4 },
+      { line: 5, end: 7 },
+    ]);
+    const withoutLocations = renderView(CHAIN, new Set([1, 2]));
+    expect(gapsWithoutAliases(withoutLocations, locationText(CHAIN), true)).toEqual(
+      withoutLocations.gaps,
+    );
   });
 });
 

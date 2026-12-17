@@ -82,6 +82,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   shown and marked; forward from one of them, the focus goes to the op they
   were merged into
   ([#96](https://github.com/omernazir-10xe/mlir-pass-lens/issues/96)).
+- _Hide Locations_ and _Show Locations_ in the navigation view's title bar hide
+  and show every `loc(...)` and the `#loc` lines, in all navigation views
+  (setting `mlirPassLens.navigation.hideLocations`, off by default). While they
+  are hidden, an op's hover shows its location
+  ([#97](https://github.com/omernazir-10xe/mlir-pass-lens/issues/97)).
 
 ### Changed
 
@@ -142,6 +147,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- The navigation view no longer scrolls by itself a moment after _Show All IR_
+  ([#97](https://github.com/omernazir-10xe/mlir-pass-lens/issues/97)).
 - _Next Pass_ and _Previous Pass_ show every op a pass made of the focus, not
   just one of them, marked with a white bar in the editor and a white outline in
   the graph, black in light themes (theme colour `mlirPassLens.groupMark`).

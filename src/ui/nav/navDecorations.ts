@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Badge, ChainTint, LineStyles, LineTint } from '../../core/nav/lineStyles';
 import type { Tint } from '../../core/nav/nodeTint';
-import { gapSummary } from '../../core/nav/render';
+import { gapSummary, type LocationText } from '../../core/nav/render';
 import { tipColumn } from '../../core/nav/tipColumn';
 import { badgeText, chainEndBar, hasLevel } from './badgeText';
 import { levelColors, SHADES, SUB_SHADES, tintShade } from './levelColors';
@@ -158,6 +158,34 @@ export class NavDecorations implements vscode.Disposable {
   /** The `⋯ 42 lines` summary after the line a gap folds under. */
   private readonly gapSummary = vscode.window.createTextEditorDecorationType({});
 
+  /**
+   * Location text that is hidden. Without a width rather than `display: none`,
+   * where the editor can't place the cursor. The letter spacing also makes the
+   * editor measure the line, not count its characters.
+   */
+  private readonly hidden = vscode.window.createTextEditorDecorationType({
+    textDecoration: 'none; font-size: 0',
+    letterSpacing: '0',
+  });
+  /** Per editor, the document version and the locations hidden in it: a large view has thousands. */
+  private readonly hiddenIn = new WeakMap<
+    vscode.TextEditor,
+    { version: number; locations: LocationText | undefined }
+  >();
+
+  /** Hides a view's `loc(...)` text, or shows it again (undefined). */
+  hideLocations(editor: vscode.TextEditor, locations: LocationText | undefined): void {
+    const { version } = editor.document;
+    const before = this.hiddenIn.get(editor);
+    if (before ? before.version === version && before.locations === locations : !locations) return;
+    this.hiddenIn.set(editor, { version, locations });
+    // The header is the document's first line.
+    const ranges = (locations?.spans ?? []).map(
+      ({ line, start, end }) => new vscode.Range(line + 1, start, line + 1, end),
+    );
+    editor.setDecorations(this.hidden, ranges);
+  }
+
   /** `base`: the styles without a selection, whose badges keep their room, so selecting moves no text. */
   apply(
     editor: vscode.TextEditor,
@@ -308,6 +336,7 @@ export class NavDecorations implements vscode.Disposable {
       this.context,
       this.faded,
       this.gapSummary,
+      this.hidden,
     ]) {
       type.dispose();
     }

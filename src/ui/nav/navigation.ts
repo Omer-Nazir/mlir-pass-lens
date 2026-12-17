@@ -64,7 +64,8 @@ import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
 import { ArgumentHints } from './argumentHints';
 import { Flash } from './flash';
-import { GapFolds } from './gapFolds';
+import { GapFolds, scrollAnchor, scrollTo } from './gapFolds';
+import { HideLocations } from './hideLocations';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
 import { type HoverPosition, hoverPosition, type LevelsLink, navHover } from './navHover';
@@ -162,6 +163,7 @@ export class Navigation implements vscode.Disposable {
   private readonly decorations = new NavDecorations();
   private readonly argumentHints = new ArgumentHints(this.documents);
   private readonly flash = new Flash();
+  private readonly hideLocations = new HideLocations(() => this.locationsToggled());
   private readonly status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   private readonly updated = new vscode.EventEmitter<NavView>();
   /** A view got a new state (or, after a source edit, a new graph). */
@@ -192,6 +194,7 @@ export class Navigation implements vscode.Disposable {
       this.argumentHints,
       vscode.languages.registerInlayHintsProvider({ scheme: NAV_SCHEME }, this.argumentHints),
       this.flash,
+      this.hideLocations,
       this.status,
       vscode.window.onDidChangeActiveTextEditor((editor) => {
         this.updateStatus();
@@ -622,6 +625,7 @@ export class Navigation implements vscode.Disposable {
   private async pickViewAction(): Promise<void> {
     const view = this.activeView();
     if (!view) return;
+    const hasLocations = anyLocations(view);
     const items = [
       { label: 'Undo', command: 'mlirPassLens.undo', enabled: view.history.canUndo },
       { label: 'Redo', command: 'mlirPassLens.redo', enabled: view.history.canRedo },
@@ -630,6 +634,9 @@ export class Navigation implements vscode.Disposable {
       view.collapsed
         ? { label: 'Show All IR', command: 'mlirPassLens.showAllIr', enabled: true }
         : { label: 'Collapse IR', command: 'mlirPassLens.collapseIr', enabled: true },
+      view.hidesLocations
+        ? { label: 'Show Locations', command: 'mlirPassLens.showLocations', enabled: hasLocations }
+        : { label: 'Hide Locations', command: 'mlirPassLens.hideLocations', enabled: hasLocations },
       {
         label: 'Clear Trace',
         command: 'mlirPassLens.clearTrace',
@@ -659,8 +666,30 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
+  /** Hides or shows the locations in every view; one not in front gets its folds when it is. */
+  private locationsToggled(): void {
+    for (const view of this.documents.all()) {
+      void this.enqueue(view, async () => {
+        view.hidesLocations = this.hideLocations.enabled;
+        const editor = this.editorOf(view);
+        if (!editor) return;
+        const cursor = new vscode.Range(editor.selection.active, editor.selection.active);
+        const onScreen = editor.visibleRanges.some((r) => r.contains(cursor));
+        const anchor = scrollAnchor(editor);
+        if (editor === vscode.window.activeTextEditor) await this.syncFolds(editor, view);
+        this.decorate(editor);
+        // Alias lines that show again can push the cursor off screen, and
+        // unfolding them scrolls to a cursor that was not there.
+        if (onScreen)
+          editor.revealRange(cursor, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+        else await scrollTo(editor, anchor);
+      });
+    }
+  }
+
   private updateHistoryContext(): void {
     const view = this.activeView();
+    void setContext('mlirPassLens.viewHasLocations', view !== undefined && anyLocations(view));
     void setContext('mlirPassLens.irCollapsed', view?.collapsed ?? false);
     void setContext('mlirPassLens.hasFocus', view?.state.focus !== undefined);
     void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
@@ -879,6 +908,7 @@ export class Navigation implements vscode.Disposable {
   private makeView(uri: vscode.Uri, source: NavSource, cache: GraphCache, state: NavState) {
     const folds = new GapFolds((task) => this.enqueue(view, task));
     const view: NavView = new NavView(uri, source, cache, state, folds);
+    view.hidesLocations = this.hideLocations.enabled;
     return view;
   }
 
@@ -1234,6 +1264,7 @@ export class Navigation implements vscode.Disposable {
     if (view?.shows(editor.document)) {
       const gaps = view.folds.closed(view.foldedGaps);
       this.decorations.apply(editor, view.styles, gaps, view.baseStyles);
+      this.decorations.hideLocations(editor, view.hidesLocations ? view.locations : undefined);
       this.argumentHints.refresh();
     }
   }
@@ -1323,6 +1354,11 @@ export class Navigation implements vscode.Disposable {
   dispose(): void {
     for (const d of this.disposables) d.dispose();
   }
+}
+
+function anyLocations(view: NavView): boolean {
+  const { spans, aliasLines } = view.locations;
+  return spans.length > 0 || aliasLines.size > 0;
 }
 
 /** Resolves once the document shows the view's current rendering (or after a short timeout). */

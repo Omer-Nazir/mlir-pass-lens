@@ -1,3 +1,5 @@
+import { isLocDefinition, locationSpans } from '../dump/locations';
+
 /** One line of the navigation document. Source lines are dump-relative. */
 type NavLine =
   /** The first line, which a hidden run at the top of the dump folds under. */
@@ -13,7 +15,7 @@ type NavLine =
  * its first line on screen, so a run at the top of the dump folds under the
  * header line instead.
  */
-interface Gap {
+export interface Gap {
   /** Document line of the fold's first line (the line above the hidden run, or the header). */
   line: number;
   /** Last hidden document line; `end - line` lines are folded. */
@@ -38,26 +40,71 @@ export const NAV_HEADER = '// Navigation view';
  */
 export function renderView(source: readonly string[], visible: ReadonlySet<number>): RenderedView {
   const lines: NavLine[] = [];
-  const gaps: Gap[] = [];
   const docLineOf = new Map<number, number>();
   lines.push({ kind: 'header' });
   for (let i = 0; i < source.length; i++) {
     docLineOf.set(i, i + 1);
     lines.push({ kind: visible.has(i) ? 'source' : 'hidden', source: i });
   }
+  const gaps = gapsOf(source.length, (line) => visible.has(line));
+  // The text is the header and the whole source whatever is shown: join it once.
+  return { lines, text: wholeText(source), gaps, docLineOf };
+}
+
+/** The gaps for the source lines not shown. */
+function gapsOf(count: number, isShown: (line: number) => boolean): Gap[] {
+  const gaps: Gap[] = [];
   let i = 0;
-  while (i < source.length) {
-    if (visible.has(i)) {
+  while (i < count) {
+    if (isShown(i)) {
       i++;
       continue;
     }
     // Folded under the document line above the run (the header for a run at the top).
     const line = i;
-    while (i < source.length && !visible.has(i)) i++;
+    while (i < count && !isShown(i)) i++;
     gaps.push({ line, end: i });
   }
-  // The text is the header and the whole source whatever is shown: join it once.
-  return { lines, text: wholeText(source), gaps, docLineOf };
+  return gaps;
+}
+
+/** The location text of a dump: what a view hides when it shows no locations. */
+export interface LocationText {
+  /** Each `loc(...)` after an op or argument, on its source line. */
+  spans: { line: number; start: number; end: number }[];
+  /** The lines that only define a `#loc` alias. */
+  aliasLines: Set<number>;
+}
+
+const locationTexts = new WeakMap<readonly string[], LocationText>();
+
+export function locationText(source: readonly string[]): LocationText {
+  let text = locationTexts.get(source);
+  if (text) return text;
+  text = { spans: [], aliasLines: new Set() };
+  for (const [line, code] of source.entries()) {
+    if (!code.includes('loc')) continue;
+    if (isLocDefinition(code)) text.aliasLines.add(line);
+    else for (const span of locationSpans(code)) text.spans.push({ line, ...span });
+  }
+  locationTexts.set(source, text);
+  return text;
+}
+
+/**
+ * The gaps of a view without its location aliases, which a shown line can
+ * otherwise bring along: those and what `collapsed` leaves out.
+ */
+export function gapsWithoutAliases(
+  view: RenderedView,
+  { aliasLines }: LocationText,
+  collapsed: boolean,
+): Gap[] {
+  // The document is the header and then the source, line by line.
+  return gapsOf(
+    view.lines.length - 1,
+    (line) => !aliasLines.has(line) && (!collapsed || view.lines[line + 1]!.kind === 'source'),
+  );
 }
 
 const wholeTexts = new WeakMap<readonly string[], string>();

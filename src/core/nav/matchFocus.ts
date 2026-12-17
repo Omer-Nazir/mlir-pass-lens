@@ -1,9 +1,10 @@
-import { locationParts, OpLocations } from '../dump/opLocation';
+import { locationParts } from '../dump/opLocation';
 import type { SsaGraph } from '../ssa/graph';
 import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 import { consumerNeighbours, type Node, nodeKey } from './dataflow';
 import { type Focus, focusOnValue, type NavState } from './navState';
+import { locations } from './opLocations';
 import { enclosingOps } from './regions';
 
 /** A focus found in another dump, and how. */
@@ -22,14 +23,6 @@ export interface FocusMatch {
   group: NavState['group'];
   /** How many ops have the location: those of the group, and those the pass left alone. */
   atLocation: number;
-}
-
-const locationsByGraph = new WeakMap<SsaGraph, OpLocations>();
-
-function locations(graph: SsaGraph): OpLocations {
-  let locs = locationsByGraph.get(graph);
-  if (!locs) locationsByGraph.set(graph, (locs = new OpLocations(graph.structure.scanned.lines)));
-  return locs;
 }
 
 /**

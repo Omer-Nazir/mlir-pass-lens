@@ -1046,5 +1046,71 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
   assert.equal(focusOf(), 'iree-stream-elide-async-copies %4 stream.async.dispatch');
   assert.equal(groupSize(), 3, 'the dispatches it was made of');
+
+  // Hide Locations folds the alias lines and leaves the text, the cursor and the focus alone.
+  const locView = activeEditor()!;
+  const hiding = () =>
+    vscode.workspace.getConfiguration('mlirPassLens').get('navigation.hideLocations');
+  const aliases = () => shownLines().filter((l) => l.startsWith('#loc'));
+  const toTop = () =>
+    locView.revealRange(new vscode.Range(0, 0, 0, 0), vscode.TextEditorRevealType.AtTop);
+  const hoverAt = async (text: string, name: string) => {
+    const at = locView.document.positionAt(locView.document.getText().indexOf(text));
+    const column = locView.document.lineAt(at.line).text.indexOf(name) + 1;
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      locView.document.uri,
+      new vscode.Position(at.line, column),
+    );
+    return hovers.flatMap((h) => h.contents.map((c) => (c as vscode.MarkdownString).value)).join();
+  };
+  const textBefore = locView.document.getText();
+  const cursorBefore = locView.selection;
+  const focusBefore = focusOf();
+  toTop();
+  await settle();
+  assert.ok(aliases().length > 0, 'aliases shown at first');
+  assert.ok(!(await hoverAt('%7 = linalg.matmul', '%7')).includes('Location:'));
+  try {
+    await vscode.commands.executeCommand('mlirPassLens.hideLocations');
+    await settle();
+    toTop();
+    await settle();
+    assert.equal(hiding(), true);
+    assert.deepEqual(aliases(), [], 'aliases folded');
+    assert.equal(locView.document.getText(), textBefore);
+    assert.ok(locView.selection.isEqual(cursorBefore), 'cursor kept');
+    assert.equal(focusOf(), focusBefore);
+    // The hover tells a location the view hides, with its aliases looked up.
+    const callsite = 'Location: `callsite("two.mlir":9:8 at "two.mlir":1:1)`';
+    const matmulHover = await hoverAt('%7 = linalg.matmul', '%7');
+    assert.ok(matmulHover.includes(callsite), matmulHover);
+    const storeHover = await hoverAt('tensor.store %7', 'iree_tensor_ext');
+    assert.ok(storeHover.includes(callsite), storeHover);
+    // Passes are still matched by location.
+    await vscode.commands.executeCommand('mlirPassLens.nextPass');
+    assert.equal(focusOf(), 'iree-stream-schedule-execution %6 stream.async.dispatch');
+    await vscode.commands.executeCommand('mlirPassLens.previousPass');
+    assert.equal(focusOf(), focusBefore);
+  } finally {
+    await vscode.commands.executeCommand('mlirPassLens.showLocations');
+  }
+  await settle();
+  assert.equal(hiding(), false);
+  // Neither the toggle nor the cleanup of its folds, a moment later, scrolls the view.
+  const middle = new vscode.Range(70, 0, 70, 0);
+  locView.revealRange(middle, vscode.TextEditorRevealType.AtTop);
+  await settle();
+  const firstLine = () => locView.visibleRanges[0]!.start.line;
+  const firstBefore = firstLine();
+  await vscode.commands.executeCommand('mlirPassLens.hideLocations');
+  await settle();
+  assert.equal(firstLine(), firstBefore, 'hiding keeps the scroll position');
+  await vscode.commands.executeCommand('mlirPassLens.showLocations');
+  await settle(2500);
+  assert.equal(firstLine(), firstBefore, 'showing keeps the scroll position');
+  toTop();
+  await settle();
+  assert.ok(aliases().length > 0, 'aliases shown again');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
