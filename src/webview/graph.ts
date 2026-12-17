@@ -209,19 +209,29 @@ function paintAs(kind: ThemeKind, withLine = true): void {
 /** Shows what a line links, in a box at the pointer. The view, its focus, selection and trace stay as they are. */
 function pick(line: LineRef, x: number, y: number): void {
   if (!shown) return;
+  const before = picked;
   picked = pickLine(shown.layout, line);
-  paintAs(theme());
-  if (!picked) return lineBox.hide();
+  if (!picked) return unpickFrom(before);
   tooltip.hide();
+  // Placed before the drawing changes: measuring the box then doesn't restyle the whole drawing.
   lineBox.show(lineDetails(shown.model, shown.layout, picked.edges), x, y);
+  // Over the selection's colours as they are; another line's arrowheads need them painted afresh.
+  if (before) paintAs(theme());
+  else paintLine(layer, picked);
+}
+
+/** Back from a line that was picked, if any. */
+function unpickFrom(line: PickedLine | undefined): void {
+  if (!line) return;
+  lineBox.hide();
+  paintAs(theme());
 }
 
 /** Closes a line's box: back to the colours of the selection. */
 function unpick(): void {
-  if (!picked) return;
+  const before = picked;
   picked = undefined;
-  lineBox.hide();
-  paintAs(theme());
+  unpickFrom(before);
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
