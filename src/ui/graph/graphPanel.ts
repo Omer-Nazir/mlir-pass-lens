@@ -10,17 +10,20 @@ import {
 } from '../../core/graph/graphMessages';
 import { graphModel } from '../../core/graph/graphModel';
 import { type NodeCode, nodeCode } from '../../core/graph/nodeCode';
+import { quotedNameOps } from '../../core/graph/quotedName';
 import { nodeKey } from '../../core/nav/dataflow';
 import { isEmpty, visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
+import { readSetting } from '../settings';
 import { graphHtml } from './graphHtml';
 import type { MlirColors } from './mlirColors';
 
 /** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
 const EXPORT_TIMEOUT_MS = 15_000;
 const NOT_DRAWN = 'the graph has not been drawn.';
+const QUOTED_NAME_OPS = 'graph.quotedNameOps';
 
 /**
  * Graphs with more nodes than this are not drawn unless asked: on real dumps
@@ -111,6 +114,9 @@ export class GraphPanel implements vscode.Disposable {
           if (message.type === 'exported') this.exporting?.done(message.data);
           else this.exporting?.fail(message.reason);
         }
+      }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(`mlirPassLens.${QUOTED_NAME_OPS}`)) this.update();
       }),
       this.panel.onDidDispose(() => {
         this.exporting?.fail(NOT_DRAWN);
@@ -291,7 +297,8 @@ export class GraphPanel implements vscode.Disposable {
       const hasFocus = this.view.state.focus !== undefined;
       this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT, hasFocus });
     } else {
-      const model = graphModel(this.view.graph, this.view.state);
+      const quotedOps = quotedNameOps(readSetting<unknown>(QUOTED_NAME_OPS, undefined));
+      const model = graphModel(this.view.graph, this.view.state, quotedOps);
       this.send({ type: 'show', model, selection: this.selection() });
     }
   }

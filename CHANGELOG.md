@@ -119,6 +119,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - _Wrap_, above the code shown below the graph, wraps its long lines. It is off
   until clicked, and the graph's tab remembers it
   ([#86](https://github.com/omernazir-10xe/mlir-pass-lens/issues/86)).
+- The graph labels an op that wraps another by name with that name:
+  `%1 = torch.operator "onnx.Relu"(%0)` shows as `%1 = "onnx.Relu"`, in the
+  generic form too. `torch.operator`, `emitc.call_opaque`,
+  `llvm.call_intrinsic`, `pdl.operation` and `pdl_interp.create_operation` are
+  built in; `mlirPassLens.graph.quotedNameOps` adds more, and turns one off
+  when set to `null`
+  ([#100](https://github.com/omernazir-10xe/mlir-pass-lens/issues/100)).
 
 ### Changed
 
