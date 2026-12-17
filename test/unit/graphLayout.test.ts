@@ -590,22 +590,24 @@ describe('layoutGraph', () => {
     );
     const yieldId = model.nodes.find((n) => n.label === 'scf.yield')!.id;
     const yieldBox = layout.boxes.get(yieldId)!;
-    // One junction per value: each goes out to its result and back to its argument.
-    expect(layout.junctions.map((j) => j.operand)).toEqual(['%next', '%s']);
-    for (const junction of layout.junctions) {
-      expect(junction.source).toBe(yieldId);
-      const edges = junction.edges.map((i) => layout.edges[i]!);
+    // One named line per value: each goes out to its result and back to its argument.
+    const passed = layout.labels.filter((l) => layout.edges[l.edges[0]!]!.source === yieldId);
+    expect(passed.map((l) => l.text)).toEqual(['%next', '%s']);
+    for (const { text, box, edges: indices } of passed) {
+      const edges = indices.map((i) => layout.edges[i]!);
       expect(edges.map((e) => e.kind).sort()).toEqual(['binding', 'exit']);
       // They leave the yield's bottom together, from the one point, and pass the dot.
-      expect(junction.start.y).toBeCloseTo(yieldBox.y + yieldBox.height, 0);
+      const start = edges[0]!.points[0]!;
+      const dot = layout.dots.find((d) => d.edges.join() === indices.join())!;
+      expect(start.y).toBeCloseTo(yieldBox.y + yieldBox.height, 0);
       for (const edge of edges) {
-        expect(edge.points[0]).toEqual(junction.start);
-        expect(onPath(edge.points, junction.at)).toBe(true);
+        expect(edge.points[0]).toEqual(start);
+        expect(edge.points[edge.branch]).toEqual(dot.at);
       }
       // The dot is below the yield, with room kept there for the value's name.
-      expect(junction.at.y).toBeGreaterThan(junction.start.y);
-      expect(junction.name).toMatchObject({ width: junction.operand.length * 8, height: 16 });
-      expect(junction.name!.y).toBeGreaterThanOrEqual(yieldBox.y + yieldBox.height - 0.5);
+      expect(dot.at.y).toBeGreaterThan(start.y);
+      expect(box).toMatchObject({ width: text.length * 8, height: 16 });
+      expect(box.y).toBeGreaterThanOrEqual(yieldBox.y + yieldBox.height - 0.5);
     }
   });
 
@@ -637,12 +639,14 @@ describe('layoutGraph', () => {
     const model = graphModel(graph, state);
     const layout = await layoutGraph(model, () => ({ width: 100, height: 24 }), new ELK());
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
-    // The yield passes %next one way only, back round the loop: no junction.
-    expect(layout.junctions).toHaveLength(1);
-    const [junction] = layout.junctions;
-    expect(junction).toMatchObject({ source: id('scf.condition'), operand: '%arg1' });
-    const targets = junction!.edges.map((i) => layout.edges[i]!.target).sort();
+    // The yield passes %next one way only, back round the loop: it isn't named, and has no dot.
+    expect(layout.labels.map((l) => l.text)).toEqual(['%arg1']);
+    const from = (dot: { edges: number[] }) => layout.edges[dot.edges[0]!]!.source;
+    const dots = layout.dots.filter((d) => from(d) === id('scf.condition'));
+    expect(dots).toHaveLength(1);
+    const targets = dots[0]!.edges.map((i) => layout.edges[i]!.target).sort();
     expect(targets).toEqual([id('%arg2'), id('%res = scf.while')].sort());
+    expect(layout.dots.some((d) => from(d) === id('scf.yield'))).toBe(false);
   });
 
   /** Two loops, one in the other, sharing their start and step. */

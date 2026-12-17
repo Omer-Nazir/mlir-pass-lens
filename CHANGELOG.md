@@ -166,6 +166,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - In the graph, a value used several times inside an open region goes to it as
   one line, not one for each use
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- In the graph, one line leaves an op for each of its results, with the
+  result's name (`%r#0`, `%r#1`) when it has several. A value used more than once
+  branches off that line, with a dot where it parts. Before, each use had a line
+  of its own from the op
+  ([#67](https://github.com/omernazir-10xe/mlir-pass-lens/issues/67)).
 
 ### Fixed
 

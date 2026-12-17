@@ -156,6 +156,9 @@ In the graph:
   once more for all of them.
 - Double-click a node to make it the focus.
 - Hover a node to read how many steps before or after the focus it is.
+- Each result of an op leaves it as one line, which branches to its uses: a dot
+  shows where. An op with several results has a line for each one used, with its
+  name beside it (`%r#0`, `%r#1`).
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
