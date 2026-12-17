@@ -15,7 +15,8 @@ import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
 import { type BoundName, type Layout, layoutGraph, placeOf, type Point } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
-import { menuEntries, viewEntries } from './nodeActions';
+import { clickKind, Marks } from './marks';
+import { markedEntries, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
@@ -37,6 +38,7 @@ declare function acquireVsCodeApi(): {
 
 /** How far apart the two clicks of a double-click may be. */
 const DOUBLE_CLICK_SLOP = 5;
+const MAC = navigator.userAgent.includes('Mac');
 
 const api = acquireVsCodeApi();
 const elk = new ELK();
@@ -77,6 +79,12 @@ const panZoom = new PanZoom(svg, layer, (e) => {
   const node = nodeAt(target);
   const focus = focusOf(shown?.model);
   tapped = undefined;
+  const click = e.button === 0 ? clickKind(e, MAC) : 'plain';
+  if (click === 'menu') return;
+  if (click === 'mark') {
+    if (node) marks.toggle(node);
+    return paintMarks();
+  }
   acted = node?.id;
   if (e.button === 1) {
     // Focusing the focus again would only drop the trace.
@@ -85,6 +93,7 @@ const panZoom = new PanZoom(svg, layer, (e) => {
     return;
   }
   if (!node) {
+    clearMarks();
     // Looking around in the probed op's own box keeps its colours.
     const at = pointAt(e);
     if (shown && at && selection.id !== undefined && isProbe(selection, focus))
@@ -109,10 +118,13 @@ const panZoom = new PanZoom(svg, layer, (e) => {
     api.postMessage({ type: 'toggle', id: node.id, way });
     return;
   }
+  clearMarks();
   tapped = { id: node.id, x: e.clientX, y: e.clientY };
   // Without waiting for a second click: a probe changes only colours, which this leaves alone.
   api.postMessage({ type: 'showCode', id: node.id });
 });
+/** The nodes marked with Ctrl+click. */
+const marks = new Marks();
 /** The last click, if it was on a node itself and not on its arrows or chevron. */
 let tapped: { id: string; x: number; y: number } | undefined;
 /** The node last clicked or right-clicked: without a focus, it stays where it is when the graph changes. */
@@ -142,6 +154,17 @@ function select(next: Selection): void {
 function probe(next: Selection): void {
   select(next);
   api.postMessage({ type: 'probe', selection: next });
+}
+
+function clearMarks(): void {
+  marks.clear();
+  paintMarks();
+}
+
+/** Outlines the marked nodes; a loop's start, step or end with its value's. */
+function paintMarks(): void {
+  for (const part of layer.querySelectorAll<SVGGElement>('.node, .bound'))
+    part.classList.toggle('marked', marks.has(part.dataset['id'] ?? part.dataset['node'] ?? ''));
 }
 
 function paintAs(kind: ThemeKind): void {
@@ -200,6 +223,8 @@ async function show(model: GraphModel): Promise<void> {
     const viewBefore = panZoom.current;
     shown = { model, layout };
     drawScene(layer, model, layout, metrics);
+    marks.keep(model.nodes);
+    paintMarks();
     const focus = focusOf(model);
     // What came with the model, unless a node of the old drawing was clicked meanwhile.
     const drawn = model.nodes.some((n) => n.id === selection.id);
@@ -347,9 +372,13 @@ svg.addEventListener('contextmenu', (e) => {
   tooltip.hide();
   const { model } = shown ?? {};
   if (!model) return;
-  const entries = node
-    ? menuEntries(node, focusOf(model) !== undefined)
-    : viewEntries(model.nodes, boxAt(e));
+  const marked = node && marks.has(node.id) ? marks.among(model.nodes) : [];
+  const entries =
+    marked.length > 1
+      ? markedEntries(marked)
+      : node
+        ? menuEntries(node, focusOf(model) !== undefined)
+        : viewEntries(model.nodes, boxAt(e));
   menu.show(entries, e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => {
@@ -372,6 +401,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     latest++;
     shown = undefined;
     layer.replaceChildren();
+    marks.clear();
     setStatus('');
     tooltip.hide();
     guard.show(message.nodes, message.limit, message.hasFocus);
@@ -392,6 +422,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 new MutationObserver(() => {
   if (!shown) return;
   drawScene(layer, shown.model, shown.layout, editorMetrics());
+  paintMarks();
   select(selection);
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 

@@ -97,6 +97,9 @@ export class GraphPanel implements vscode.Disposable {
           void this.command(message.id, { kind: 'toggle', way: message.way });
         } else if (message?.type === 'act') {
           void this.command(message.id, { kind: message.action });
+        } else if (message?.type === 'actOnAll') {
+          const { ids, action } = message;
+          void this.afterChange(() => this.navigation.nodesCommand(this.view, ids, action));
         } else if (message?.type === 'view') {
           void this.viewCommand(message.action);
         } else if (message?.type === 'levels') {

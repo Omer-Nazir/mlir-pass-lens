@@ -17,6 +17,7 @@ import {
   focusOnly,
   focusOfTarget,
   hideNode,
+  hideNodes,
   openRegion,
   closeRegion,
   collapseRegions,
@@ -34,12 +35,21 @@ import {
   showLevels,
   wholeGraph,
   pinNode,
+  pinNodes,
   pinsAlone,
   unfocus,
   unpinAll,
   unpinNode,
+  unpinNodes,
 } from '../../core/nav/actions';
-import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import {
+  definedValues,
+  type Node,
+  nodeKey,
+  nodeLabel,
+  nodeLine,
+  nodeOpName,
+} from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
 import type { FocusMatch } from '../../core/nav/matchFocus';
@@ -69,7 +79,7 @@ import { HideLocations } from './hideLocations';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
 import { type HoverPosition, hoverPosition, type LevelsLink, navHover } from './navHover';
-import type { NodeAction, ViewAction } from '../../core/graph/graphMessages';
+import type { NodeAction, NodesAction, ViewAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 import { SavedViews } from './savedViews';
@@ -117,6 +127,13 @@ const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
   expandAllRegions: (v) => expandRegions(v.graph, v.state, 'all'),
   unfocus: (v) => unfocus(v.graph, v.state),
   unpinAll: (v) => unpinAll(v.state),
+};
+
+/** The actions on several nodes at once, from the graph's menu of marked nodes. */
+const nodesActions: Record<NodesAction, (view: NavView, nodes: readonly Node[]) => NavState> = {
+  hide: (v, nodes) => hideNodes(v.graph, v.state, nodes),
+  pin: (v, nodes) => pinNodes(v.graph, v.state, nodes),
+  unpin: (v, nodes) => unpinNodes(v.state, nodes),
 };
 
 /** What the graph does to one of its nodes: its badge, its Levels menu, or another menu action. */
@@ -1071,6 +1088,18 @@ export class Navigation implements vscode.Disposable {
       default:
         return this.runAction(view, actions[command.kind]!, from);
     }
+  }
+
+  /**
+   * Runs an action on several of a view's nodes (by node key) as one change, so
+   * one undo takes it back. Nodes the view no longer shows are ignored.
+   */
+  nodesCommand(view: NavView, keys: readonly string[], action: NodesAction): Promise<void> {
+    return this.run(view, () => {
+      const shown = visibleNodes(view.graph, view.state);
+      const nodes = keys.flatMap((key) => shown.get(key) ?? []);
+      return { state: nodesActions[action](view, nodes) };
+    });
   }
 
   /** Runs an action on a view as a whole, from its graph's menus. */

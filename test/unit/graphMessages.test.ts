@@ -219,6 +219,20 @@ describe('graph messages', () => {
     }
   });
 
+  it('accepts an action on several nodes, and nothing malformed', () => {
+    for (const action of ['hide', 'pin', 'unpin']) {
+      const message = { type: 'actOnAll', ids: ['op:3', 'arg:1'], action };
+      expect(parseFromWebview(message)).toEqual(message);
+    }
+    for (const bad of [
+      { type: 'actOnAll', ids: ['op:3'], action: 'focusHere' },
+      { type: 'actOnAll', ids: ['op:3', 4], action: 'hide' },
+      { type: 'actOnAll', ids: 'op:3', action: 'hide' },
+      { type: 'actOnAll', action: 'hide' },
+    ])
+      expect(parseFromWebview(bad)).toBeUndefined();
+  });
+
   it('accepts code to show or none, and nothing malformed', () => {
     const code = { id: 'op:1', code: '%0 = arith.negf %a : f32', omitted: 0, aliases: '' };
     expect(parseToWebview({ type: 'code', code })).toEqual({ type: 'code', code });

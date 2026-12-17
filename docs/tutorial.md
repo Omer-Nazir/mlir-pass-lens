@@ -189,6 +189,10 @@ In the graph:
   versions do the same for the whole graph, starting at the outermost ops.
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
+- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a dashed
+  outline; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
+  _Unpin_ them all in one step, which one undo takes back. The focus can't be
+  hidden, so it is skipped. A plain click clears the marks.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, adds
   the rest of the IR around the focus. Open regions stay open, the ones around
   what was already drawn open too, and the others are closed. It stays whole

@@ -108,6 +108,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   `…` menu has _Open Dump File…_, _Open Dump Folder…_ and _Open Recent Dump…_ for it.
   _Compare Selected_ also works on passes of two dumps
   ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
+- Ctrl+click (Cmd+click on macOS) in the graph marks several nodes. The
+  right-click menu of a marked one hides, pins or unpins them all in one step:
+  _Hide 3 Nodes_
+  ([#74](https://github.com/omernazir-10xe/mlir-pass-lens/issues/74)).
 
 ### Changed
 
