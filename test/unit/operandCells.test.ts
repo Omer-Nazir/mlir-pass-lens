@@ -173,7 +173,7 @@ describe('the ins and outs of an op', () => {
     expect(ends[2]!.x).toBeLessThan(ends[3]!.x);
   });
 
-  it('keeps the groups of an op that modifies memrefs, with its lines round it', async () => {
+  it('keeps the groups of an op that modifies memrefs, with the change out under its line in', async () => {
     const graph = buildGraph(
       [
         'func.func @k(%src: memref<8xf32>, %n: index) {',
@@ -193,7 +193,8 @@ describe('the ins and outs of an op', () => {
     expect(groupAt(layout, kernel, into.x)).toBe('outs');
     const [detour] = layout.detours;
     expect(detour!.name).toBe('%dst');
-    expect(detour!.round[0]!.x).toBeCloseTo(into.x);
+    expect(detour!.out[0]!.x).toBeCloseTo(into.x);
+    expect(detour!.out[0]!.y).toBeCloseTo(box.y + box.height);
   });
 
   it('keeps the groups when the op is a focus with its neighbours shown', async () => {

@@ -1,6 +1,6 @@
 import { FOCUS_FOREGROUND, nodeColors, type ThemeKind } from './nodeColors';
 import type { Neighbourhood } from '../core/nav/selection';
-import { arrowOf } from './scene';
+import { arrowOf, CHANGE_OUT_ARROW } from './scene';
 
 /**
  * Colours a drawn graph by the selection: the selected node, the nodes it
@@ -75,8 +75,14 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     edge.classList.toggle('linked', linked);
     // A line running on through a strip has no arrowhead there.
     if (edge.dataset['through'] === undefined)
-      edge.setAttribute('marker-end', arrowOf(kindOf(edge), linked));
+      edge.setAttribute(
+        'marker-end',
+        arrowOf(kindOf(edge), linked, edge.dataset['changes'] !== undefined),
+      );
   }
+  // A memref's line out of an op starts with the change's arrowhead again once it is no longer picked.
+  for (const out of layer.querySelectorAll<SVGPathElement>('.detour'))
+    out.setAttribute('marker-start', CHANGE_OUT_ARROW);
 }
 
 /** An edge's kind, from its class. */

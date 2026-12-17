@@ -19,6 +19,8 @@ import { fixtureBytes } from './fixture';
 import { caseGraph, CASES, graphOf } from './memrefCases';
 
 const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
+/** How long an arrowhead is along its line. */
+const ARROWHEAD = 8;
 const layOut = (model: GraphModel): Promise<Layout> =>
   layoutGraph(
     model,
@@ -224,17 +226,29 @@ describe('drawing the lines for memrefs', () => {
         expect(edge.points.length).toBeGreaterThan(1);
         for (const p of edge.points) expect(Number.isFinite(p.x + p.y)).toBe(true);
       }
-      for (const { node, name, round, out, edges } of layout.detours) {
+      for (const { node, name, out, edges } of layout.detours) {
         const box = layout.boxes.get(node)!;
-        // It leaves the memref's line above the op, and the two lines join below it.
-        const into = layout.edges.filter((e) => e.target === node && e.value === name);
-        expect(into.some((e) => isOn(round[0]!, e.points))).toBe(true);
-        expect(round[0]!.y).toBeLessThan(box.y);
+        // The change goes straight down out of the op's bottom.
+        expect(out).toHaveLength(2);
         expect(out[0]!.y).toBeCloseTo(box.y + box.height);
-        expect(round[3]).toEqual(out[1]);
-        // It goes clear of the op, and what uses the memref next starts at the join.
-        const x = round[1]!.x;
-        expect(x < box.x || x > box.x + box.width).toBe(true);
+        expect(out[0]!.x).toBeGreaterThan(box.x);
+        expect(out[0]!.x).toBeLessThan(box.x + box.width);
+        expect(out[1]!.x).toBeCloseTo(out[0]!.x);
+        expect(out[1]!.y).toBeGreaterThan(out[0]!.y + ARROWHEAD);
+        // The memref's line comes straight down into the op above where the change leaves,
+        // its last piece long enough for its arrowhead.
+        const into = layout.edges.filter((e) => e.target === node && e.value === name);
+        const ends = into.map((e) => e.points.slice(-2));
+        expect(
+          ends.some(
+            ([before, end]) =>
+              Math.abs(end!.x - out[0]!.x) < 0.5 &&
+              Math.abs(end!.y - box.y) < 0.5 &&
+              Math.abs(before!.x - end!.x) < 0.5 &&
+              end!.y - before!.y >= ARROWHEAD,
+          ),
+        ).toBe(true);
+        // What uses the memref next starts where the change's line ends.
         expect(edges.length).toBeGreaterThan(0);
         for (const i of edges) {
           const start = layout.edges[i]!.points[0]!;
@@ -255,13 +269,52 @@ describe('drawing the lines for memrefs', () => {
     }
   });
 
-  it('goes round an op that modifies two memrefs once on each side', async () => {
+  it('marks each memref an op modifies under its own line in, inside the op', async () => {
     const { layout, idAt } = await drawn(13, closed);
     const box = layout.boxes.get(idAt(3))!;
     const [m, n] = layout.detours;
     expect([m!.name, n!.name]).toEqual(['%m', '%n']);
-    expect(m!.round[1]!.x).toBeLessThan(box.x);
-    expect(n!.round[1]!.x).toBeGreaterThan(box.x + box.width);
+    expect(m!.out[0]!.x).toBeLessThan(n!.out[0]!.x);
+    for (const { out } of [m!, n!]) {
+      expect(out[0]!.x).toBeGreaterThan(box.x);
+      expect(out[0]!.x).toBeLessThan(box.x + box.width);
+    }
+  });
+
+  it('starts a change under another name and one read next time round at the op', async () => {
+    const graph = buildGraph(new TextDecoder().decode(fixtureBytes('nav/memory.mlir')));
+    const model = graphModel(graph, open(graph));
+    const layout = await layOut(model);
+    const idAt = (line: number) => model.nodes.find((n) => n.line === line && n.kind === 'op')!.id;
+    const detourOf = (line: number) => layout.detours.find((d) => d.node === idAt(line))!;
+    const startsAt = (e: PlacedEdge, at: Point) =>
+      Math.hypot(e.points[0]!.x - at.x, e.points[0]!.y - at.y) < 0.5;
+    // linalg.fill writes %a, which is %buf: the change runs into the side of %buf's line.
+    const fill = detourOf(5);
+    expect(fill.name).toBe('%a');
+    const linked = layout.edges.filter((e) => e.source === idAt(5) && e.kind === 'memory');
+    expect(linked.map((e) => [e.value, e.as])).toEqual([['%buf', '%a']]);
+    const change = linked[0]!;
+    expect(fill.edges).toContain(layout.edges.indexOf(change));
+    expect(startsAt(change, fill.out[1]!)).toBe(true);
+    const [before, end] = change.points.slice(-2);
+    expect(flat(before!, end!)).toBe(true);
+    const bufLines = layout.edges.filter(
+      (e) => e !== change && e.target === change.target && e.value === change.value,
+    );
+    expect(bufLines.some((line) => isOn(end!, line.points))).toBe(true);
+    // The loop's write to %s: the next iteration's line goes from the op round to the loop's top.
+    const write = detourOf(12);
+    expect(write.name).toBe('%s');
+    const next = layout.edges.find((e) => e.source === idAt(12) && e.kind === 'next')!;
+    expect(write.edges).toContain(layout.edges.indexOf(next));
+    expect(startsAt(next, write.out[1]!)).toBe(true);
+    const top = next.points.slice(-1)[0]!;
+    expect(next.open).toBe(true);
+    expect(layout.dots.map((d) => d.at)).toContainEqual(top);
+    const [loop, subview] = [layout.boxes.get(idAt(7))!, layout.boxes.get(idAt(8))!];
+    expect(top.y).toBeGreaterThan(loop.y);
+    expect(top.y).toBeLessThan(subview.y);
   });
 
   it('brings a change round to where its line enters the loop, for the next iteration', async () => {
@@ -384,17 +437,33 @@ describe('frameOf', () => {
     expect(places).toEqual([...places].sort((a, b) => a - b));
     places.slice(1).forEach((x, i) => expect(x - places[i]!).toBeGreaterThanOrEqual(20));
     for (const name of memrefs) expect(frame.out.get(name)).toBe(frame.into.get(name));
-    // Round the op without sharing a line, all inside the frame.
+    // Each change leaves the op's bottom under its line in, inside the frame.
+    const { box } = frame;
     const detours = frame.detours({ x: 0, y: 0 });
-    const sides = detours.map((d) => d.round[1]!.x);
-    expect(new Set(sides).size).toBe(5);
-    for (const { round } of detours)
-      for (const p of round) {
-        expect(p.x).toBeGreaterThanOrEqual(0);
-        expect(p.x).toBeLessThanOrEqual(frame.width);
-        expect(p.y).toBeGreaterThanOrEqual(0);
-        expect(p.y).toBeLessThanOrEqual(frame.height);
-      }
+    expect(detours.map((d) => d.name)).toEqual(memrefs);
+    for (const { name, out } of detours) {
+      expect(out[0]).toEqual({ x: frame.into.get(name), y: box.y + box.height });
+      expect(out[1]!.x).toBe(out[0]!.x);
+      expect(out[1]!.y).toBeGreaterThan(out[0]!.y);
+      expect(out[1]!.y).toBeLessThanOrEqual(frame.height);
+    }
+  });
+
+  it('keeps no room beside the op, only above it for the arrowheads in and below for the lines out', () => {
+    const frame = frameOf(
+      { width: 120, height: 26 },
+      { into: ['%v', '%m', '%n'], out: ['%m', '%n'], modifies: ['%m', '%n'], isNamed: () => false },
+      nameSize,
+    );
+    const { box } = frame;
+    expect(box.x).toBe(0);
+    // Only the name of the memref at the right end may reach past the op.
+    const past = frame.out.get('%n')! + nameSize('%n').width - box.width;
+    expect(frame.width).toBe(box.width + Math.max(0, past));
+    expect(box.y).toBeGreaterThanOrEqual(ARROWHEAD);
+    const [m, n] = frame.detours({ x: 0, y: 0 });
+    expect(m!.out[1]!.y).toBe(n!.out[1]!.y);
+    expect(m!.label.y).toBeGreaterThan(m!.out[1]!.y);
   });
 
   it('centres the line of an op with only one, and is as wide as the op needs', () => {

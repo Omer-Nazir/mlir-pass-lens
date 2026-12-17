@@ -1,36 +1,34 @@
 import type { Box, Point } from './layout';
 
 /**
- * Two lines showing that an op modifies a memref it doesn't return: one out
- * of the op, one round it from the memref's line above. They join below the
- * op, where the memref's line goes on.
+ * The line showing that an op modifies a memref it doesn't return: from the
+ * op's bottom, with an arrowhead pointing out, to where the memref's line
+ * goes on below it.
  */
 export interface Detour {
   node: string;
-  /** The memref, named beside the join. */
+  /** The memref, named beside its line out. */
   name: string;
-  /** From the dot on the line above the op, round the op, to the join. */
-  round: Point[];
-  /** From the op down to the join. */
+  /** From the op down to where the memref's line goes on. */
   out: Point[];
   /** The middle of the name's left end. */
   label: Point;
-  /** The edges that go on from the join, as indices into the layout's `edges`. */
+  /** The edges that go on from the end of `out`, as indices into the layout's `edges`. */
   edges: number[];
 }
 
-/** How far above the op its memref's line parts, an arrowhead between, and how far below the lines join. */
+/**
+ * How far above the op its lines in turn down to it, which keeps the last
+ * piece of each long enough for its arrowhead, and how far below it the
+ * memref's line goes on.
+ */
 const ABOVE = 14;
 const BELOW = 16;
-/** How far beside the op the line goes round it. */
-const BESIDE = 13;
-/** Lines round one op on the same side are this far apart. */
-const APART = 8;
 /** Least room between two lines into an op, and between an outer one and the op's corner. */
 const PORT_GAP = 20;
 const PORT_EDGE = 12;
 
-/** An op that modifies memrefs: its box, where lines meet it, and the room around it for the lines round it. */
+/** An op that modifies memrefs: its box, where lines meet it, and the room around it for the lines out. */
 export interface Frame {
   /** Its box and the room around it, for the layout. */
   width: number;
@@ -56,12 +54,10 @@ export interface FrameValues {
   isNamed: (value: string) => boolean;
 }
 
-/** Where an op's lines meet it, from its box's left, and which memrefs go round which side. */
+/** Where an op's lines meet it, from its box's left. */
 interface Places {
   width: number;
-  lefts: string[];
-  rights: string[];
-  /** A modified memref's line. */
+  /** A modified memref's line, in and out. */
   placeOf: (name: string) => number;
   /** The `i`th of the other values in, and of those out. */
   inAt: (name: string, i: number) => number;
@@ -69,10 +65,10 @@ interface Places {
 }
 
 /**
- * The frame of an op of size `size` that modifies memrefs. The memrefs are at
- * its ends, so their lines go round without crossing it: one to the right, two
- * one each way. An op that places its lines in itself gives `fixed`: where
- * each value's line in ends, from its left.
+ * The frame of an op of size `size` that modifies memrefs. Each memref's line
+ * goes in and out at one place, so that its way in and way out line up. An
+ * op that places its lines in itself gives `fixed`: where each value's line
+ * in ends, from its left.
  */
 export function frameOf(
   size: { width: number; height: number },
@@ -82,31 +78,21 @@ export function frameOf(
 ): Frame {
   const { into, out, modifies, isNamed } = values;
   const places = fixed ? fixedPlaces(size, values, fixed) : spreadPlaces(size, values, nameSize);
-  const { width, lefts, rights, placeOf } = places;
+  const { width, placeOf } = places;
   const ins = into.filter((name) => !modifies.includes(name));
   const outs = out.filter((name) => !modifies.includes(name));
-  // The outermost line on a side goes round nearest.
-  const level = new Map([
-    ...lefts.map((name, i) => [name, i] as const),
-    ...rights.map((name, i) => [name, rights.length - 1 - i] as const),
-  ]);
-  const deepest = Math.max(...level.values()) * APART;
-  const aside = (names: readonly string[]) =>
-    names.length === 0 ? 0 : BESIDE + (names.length - 1) * APART + 2;
-  const left = aside(lefts);
   const names = modifies.map(nameSize);
-  const past = modifies.map((name, i) => placeOf(name) + names[i]!.width - width);
-  const right = Math.max(aside(rights), ...past);
-  const top = ABOVE + deepest;
-  const bottom = BELOW + deepest;
-  const box = { x: left, y: top, width, height: size.height };
+  // The name of a memref at the op's right end may reach past it.
+  const right = Math.max(0, ...modifies.map((name, i) => placeOf(name) + names[i]!.width - width));
+  const [top, bottom] = [ABOVE, BELOW];
+  const box = { x: 0, y: top, width, height: size.height };
   const under = Math.max(...names.map((name) => name.height));
   const at = (name: string, i: number, other: (name: string, i: number) => number) =>
-    left + (modifies.includes(name) ? placeOf(name) : other(name, i));
+    modifies.includes(name) ? placeOf(name) : other(name, i);
   const inAt = (name: string, i: number) => at(name, i, places.inAt);
   const outAt = (name: string, i: number) => at(name, i, places.outAt);
   return {
-    width: left + width + right,
+    width: width + right,
     height: top + size.height + bottom + under,
     box,
     into: new Map([
@@ -131,26 +117,13 @@ export function frameOf(
     ),
     detours: (origin) =>
       modifies.map((name) => {
-        const x = origin.x + left + placeOf(name);
-        const [boxLeft, boxTop] = [origin.x + left, origin.y + top];
-        const boxBottom = boxTop + size.height;
-        const extra = level.get(name)! * APART;
-        const above = boxTop - ABOVE - extra;
-        const below = boxBottom + BELOW + extra;
-        const side = rights.includes(name)
-          ? boxLeft + width + BESIDE + extra
-          : boxLeft - BESIDE - extra;
+        const x = origin.x + placeOf(name);
+        const boxBottom = origin.y + top + size.height;
         return {
           name,
-          round: [
-            { x, y: above },
-            { x: side, y: above },
-            { x: side, y: below },
-            { x, y: below },
-          ],
           out: [
             { x, y: boxBottom },
-            { x, y: below },
+            { x, y: boxBottom + bottom },
           ],
           label: { x, y: boxBottom + bottom + under / 2 },
         };
@@ -189,18 +162,13 @@ function spreadPlaces(
   const other = (_: string, i: number) => places[lefts.length + i]!;
   return {
     width,
-    lefts,
-    rights,
     placeOf: (name) => places[slots.indexOf(name)]!,
     inAt: other,
     outAt: other,
   };
 }
 
-/**
- * Lines in where the op puts them; as with lines spread, the left half of the
- * memrefs goes round the left, and the values out are spread under the op.
- */
+/** Lines in where the op puts them, a memref's line out under its line in, and the other values out spread under the op. */
 function fixedPlaces(
   size: { width: number },
   { out, modifies }: FrameValues,
@@ -208,12 +176,9 @@ function fixedPlaces(
 ): Places {
   const { width } = size;
   const placeOf = (name: string) => fixed.get(name) ?? width / 2;
-  const byPlace = [...modifies].sort((a, b) => placeOf(a) - placeOf(b));
   const outs = out.filter((name) => !modifies.includes(name));
   return {
     width,
-    lefts: byPlace.slice(0, Math.floor(byPlace.length / 2)),
-    rights: byPlace.slice(Math.floor(byPlace.length / 2)),
     placeOf,
     inAt: placeOf,
     outAt: (_, i) => (width * (i + 1)) / (outs.length + 1),
