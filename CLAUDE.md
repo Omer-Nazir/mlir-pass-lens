@@ -21,8 +21,11 @@ feature does is in [README.md](README.md) and [docs/tutorial.md](docs/tutorial.m
 
 ## How data flows
 
-- **Load:** `ui/session.ts` holds the one loaded source. `core/dump/loadSource.ts` reads
-  the dumps and `core/passes/analyzeDumps.ts` makes the pass entries and phases.
+- **Load:** `ui/session.ts` holds the open sources (dump files and folders), each with its
+  own pass entries and phases. `core/dump/loadSource.ts` reads the dumps and
+  `core/passes/analyzeDumps.ts` makes the entries and phases. A dump's URI finds its source
+  by the source's generation: new on every load, but kept over a window reload if the
+  dumps are the same.
 - **Navigate:** `ui/nav/navigation.ts` opens a `NavView`: a graph (`GraphCache`), an
   immutable `NavState` and its undo history. The state holds only the focus and earlier
   foci, expansion points, the trace, and hidden, opened and pinned ops; `visibleNodes` derives
