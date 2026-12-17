@@ -198,12 +198,12 @@ function paintMarks(): void {
     part.classList.toggle('marked', marks.has(part.dataset['id'] ?? part.dataset['node'] ?? ''));
 }
 
-/** Colours the drawing by the selection, then shows the picked line over that; an export leaves it out. */
-function paintAs(kind: ThemeKind, withLine = true): void {
+/** Colours the drawing by the selection, then shows the picked line over that, in an export too. */
+function paintAs(kind: ThemeKind): void {
   if (!shown) return;
   const { model, layout } = shown;
   paint(layer, neighbourhood(model.nodes, model.edges, selection, layout.edges), kind);
-  paintLine(layer, withLine ? picked : undefined);
+  paintLine(layer, picked);
 }
 
 /** Shows what a line links, in a box at the pointer. The view, its focus, selection and trace stay as they are. */
@@ -346,7 +346,7 @@ async function show(model: GraphModel): Promise<void> {
 function svgText(layout: Layout, background: ExportBackground): string {
   const { kind, colors } = exportColors(background, theme());
   for (const [name, value] of Object.entries(colors)) svg.style.setProperty(name, value);
-  paintAs(kind, false);
+  paintAs(kind);
   try {
     return exportSvg(svg, layer, layout, background === 'transparent');
   } finally {
