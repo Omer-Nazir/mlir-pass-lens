@@ -17,12 +17,43 @@ const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The words shown on screen in the active editor (folded lines are not visible). */
 function shownLines(): string[] {
-  const editor = vscode.window.activeTextEditor!;
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return [];
   return editor.visibleRanges.flatMap((r) => {
     const lines: string[] = [];
     for (let i = r.start.line; i <= r.end.line; i++)
       lines.push(editor.document.lineAt(i).text.trim());
     return lines.filter(Boolean);
+  });
+}
+
+const shows = (prefix: string) => shownLines().some((l) => l.startsWith(prefix));
+const sameLines = (lines: string[]) => JSON.stringify(shownLines()) === JSON.stringify(lines);
+const inNavView = () =>
+  vscode.window.activeTextEditor?.document.uri.scheme === 'mlir-pass-lens-nav';
+/** A short view has all its lines on screen unless some are folded. */
+const somethingFolded = () => {
+  const editor = vscode.window.activeTextEditor;
+  const lines = editor?.document
+    .getText()
+    .split('\n')
+    .filter((l) => l.trim());
+  return lines !== undefined && shownLines().length < lines.length;
+};
+const allTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs);
+const noEditors = () => allTabs().length === 0;
+const hasGraphTab = () => allTabs().some((t) => t.input instanceof vscode.TabInputWebview);
+
+/**
+ * Graph undo, until it has taken effect. It acts only once the graph panel is
+ * the active one, and a graph takes the keyboard back from its view a moment
+ * after a change; an undo sent before that does nothing, so it is sent again.
+ */
+async function undoInGraph(what: string, condition: () => boolean): Promise<void> {
+  await until(what, async () => {
+    if (condition()) return true;
+    await vscode.commands.executeCommand('mlirPassLens.graphUndo');
+    return condition();
   });
 }
 
@@ -88,7 +119,13 @@ export async function run(): Promise<void> {
   const editor = await vscode.window.showTextDocument(source);
   editor.selection = new vscode.Selection(4, 3, 4, 3);
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
-  await settle();
+  await until(
+    'the view opens with all IR',
+    () =>
+      inNavView() &&
+      vscode.window.tabGroups.activeTabGroup.activeTab?.label === '%1 · chain.mlir' &&
+      shows('%unused'),
+  );
   const view = vscode.window.activeTextEditor!;
   assert.equal(view.document.uri.scheme, 'mlir-pass-lens-nav');
   assert.equal(vscode.window.tabGroups.activeTabGroup.activeTab?.label, '%1 · chain.mlir');
@@ -104,7 +141,7 @@ export async function run(): Promise<void> {
     'all IR shown at first',
   );
   await vscode.commands.executeCommand('mlirPassLens.collapseIr');
-  await settle();
+  await until('the unrelated op folds', () => shows('%0 = arith.addf') && !shows('%unused'));
   const initial = shownLines();
   assert.ok(
     initial.some((l) => l.startsWith('%0 = arith.addf')),
@@ -149,17 +186,17 @@ export async function run(): Promise<void> {
 
   // After Expand from the hover, the next hover offers Collapse.
   await click(menu, '▲ Expand');
-  await settle();
+  await until('Collapse is offered', async () => (await hoverText(3)).includes('▲ Collapse'));
   assert.ok((await hoverText(3)).includes('▲ Collapse'));
   await vscode.commands.executeCommand('mlirPassLens.undo');
-  await settle();
+  await until('Expand is offered', async () => (await hoverText(3)).includes('▲ Expand'));
 
   // Hide sends the op to a gap; undo brings it back.
   await click(await hoverText(3), 'Hide');
-  await settle();
+  await until('the op folds away', () => !shows('%0 = arith.addf'));
   assert.ok(!shownLines().some((l) => l.startsWith('%0 = arith.addf')), 'hidden op folded away');
   await vscode.commands.executeCommand('mlirPassLens.undo');
-  await settle();
+  await until('the op is back', () => sameLines(initial));
   assert.deepEqual(shownLines(), initial);
 
   // A value outside the view offers Focus and Trace only.
@@ -171,34 +208,34 @@ export async function run(): Promise<void> {
   assert.ok(outside.includes('Focus') && outside.includes('Trace'), outside);
   assert.ok(!outside.includes('Expand') && !outside.includes('Hide'), outside);
   await click(outside, 'Focus');
-  await settle();
+  await until('the new focus shows', () => shows('%unused = arith.constant'));
   assert.ok(
     shownLines().some((l) => l.startsWith('%unused = arith.constant')),
     'new focus shown',
   );
   await vscode.commands.executeCommand('mlirPassLens.undo');
-  await settle();
+  await until('the old focus is back', () => sameLines(initial));
   assert.deepEqual(shownLines(), initial);
 
   // Collapse IR folds a gap opened by hand again.
   await vscode.commands.executeCommand('editor.unfold', { selectionLines: [unusedLine] });
-  await settle();
+  await until('the gap opens', () => shows('%unused'));
   assert.ok(
     shownLines().some((l) => l.startsWith('%unused')),
     'gap opened by hand',
   );
   await vscode.commands.executeCommand('mlirPassLens.collapseIr');
-  await settle();
+  await until('the gap folds', () => sameLines(initial));
   assert.deepEqual(shownLines(), initial);
   // Show All IR unfolds every gap; Collapse IR folds them again.
   await vscode.commands.executeCommand('mlirPassLens.showAllIr');
-  await settle();
+  await until('all IR shows', () => shows('%unused'));
   assert.ok(
     shownLines().some((l) => l.startsWith('%unused')),
     'all IR shown again',
   );
   await vscode.commands.executeCommand('mlirPassLens.collapseIr');
-  await settle();
+  await until('the gaps fold', () => sameLines(initial));
   assert.deepEqual(shownLines(), initial);
 
   // Focus Here on %3, then undo.
@@ -208,13 +245,13 @@ export async function run(): Promise<void> {
     .findIndex((l) => l.includes('%3 = arith.negf'));
   view.selection = new vscode.Selection(line, 3, line, 3);
   await vscode.commands.executeCommand('mlirPassLens.focusHere');
-  await settle();
+  await until('the consumer shows', () => shows('memref.store'));
   assert.ok(
     shownLines().some((l) => l.startsWith('memref.store')),
     'consumer of %3 shown',
   );
   await vscode.commands.executeCommand('mlirPassLens.undo');
-  await settle();
+  await until('the old focus is back', () => sameLines(initial));
   assert.deepEqual(shownLines(), initial);
 
   // Unfold the gap around %unused by hand, then fold it again: the lines on screen tell which.
@@ -235,17 +272,17 @@ export async function run(): Promise<void> {
   assert.equal(folded(), true, 'gap starts folded');
   view.selection = new vscode.Selection(gap.line, 0, gap.line, 0);
   await vscode.commands.executeCommand('editor.unfold');
-  await settle();
+  await until('the gap opens', () => !folded());
   assert.equal(folded(), false, 'unfolded gap seen open');
   await vscode.commands.executeCommand('editor.fold');
-  await settle();
+  await until('the gap folds', () => folded() === true);
   assert.equal(folded(), true, 'refolded gap seen folded');
 
   // To another tab and back: the view comes back with its folds as they were.
   await vscode.window.showTextDocument(source, { preview: false });
-  await settle();
+  await until('the dump is active', () => !inNavView());
   await vscode.window.showTextDocument(view.document, { preview: false });
-  await settle();
+  await until('the view is back with its folds', () => inNavView() && sameLines(initial));
   assert.notEqual(vscode.window.activeTextEditor, view, 'a new editor for the view');
   assert.deepEqual(shownLines(), initial);
 
@@ -260,7 +297,10 @@ export async function run(): Promise<void> {
       );
   await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
   await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
-  await settle();
+  await until(
+    'the graph opens',
+    () => graphTabs().length === 1 && vscode.window.activeTextEditor?.document === view.document,
+  );
   assert.deepEqual(
     graphTabs().map((t) => t.label),
     ['Graph · %1 · chain.mlir'],
@@ -345,7 +385,7 @@ export async function run(): Promise<void> {
         t.input.uri.toString() === view.document.uri.toString(),
     );
   await vscode.window.tabGroups.close(viewTab!);
-  await settle();
+  await until('the graph closes', () => graphTabs().length === 0);
   assert.equal(graphTabs().length, 0, 'the graph closed with its view');
 
   // A graph over the node limit is not drawn: Save as SVG says so at once.
@@ -388,7 +428,7 @@ export async function run(): Promise<void> {
         .flatMap((g) => g.tabs)
         .filter((t) => t.input instanceof vscode.TabInputText),
     );
-    await settle();
+    await until('the graph closes', () => graphTabs().length === 0);
     assert.equal(graphTabs().length, 0, 'the graph closed with its view');
   } finally {
     window.showErrorMessage = showErrorMessage;
@@ -416,7 +456,10 @@ export async function run(): Promise<void> {
     regionEditor.selection = new vscode.Selection(1, 3, 1, 3); // %x
     await vscode.commands.executeCommand('mlirPassLens.navigateValue');
     await vscode.commands.executeCommand('mlirPassLens.collapseIr');
-    await settle();
+    await until(
+      'the view opens with the body closed',
+      () => inNavView() && somethingFolded() && shows('%x = arith.negf'),
+    );
     const regionView = vscode.window.activeTextEditor!;
     const closed = shownLines();
     assert.ok(!closed.some((l) => l.startsWith('%s = arith.addf')), 'body starts closed');
@@ -437,7 +480,7 @@ export async function run(): Promise<void> {
       .map((c) => (c instanceof vscode.MarkdownString ? c.value : String(c)))
       .join('\n');
     await click(offer, 'Open region (2 ops)');
-    await settle();
+    await until('the body shows', () => shows('%s = arith.addf'));
     assert.ok(
       shownLines().some((l) => l.startsWith('%s = arith.addf')),
       'body shown once opened',
@@ -461,7 +504,6 @@ export async function run(): Promise<void> {
       assert.equal(openCount(), before, 'one undo each');
     }
     await api.navigation.stepHistory(regionNav, 'undo'); // Show Whole Graph
-    await settle();
 
     // Region argument labels are inlay hints; Ctrl+click on one goes to its operand.
     const regionDoc = regionView.document;
@@ -481,13 +523,15 @@ export async function run(): Promise<void> {
       .findIndex((l) => l.includes('%x = arith.negf'));
     regionView.selection = new vscode.Selection(genericLine, 0, genericLine, 0);
     const command = parts[0]!.command!;
-    await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
-    await settle();
     const x = regionDoc.lineAt(negf).text.indexOf('%x');
+    await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
+    await until('the operand is selected', () =>
+      regionView.selection.isEqual(new vscode.Range(negf, x, negf, x + 2)),
+    );
     assert.ok(regionView.selection.isEqual(new vscode.Range(negf, x, negf, x + 2)), '%x selected');
 
     await vscode.commands.executeCommand('mlirPassLens.undo');
-    await settle();
+    await until('the body closes', () => sameLines(closed));
     assert.deepEqual(shownLines(), closed);
     await vscode.window.tabGroups.close(
       vscode.window.tabGroups.all
@@ -522,7 +566,7 @@ export async function run(): Promise<void> {
     longEditor.selection = new vscode.Selection(122, 3, 122, 3); // %1
     await vscode.commands.executeCommand('mlirPassLens.navigateValue');
     await vscode.commands.executeCommand('mlirPassLens.collapseIr');
-    await settle();
+    await until('the view opens folded', () => inNavView() && !shows('%u5 ='));
     const longView = vscode.window.activeTextEditor!;
     const doc = longView.document;
     const lineOf = (text: string) =>
@@ -535,25 +579,25 @@ export async function run(): Promise<void> {
     const top = () =>
       longView.revealRange(new vscode.Range(0, 0, 0, 0), vscode.TextEditorRevealType.AtTop);
     top();
-    await settle();
+    await until('the gap of constants folds', () => !onScreen(lineOf('%u5 =')));
     assert.ok(!onScreen(lineOf('%u5 =')), 'gap of constants folded');
 
     // Unfold that gap by hand, scroll it off screen, act elsewhere: it stays open.
-    await vscode.commands.executeCommand('editor.unfold', { selectionLines: [lineOf('%0 =')] });
-    await settle();
-    // The editor scrolls to keep the cursor (on %1) in view: look just above it.
     const lastUnused = lineOf('%u119 =');
+    await vscode.commands.executeCommand('editor.unfold', { selectionLines: [lineOf('%0 =')] });
+    // The editor scrolls to keep the cursor (on %1) in view: look just above it.
+    await until('the gap opens', () => onScreen(lastUnused));
     assert.ok(onScreen(lastUnused), 'gap opened by hand');
     const subf = lineOf('%2 = arith.subf');
     longView.selection = new vscode.Selection(subf, 3, subf, 3);
     longView.revealRange(new vscode.Range(subf, 0, subf, 0), vscode.TextEditorRevealType.AtTop);
-    await settle();
+    await until('the opened gap scrolls away', () => !onScreen(lastUnused));
     assert.ok(!onScreen(lastUnused), 'opened gap off screen');
     await vscode.commands.executeCommand('mlirPassLens.hide');
-    await settle();
+    await until('the op is hidden', () => api.navigation.activeView()!.state.hidden.size === 1);
     const mulf = lineOf('%1 = arith.mulf');
     longView.revealRange(new vscode.Range(mulf, 0, mulf, 0), vscode.TextEditorRevealType.InCenter);
-    await settle();
+    await until('the gap scrolls back', () => onScreen(lastUnused));
     assert.ok(onScreen(lastUnused), 'gap off screen stays open after an action');
 
     // Ctrl+click on a use whose definition is hidden reveals it, as F12 does.
@@ -563,7 +607,7 @@ export async function run(): Promise<void> {
     const shown = () => api.navigation.activeView()!.rendered.lines[addf]?.kind === 'source';
     longView.selection = new vscode.Selection(mulf, 3, mulf, 3);
     await vscode.commands.executeCommand('mlirPassLens.collapseProducers');
-    await settle();
+    await until('%0 is hidden', () => !shown());
     assert.ok(!shown(), '%0 hidden');
     const use = new vscode.Position(mulf, doc.lineAt(mulf).text.indexOf('%0'));
     // Asking alone (Ctrl+hover, Peek) changes nothing.
@@ -576,16 +620,20 @@ export async function run(): Promise<void> {
       defs.map((d) => d.range.start.line),
       [addf],
     );
-    await settle();
+    // Nothing is expected to change, so there is no state to wait for.
+    await settle(100);
     assert.ok(!shown(), 'still hidden after the provider alone');
     longView.selection = new vscode.Selection(use, use);
     await vscode.commands.executeCommand('editor.action.revealDefinition');
-    await settle();
+    await until(
+      'the definition shows',
+      () => shown() && longView.selection.active.line === addf && onScreen(addf),
+    );
     assert.ok(shown(), 'definition shown');
     assert.equal(longView.selection.active.line, addf, 'cursor on the definition');
     assert.ok(onScreen(addf), 'definition on screen');
     await vscode.commands.executeCommand('mlirPassLens.undo');
-    await settle();
+    await until('the definition hides', () => !shown());
     assert.ok(!shown(), 'undo hides it again');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   } finally {
@@ -596,20 +644,23 @@ export async function run(): Promise<void> {
   const plain = await vscode.window.showTextDocument(source);
   plain.selection = new vscode.Selection(4, 3, 4, 3); // %1
   await vscode.commands.executeCommand('mlirPassLens.openInGraph');
-  await settle();
   const tabsByGroup = () =>
     vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => [t.label, t.isActive]));
-  assert.deepEqual(tabsByGroup(), [
+  const graphInFront = [
     [
       ['chain.mlir', false],
       ['%1 · chain.mlir', false],
       ['Graph · %1 · chain.mlir', true],
     ],
-  ]);
+  ];
+  const tabsAre = (expected: unknown) => () =>
+    JSON.stringify(tabsByGroup()) === JSON.stringify(expected);
+  await until('the graph is in front', tabsAre(graphInFront));
+  assert.deepEqual(tabsByGroup(), graphInFront);
   // In a view with a focus, Open in Graph on another op focuses it and opens the graph beside.
   // From the right-click menu, VS Code passes every command the document's URI.
   await vscode.window.tabGroups.close(graphTabs());
-  await settle();
+  await until('the graph closes', () => graphTabs().length === 0 && inNavView());
   const focused = vscode.window.activeTextEditor!;
   const subf = focused.document
     .getText()
@@ -617,21 +668,24 @@ export async function run(): Promise<void> {
     .findIndex((l) => l.includes('%2 = arith.subf'));
   focused.selection = new vscode.Selection(subf, 3, subf, 3);
   await vscode.commands.executeCommand('mlirPassLens.openInGraph', focused.document.uri);
-  await settle();
-  assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%2');
-  assert.deepEqual(tabsByGroup(), [
+  const graphBeside = [
     [
       ['chain.mlir', false],
       ['%1 · chain.mlir', true],
     ],
     [['Graph · %1 · chain.mlir', true]],
-  ]);
+  ];
+  await until(
+    'the graph opens beside',
+    () => api.navigation.activeView()?.state.focus?.value?.name === '%2' && tabsAre(graphBeside)(),
+  );
+  assert.equal(api.navigation.activeView()?.state.focus?.value?.name, '%2');
+  assert.deepEqual(tabsByGroup(), graphBeside);
   assert.equal(vscode.window.activeTextEditor?.document, focused.document, 'the view keeps keys');
   // The other right-click actions, the same way.
   const rightClick = async (action: string, line: number) => {
     focused.selection = new vscode.Selection(line, 3, line, 3);
     await vscode.commands.executeCommand(`mlirPassLens.${action}`, focused.document.uri);
-    await settle();
   };
   const menuView = api.navigation.activeView()!;
   const negf = subf + 1;
@@ -647,33 +701,34 @@ export async function run(): Promise<void> {
   await rightClick('focusHere', negf);
   assert.equal(menuView.state.focus?.value?.name, '%3', 'focused');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  await settle();
+  await until('the editors close', noEditors);
 
   // From a plain editor's right-click menu too, with the file's URI.
   const menuEditor = await vscode.window.showTextDocument(source);
   menuEditor.selection = new vscode.Selection(4, 3, 4, 3); // %1
   await vscode.commands.executeCommand('mlirPassLens.openInGraph', source.uri);
-  await settle();
+  await until('the graph opens', () => graphTabs().length === 1);
   assert.deepEqual(
     graphTabs().map((t) => t.label),
     ['Graph · %1 · chain.mlir'],
   );
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  await settle();
+  await until('the editors close', noEditors);
 
   // View as Graph on a raw dump: its navigation view in its place, with the graph of all IR beside.
   const rawEditor = await vscode.window.showTextDocument(source, { preview: false });
   rawEditor.selection = new vscode.Selection(4, 3, 4, 3); // %1
   await vscode.commands.executeCommand('mlirPassLens.viewAsGraph', source.uri);
-  await settle();
-  assert.deepEqual(tabsByGroup(), [
+  const wholeTabs = [
     [['Navigation · chain.mlir', true]],
     [['Graph · Navigation · chain.mlir', true]],
-  ]);
+  ];
+  await until('the graph opens beside', tabsAre(wholeTabs));
+  assert.deepEqual(tabsByGroup(), wholeTabs);
   const wholeView = api.navigation.activeView()!;
   const drawn = () => graphModel(wholeView.graph, wholeView.state).nodes.map((n) => n.label);
   const everything = wholeView.graph.structure.ops.length + 2; // and the function's two arguments
-  for (let i = 0; i < 50 && drawn().length === 0; i++) await settle();
+  await until('the graph is drawn', () => drawn().length > 0);
   assert.equal(
     drawn().length,
     everything,
@@ -705,33 +760,31 @@ export async function run(): Promise<void> {
   // The graph's title bar: everything around the focus. Unfocus works from the graph and the view.
   await vscode.commands.executeCommand('workbench.action.focusRightGroup');
   await vscode.commands.executeCommand('mlirPassLens.unfocus');
-  await settle();
+  await until('the focus is gone', () => wholeFocus() === undefined);
   assert.equal(wholeFocus(), undefined);
   assert.deepEqual(drawn(), [unused.label, mulfNode.label], 'Unfocus keeps what is shown');
-  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
-  await settle();
+  await undoInGraph('the focus is back', () => wholeFocus() === '%unused');
   await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
-  await settle();
+  await until('everything is shown', () => drawn().length === everything);
   assert.equal(drawn().length, everything, 'everything around the focus');
   assert.equal(wholeFocus(), '%unused', 'the focus stays');
   await vscode.commands.executeCommand('mlirPassLens.unfocus');
-  await settle();
+  await until('the focus is gone', () => wholeFocus() === undefined);
   assert.equal(wholeFocus(), undefined, 'unfocused from the graph');
-  await vscode.commands.executeCommand('mlirPassLens.graphUndo');
-  await settle();
+  await undoInGraph('the focus is back', () => wholeFocus() === '%unused');
   assert.equal(wholeFocus(), '%unused', 'undone');
   await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
   await vscode.commands.executeCommand('mlirPassLens.unfocus', wholeView.uri);
   assert.equal(wholeFocus(), undefined, 'unfocused from the view');
   assert.equal(wholeView.state.pinned.size, 1, 'still pinned');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  await settle();
+  await until('the editors close', noEditors);
 
   // Probe colours an op's direct producers and consumers and moves nothing; a trace dulls the rest.
   const chainEditor = await vscode.window.showTextDocument(source);
   chainEditor.selection = new vscode.Selection(5, 3, 5, 3); // %2
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
-  await settle();
+  await until('the view opens', inNavView);
   const marking = vscode.window.activeTextEditor!;
   const marked = () => api.navigation.documents.get(marking.document.uri)!;
   const lineOf = (text: string) =>
@@ -803,14 +856,14 @@ export async function run(): Promise<void> {
   // A trace wins over the probe made before it, and dulls what is off it.
   await click(await markingHover('%1 = '), 'Probe');
   await click(await markingHover('%1 = '), 'Trace');
-  await settle();
+  await until('the trace shows', () => marked().state.trace !== undefined);
   assert.equal(marked().selection, undefined, 'the trace shows');
   assert.equal(roleAt('%1 = '), 'producer');
   assert.equal(roleAt('%3 = '), 'consumer dull');
   assert.ok(marked().styles.faded.length > 0);
   // The focus's hover opens the graph and keeps the trace, which the graph can clear.
   await click(await markingHover('%2 = '), 'Graph');
-  await settle();
+  await until('the graph opens', hasGraphTab);
   assert.ok(
     vscode.window.tabGroups.all
       .flatMap((g) => g.tabs)
@@ -838,13 +891,19 @@ export async function run(): Promise<void> {
   assert.equal(roleAt('%c = '), undefined);
   assert.equal(roleAt('%1 = '), 'producer');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-  await settle();
+  await until('the editors close', noEditors);
 
   // Navigation View on a raw dump replaces it with a view with no focus; Raw Dump goes back.
   const raw = await vscode.window.showTextDocument(source);
   raw.selection = new vscode.Selection(4, 3, 4, 3); // %1
   await vscode.commands.executeCommand('mlirPassLens.openNavigationView');
-  await settle();
+  await until(
+    'the view opens',
+    () =>
+      inNavView() &&
+      vscode.window.tabGroups.activeTabGroup.activeTab?.label === 'Navigation · chain.mlir' &&
+      shows('%unused'),
+  );
   const unfocused = vscode.window.activeTextEditor!;
   const group = vscode.window.tabGroups.activeTabGroup;
   assert.equal(unfocused.document.uri.scheme, 'mlir-pass-lens-nav');
@@ -871,12 +930,12 @@ export async function run(): Promise<void> {
     .join('\n');
   assert.ok(offer.includes('Focus') && !offer.includes('Trace'), offer);
   assert.ok(!offer.includes('Expand'), offer);
-  await click(offer, 'Focus');
-  await settle();
   const focusName = () => api.navigation.activeView()?.state.focus?.value?.name;
+  await click(offer, 'Focus');
+  await until('the focus is set', () => focusName() === '%1');
   assert.equal(focusName(), '%1');
   await vscode.commands.executeCommand('mlirPassLens.undo');
-  await settle();
+  await until('the focus is gone', () => focusName() === undefined);
   assert.equal(focusName(), undefined, 'undo goes back to no focus');
   // With no focus, the hover's Graph focuses the value and opens the graph as a tab in the
   // view's group, in front of it; closing the graph leaves the view.
@@ -887,7 +946,7 @@ export async function run(): Promise<void> {
         t.input.viewType.endsWith('mlirPassLens.graph'),
     );
   await click(offer, 'Graph');
-  await settle();
+  await until('the graph is in front', () => graphInGroup().some((t) => t.isActive));
   // The graph is the active tab, so the view is read directly.
   const unfocusedView = api.navigation.documents.get(unfocused.document.uri)!;
   assert.equal(unfocusedView.state.focus?.value?.name, '%1');
@@ -897,12 +956,18 @@ export async function run(): Promise<void> {
   );
   assert.equal(vscode.window.tabGroups.all.length, 1, 'not beside');
   await vscode.window.tabGroups.close(graphInGroup());
-  await settle();
+  await until(
+    'the view is active',
+    () => vscode.window.activeTextEditor?.document === unfocused.document,
+  );
   assert.equal(vscode.window.activeTextEditor?.document, unfocused.document);
   await vscode.commands.executeCommand('mlirPassLens.undo');
-  await settle();
+  await until('the focus is gone', () => focusName() === undefined);
   await vscode.commands.executeCommand('mlirPassLens.showRawDump');
-  await settle();
+  await until(
+    'the raw dump is back',
+    () => vscode.window.activeTextEditor?.document.uri.fsPath === source.uri.fsPath,
+  );
   assert.equal(vscode.window.activeTextEditor?.document.uri.fsPath, source.uri.fsPath);
   assert.equal(vscode.window.activeTextEditor?.selection.active.line, 4);
   assert.ok(
@@ -944,7 +1009,10 @@ export async function run(): Promise<void> {
   try {
     await vscode.commands.executeCommand('mlirPassLens.closeDump');
     await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(big));
-    await settle();
+    await until(
+      'the file is open',
+      () => vscode.window.tabGroups.activeTabGroup.activeTab?.label === basename(big),
+    );
     assert.equal(vscode.window.activeTextEditor, undefined, 'no text editor for a large file');
     await vscode.commands.executeCommand('mlirPassLens.openAsDumpFile');
     assert.equal(loadedPath(), big);
@@ -1031,8 +1099,13 @@ export async function run(): Promise<void> {
     vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => t.label).join(', '));
   const activeTab = () => vscode.window.tabGroups.activeTabGroup.activeTab?.label;
   await vscode.commands.executeCommand('mlirPassLens.nextPass');
-  await settle();
   const atSplit = ['split.mlir, %7 · quantized-matmul.mlir', 'Graph · %7 · quantized-matmul.mlir'];
+  const labelsAre = (expected: string[]) => () =>
+    JSON.stringify(tabLabels()) === JSON.stringify(expected);
+  await until(
+    'the step shows',
+    () => labelsAre(atSplit)() && activeTab() === 'Graph · %7 · quantized-matmul.mlir',
+  );
   assert.deepEqual(tabLabels(), atSplit);
   assert.equal(activeTab(), 'Graph · %7 · quantized-matmul.mlir');
   // Two clicks at once make one step.
@@ -1040,18 +1113,24 @@ export async function run(): Promise<void> {
     vscode.commands.executeCommand('mlirPassLens.nextPass'),
     vscode.commands.executeCommand('mlirPassLens.nextPass'),
   ]);
-  await settle();
-  assert.deepEqual(tabLabels(), [
-    'split.mlir, %17 · canonicalize.mlir',
-    'Graph · %17 · canonicalize.mlir',
-  ]);
+  const atCanonicalize = ['split.mlir, %17 · canonicalize.mlir', 'Graph · %17 · canonicalize.mlir'];
+  await until('the step shows', labelsAre(atCanonicalize));
+  assert.deepEqual(tabLabels(), atCanonicalize);
   // The page draws the new view.
   const stepped = join(tmpdir(), `mlir-pass-lens-step-${process.pid}.svg`);
   const { showSaveDialog: askWhere } = window;
   window.showSaveDialog = async () => vscode.Uri.file(stepped);
   try {
-    await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgDark');
-    const drawn = await readFile(stepped, 'utf8');
+    // A new view's page draws it a moment after the tabs change; saving before then fails.
+    const savedStep = async () => {
+      await rm(stepped, { force: true });
+      await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgDark');
+      return readFile(stepped, 'utf8').catch(() => '');
+    };
+    await until('the new pass is drawn', async () =>
+      (await savedStep()).includes('%17 = linalg.generic'),
+    );
+    const drawn = await savedStep();
     assert.ok(drawn.includes('%17 = linalg.generic') && !drawn.includes('%7 ='), 'the new pass');
   } finally {
     window.showSaveDialog = askWhere;
@@ -1061,7 +1140,10 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
   await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
-  await settle();
+  await until(
+    'the step shows',
+    () => labelsAre(atSplit)() && activeTab() === '%7 · quantized-matmul.mlir',
+  );
   assert.deepEqual(tabLabels(), atSplit);
   assert.equal(activeTab(), '%7 · quantized-matmul.mlir');
   assert.equal(api.navigation.activeView()!.state.whole, true);
@@ -1102,14 +1184,14 @@ export async function run(): Promise<void> {
   const cursorBefore = locView.selection;
   const focusBefore = focusOf();
   toTop();
-  await settle();
+  await until('aliases show', () => aliases().length > 0);
   assert.ok(aliases().length > 0, 'aliases shown at first');
   assert.ok(!(await hoverAt('%7 = linalg.matmul', '%7')).includes('Location:'));
   try {
     await vscode.commands.executeCommand('mlirPassLens.hideLocations');
-    await settle();
+    await until('the setting changes', () => hiding() === true);
     toTop();
-    await settle();
+    await until('aliases fold', () => aliases().length === 0);
     assert.equal(hiding(), true);
     assert.deepEqual(aliases(), [], 'aliases folded');
     assert.equal(locView.document.getText(), textBefore);
@@ -1129,22 +1211,27 @@ export async function run(): Promise<void> {
   } finally {
     await vscode.commands.executeCommand('mlirPassLens.showLocations');
   }
-  await settle();
+  await until('the setting changes', () => hiding() === false);
   assert.equal(hiding(), false);
   // Neither the toggle nor the cleanup of its folds, a moment later, scrolls the view.
   const middle = new vscode.Range(70, 0, 70, 0);
-  locView.revealRange(middle, vscode.TextEditorRevealType.AtTop);
-  await settle();
   const firstLine = () => locView.visibleRanges[0]!.start.line;
+  locView.revealRange(middle, vscode.TextEditorRevealType.AtTop);
+  // A scroll that is not needed (a view that fits) raises no event: wait a moment.
+  await settle(150);
   const firstBefore = firstLine();
   await vscode.commands.executeCommand('mlirPassLens.hideLocations');
-  await settle();
+  await until('the setting changes', () => hiding() === true);
+  // A scroll by the folding is what is looked for, so there is no state to wait on.
+  await settle(200);
   assert.equal(firstLine(), firstBefore, 'hiding keeps the scroll position');
   await vscode.commands.executeCommand('mlirPassLens.showLocations');
-  await settle(2500);
+  // The folds are cleaned up 1.5 s after the toggle. A scroll by that cleanup is
+  // what is looked for, so no state can be waited on: wait it out.
+  await settle(1800);
   assert.equal(firstLine(), firstBefore, 'showing keeps the scroll position');
   toTop();
-  await settle();
+  await until('aliases show', () => aliases().length > 0);
   assert.ok(aliases().length > 0, 'aliases shown again');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
@@ -1157,7 +1244,7 @@ export async function run(): Promise<void> {
     .findIndex((l) => l.includes('memref.copy'));
   memoryEditor.selection = new vscode.Selection(copyLine, 3, copyLine, 3);
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
-  await settle();
+  await until('the view opens', inNavView);
   const memoryView = activeEditor()!.document;
   const memoryLines = memoryView.getText().split('\n');
   const copyAt = memoryLines.findIndex((l) => l.includes('memref.copy'));
@@ -1216,16 +1303,16 @@ async function checkQuotedNameSetting(): Promise<void> {
       const svg = (await readFile(svgFile, 'utf8')).replace(/&quot;/g, '"');
       if (labels.every((label) => svg.includes(label))) return;
       assert.ok(waited < 10_000, `the graph shows ${labels.join(', ')}: ${svg.slice(0, 200)}`);
-      await settle(200);
+      await settle(50);
     }
   };
   try {
     const editor = await vscode.window.showTextDocument(vscode.Uri.file(file));
     editor.selection = new vscode.Selection(1, 3, 1, 3);
     await vscode.commands.executeCommand('mlirPassLens.navigateValue');
-    await settle();
+    await until('the view opens', inNavView);
     await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
-    await settle();
+    await until('the graph opens', hasGraphTab);
     await drawn('%0 = my.wrap', '%1 = "onnx.Relu"');
     await config.update(
       'graph.quotedNameOps',
@@ -1252,8 +1339,8 @@ async function closeAllDumps(api: ExtensionApi): Promise<void> {
   for (const open of api.session.sources) await closeDump(open);
 }
 
-async function until(what: string, condition: () => boolean): Promise<void> {
-  for (let waited = 0; !condition(); waited += 20) {
+async function until(what: string, condition: () => boolean | Promise<boolean>): Promise<void> {
+  for (let waited = 0; !(await condition()); waited += 20) {
     assert.ok(waited < 20_000, `timed out waiting until ${what}`);
     await settle(20);
   }
@@ -1341,7 +1428,10 @@ async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<v
     await until('the notification shows', () => notifications().length > 0);
     const again = openDumpFile(large);
     await first;
-    await settle(50);
+    await until(
+      'the first progress ends',
+      () => shown[0]?.ended === true && shown[1]?.ended === true,
+    );
     assert.ok(shown[0]!.ended && shown[1]!.ended, 'the first progress ended');
     assert.deepEqual(openPaths(), [], 'while the second load goes on');
     assert.ok(!bars()[1]!.ended, 'with its progress');
@@ -1534,7 +1624,7 @@ async function checkSeveralDumps(api: ExtensionApi, fixtures: string): Promise<v
     // Close one: its tab, its view and the diff with it close; the other dump's tab stays.
     assert.equal(openTabs().length, 4, openTabs().join());
     await closeDump(first!);
-    await settle();
+    await until('its tabs close', () => openTabs().length === 1);
     assert.deepEqual(openPaths(), [root, o3]);
     assert.deepEqual(openTabs(), ['cse (After).mlir']);
     assert.equal(activeText(), cseText, 'of o3, which holds the same');
