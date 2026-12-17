@@ -15,11 +15,11 @@ import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
 import { type BoundName, type Box, type Layout, layoutGraph } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
-import { menuEntries, viewEntries } from './nodeActions';
+import { type CenterOn, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
-import { steadyNode } from './viewport';
+import { steadyNode, topmost } from './viewport';
 import { regionAt } from './regionAt';
 import { arrowMarker, drawScene, SVG_NS } from './scene';
 import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
@@ -67,6 +67,7 @@ const guard = new SizeGuard(
   () => api.postMessage({ type: 'view', action: 'showOnlyFocus' }),
 );
 const menu = new NodeMenu(document.body, (message) => {
+  if (message.type === 'center') return center(message.on);
   // Also chosen in the empty space of a node's box.
   if (message.type === 'act') acted = message.id;
   api.postMessage(message);
@@ -168,6 +169,27 @@ function setStatus(text: string, error = false): void {
 
 function centre(box: Box): { x: number; y: number } {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Center on Focus and Center on Graph: only the drawing moves. */
+function center(on: CenterOn['on']): void {
+  if (!shown) return;
+  const { model, layout } = shown;
+  if (on === 'graph') {
+    // An open region's box starts above what is in it, and can be as wide as the graph.
+    const nodes = model.nodes.filter((n) => !layout.regions.has(n.id));
+    panZoom.whole(layout, topmost(nodes.flatMap((n) => layout.boxes.get(n.id) ?? [])));
+    return;
+  }
+  const focus = focusOf(model);
+  const box = focus === undefined ? undefined : (layout.boxes.get(focus) ?? drawnBox(focus));
+  if (box) panZoom.centre(centre(box));
+}
+
+/** The box of an argument named in its region's strip: the layout has none for it. */
+function drawnBox(id: string): Box | undefined {
+  const nodes = [...layer.querySelectorAll<SVGGElement>('.node')];
+  return nodes.find((n) => n.dataset['id'] === id)?.getBBox();
 }
 
 async function show(model: GraphModel): Promise<void> {

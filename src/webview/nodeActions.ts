@@ -7,9 +7,15 @@ import type {
 import type { GraphNode } from '../core/graph/graphModel';
 import type { SubRegionWay } from '../core/nav/regions';
 
+/** Moves only the drawing in the window, so the page does it itself: no change to the view, nothing to undo. */
+export interface CenterOn {
+  type: 'center';
+  on: 'focus' | 'graph';
+}
+
 /** A menu entry: one action, or a row of level choices for one way. */
 export type MenuEntry =
-  | { kind: 'action'; label: string; message: FromWebview }
+  | { kind: 'action'; label: string; message: FromWebview | CenterOn }
   | { kind: 'levels'; label: string; choices: { label: string; message: FromWebview }[] };
 
 const LEVELS: [string, LevelsChoice][] = [
@@ -113,8 +119,8 @@ function regionEntries(nodes: readonly GraphNode[]): MenuEntry[] {
 
 /**
  * The menu of the empty space around the nodes: what applies to all the regions
- * of the op whose box it is in, or outside every box to all of the graph's, and
- * then to the view.
+ * of the op whose box it is in, or outside every box to all of the graph's,
+ * then to the view, and where to move the drawing.
  */
 export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntry[] {
   const inBox = nodes.find((n) => n.id === box);
@@ -123,7 +129,13 @@ export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntr
   if (nodes.some((n) => n.focus))
     entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
   if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));
+  if (nodes.some((n) => n.focus)) entries.push(centerEntry('Center on Focus', 'focus'));
+  entries.push(centerEntry('Center on Graph', 'graph'));
   return entries;
+}
+
+function centerEntry(label: string, on: CenterOn['on']): MenuEntry {
+  return { kind: 'action', label, message: { type: 'center', on } };
 }
 
 function viewEntry(label: string, action: ViewAction): MenuEntry {

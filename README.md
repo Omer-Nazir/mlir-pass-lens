@@ -124,7 +124,8 @@ flag does.
 - Click › on an op to open its region inside the graph.
   An open `scf.for` shows how its start, step and end set the loop variable;
   click one to select the value it is set to.
-- Drag to move around, scroll to zoom.
+- Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
+  (right-click empty space) bring you back.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
 
 ### Data through memory

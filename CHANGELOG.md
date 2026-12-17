@@ -99,6 +99,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   an orange label: `← %m as %s at line 12`. Its color is
   `mlirPassLens.modifiedLabel`
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- _Center on Focus_ and _Center on Graph_, in the right-click menu of the graph's
+  empty space, bring back the focus or the whole graph after panning or zooming
+  ([#68](https://github.com/omernazir-10xe/mlir-pass-lens/issues/68)).
 
 ### Changed
 

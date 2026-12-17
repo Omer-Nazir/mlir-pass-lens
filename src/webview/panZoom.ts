@@ -1,4 +1,13 @@
-import { centreOn, firstView, keepInPlace, panBy, type Size, type View, zoomAt } from './viewport';
+import {
+  centreOn,
+  firstView,
+  keepInPlace,
+  panBy,
+  type Size,
+  type View,
+  wholeView,
+  zoomAt,
+} from './viewport';
 
 const TAP_SLOP = 4;
 
@@ -66,6 +75,11 @@ export class PanZoom {
   /** Content moved from `before` to `after` (a new layout): keep it where it was on screen. */
   keep(before: Point, after: Point): void {
     this.set(keepInPlace(this.view, before, after));
+  }
+
+  /** The whole drawing again, or its top around `start` when it is too large. */
+  whole(content: Size, start: Point | undefined): void {
+    this.set(wholeView(content, this.windowSize(), start));
   }
 
   centre(point: Point): void {
