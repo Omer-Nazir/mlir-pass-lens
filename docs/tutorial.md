@@ -188,6 +188,13 @@ In the graph:
   view itself, its box has no chevron and a dimmed name. It is only there to show
   where the argument belongs: you can't select it, and it goes when the argument
   does.
+- An op written with `ins(…)` or `outs(…)` (`linalg.generic`, `linalg.matmul`,
+  `iree_codegen.ukernel.generic` and the like) has a band along its top with an
+  `ins` cell and an `outs` cell, in that order. Each operand's line ends in the
+  cell of its group, in operand order; operands in neither group end in a third
+  cell with no caption. A value in both groups has one line, which forks at a
+  dot just above the op into both cells. Opened, the op's argument strip has the
+  same cells, each argument in the cell of the operand it stands for.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click,
   double-click, middle-click or right-click it as you would that value's node.
