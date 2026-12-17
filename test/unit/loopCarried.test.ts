@@ -158,13 +158,18 @@ describe('loop-carried values', () => {
     expect(carriedFrom(graph, valueNamed(graph, '%i'))).toBeUndefined();
   });
 
-  it('draws the carried value into the argument as a binding edge', () => {
+  it('draws the start value into the argument as a binding, the carried one as a carry', () => {
     const graph = buildGraph(LOOP.join('\n'));
     let state = initialState(graph, focusAt(graph, 2, 5)!);
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    const edges = graphModel(graph, state).edges.filter((e) => e.kind === 'binding');
     const acc = nodeKey({ kind: 'argument', value: valueNamed(graph, '%acc') });
-    expect(edges.filter((e) => e.target === acc).map((e) => e.value)).toEqual(['%init', '%next']);
+    const into = graphModel(graph, state)
+      .edges.filter((e) => e.target === acc)
+      .map((e) => [e.kind, e.value]);
+    expect(into).toEqual([
+      ['binding', '%init'],
+      ['carry', '%next'],
+    ]);
   });
 
   it("still numbers an opened producer loop's body back from the yield", () => {

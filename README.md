@@ -146,6 +146,12 @@ flag does.
   click one for the value it is set to.
 - A shown region argument sits on the box of its region's op, which shows where
   it belongs, even when that op isn't in the view.
+- Lines into and out of a region are solid, as data flow anywhere is. Only a
+  value a loop carries to its next iteration is dashed: from `scf.yield` back
+  to the loop's argument, or from `scf.condition` into `do`. It ends in an
+  arrowhead where it meets the argument's line. In an `scf.for` it stays in the
+  loop's box: it goes up inside and meets the argument's line at a dot under
+  the strip, before that line branches to the argument's uses.
 - On an op written with `ins(…)` or `outs(…)`, such as `linalg.generic` or
   `linalg.matmul`, the `ins` lines end left of a short tick on its top edge and
   the `outs` lines right of it. Open, the tick stays on its top edge and the
@@ -173,8 +179,9 @@ When that op used another name for it, the line also ends in a label such as
 
 In the graph:
 
-- Two dotted orange lines show that an op modifies a memref: one leaves the op,
-  the other goes round it. The memref's line goes on where they join.
+- An op that modifies a memref has an orange arrowhead at the end of the
+  memref's line into it, and another at its bottom pointing out, where a short
+  dotted orange line leaves it. The memref's line goes on from there.
 - A dotted orange line into the side of another line is a change made under
   another name for the same buffer.
 - A dashed line out of the bottom of an open region is a memref modified in it.

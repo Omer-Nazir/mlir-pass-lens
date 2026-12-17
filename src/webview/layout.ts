@@ -26,7 +26,7 @@ export interface PlacedEdge extends GraphEdge {
   points: Point[];
   /** Where it leaves the line it shares with others, as an index into `points`: what is before is in `trunks`. */
   branch: number;
-  /** It ends at another line that goes on: no arrowhead. */
+  /** It ends at another line that goes on: no arrowhead, but for a value a loop carries. */
   open: boolean;
   /** For a memref's line past the ops of a region: the point from which it is leaving, as an index into `points`. */
   leaves: number | undefined;
@@ -67,7 +67,7 @@ export interface Layout {
   bounds: BoundName[];
   /** Where those lines join into the loop's variable. */
   joins: Join[];
-  /** The lines round the ops that modify a memref they don't return. */
+  /** The lines out of the ops that modify a memref they don't return. */
   detours: Detour[];
   dots: Dot[];
   labels: EdgeLabel[];
@@ -232,7 +232,7 @@ const joinPort = (id: string) => `${id}:join`;
 const sectionId = (box: string, index: number) => `${box}#${index}`;
 /** A value used more than once, or one of an op's several results, leaves through a port of its own on the node's bottom. */
 const passPort = (id: string, value: string) => `${id}:pass:${value}`;
-/** An op that modifies a memref has a place for each value in and out, so that the lines round it fit. */
+/** An op that modifies a memref has a place for each value in and out, so that a memref's way in and way out line up. */
 const frameIn = (id: string, value: string) => `${id}:frame-in:${value}`;
 const frameOut = (id: string, value: string) => `${id}:frame-out:${value}`;
 /** A value's line ends in its group on an op with `ins` and `outs`, at a port of its own. */
@@ -258,8 +258,10 @@ interface NamedPort {
 }
 
 /**
- * A point on a memref's line that changes made under its other names run
- * into: ELK places it as a tiny node.
+ * A point on a line, which ELK places as a tiny node: on a memref's line,
+ * where changes made under its other names run into it; on a loop
+ * argument's line, under the strip, where it parts to its uses, below where
+ * the value carried round meets it.
  */
 interface Tap {
   id: string;
@@ -457,6 +459,19 @@ async function layOutOnce(
     const box = argBox(id);
     return box !== undefined && stripRows.get(box)?.at.has(id) ? box : undefined;
   };
+  /**
+   * For a value an `scf.for` carries round from inside to its argument: the loop's box. Its
+   * line goes up inside to the argument's port, which ELK takes as outside the box's children:
+   * no cycle among them. An argument carried on unchanged goes round from its own line. A
+   * while loop's arguments are its sections', which its lines already go between inside.
+   */
+  const carriedIn = (e: GraphEdge): string | undefined => {
+    const box = e.kind === 'carry' ? argBox(e.target) : undefined;
+    if (box === undefined || !regions.has(box) || stripBoxOf(e.target) !== undefined)
+      return undefined;
+    const fromInside = within(e.source, box) && argBox(e.source) !== box;
+    return fromInside || e.source === e.target ? box : undefined;
+  };
   /** The edges each value leaves a node by, its results' in their order. */
   const leavingBy = new Map<string, Map<string, number[]>>();
   edges.forEach((e, i) => {
@@ -483,7 +498,7 @@ async function layOutOnce(
   const portOf = new Map<number, string>();
   /** The ports on each node's bottom. */
   const passPorts = new Map<string, NamedPort[]>();
-  /** The ops with lines round them, with the room for those. */
+  /** The ops that modify memrefs, with the room above and below them for their lines. */
   const frames = new Map<string, Frame>();
   /** ELK spreads the ports on a node's bottom evenly: each name fits before the next one's line. */
   const bottomWidth = (id: string, width: number): number => {
@@ -546,7 +561,9 @@ async function layOutOnce(
       const isResult = isOneOfSeveral(id, value) && list.some((i) => edges[i]!.kind !== 'memory');
       // An op with `ins` and `outs` has its ports fixed, and ELK puts a line without a port of
       // its own at the corner: here each value leaves through one, spread as on any other op.
-      if (list.length < 2 && !isResult && !node.operandGroups) continue;
+      // So does a value carried round inside a loop: ELK would start its line up from the op's top.
+      const isCarried = list.some((i) => carriedIn(edges[i]!) !== undefined);
+      if (list.length < 2 && !isResult && !isCarried && !node.operandGroups) continue;
       const port = passPort(id, value);
       const name = isPassed || isResult ? value : undefined;
       passPorts.set(id, [...(passPorts.get(id) ?? []), { id: port, name }]);
@@ -674,6 +691,20 @@ async function layOutOnce(
       linked.set(i, { tap, port: `${tap.id}:link:${order.indexOf(starts[n]!)}` }),
     );
   }
+  /**
+   * By argument, the point on its line, under the strip, where it parts to its uses. The value
+   * carried round meets the line above it, so before any of them: ELK runs lines from one port
+   * together as it likes, and could have the carried line meet it past where one parts.
+   */
+  const merges = new Map<string, Tap>();
+  for (const e of edges) {
+    const box = carriedIn(e);
+    if (box === undefined || merges.has(e.target) || !edges.some((o) => o.source === e.target))
+      continue;
+    const tap: Tap = { id: `tap:${box}:${e.target}`, container: box, links: 0 };
+    tapsIn.set(box, [...(tapsIn.get(box) ?? []), tap]);
+    merges.set(e.target, tap);
+  }
 
   /** Where each line crosses the top of the boxes around its end. */
   const entered = new Map<number, Map<string, string>>();
@@ -705,6 +736,14 @@ async function layOutOnce(
       ids.push(add(link.tap.container, nextId(), from, link.port, { shared: true }));
       return;
     }
+    // An argument's line goes down to where the value carried round meets it, and parts there.
+    const merge = merges.get(e.source);
+    const mergeBox = merge?.container;
+    if (merge && mergeBox !== undefined && from === argPort(mergeBox, e.source)) {
+      const opts = { shared: true, layoutOptions: STRAIGHT };
+      ids.push(add(mergeBox, nextId(), from, `${merge.id}:in`, opts));
+      from = `${merge.id}:out`;
+    }
     const targetBox = argBox(e.target);
     const leaving = isLeaving(e);
     const passing = isPassing(e);
@@ -718,17 +757,27 @@ async function layOutOnce(
         : targetBox !== undefined
           ? enclosing(targetBox)
           : enclosing(e.bound?.variable ?? e.target);
-    const loop = around.find((box) => box === e.loop);
+    const carried = carriedIn(e);
+    const loop = carried ?? around.find((box) => box === e.loop);
     if (loop !== undefined) {
-      // Round to the top of the loop: there its line from outside goes on, if it has one.
+      // Round to the top of the loop: there its line from outside goes on, if it has one. A
+      // value the loop carries goes on as its argument's line, which starts at its port.
       const line = lineFor(e);
-      const at = line === undefined ? undefined : entered.get(line)?.get(loop);
+      const at =
+        carried !== undefined
+          ? port(entryPorts, loop, argPort(loop, e.target))
+          : line === undefined
+            ? undefined
+            : entered.get(line)?.get(loop);
       const back = at ?? port(entryPorts, loop, inPort(loop, `next:${own}:${e.value}`));
       for (const box of around.slice(0, around.indexOf(loop)))
         piece(box, () => port(exitPorts, box, outPort(box, i)));
-      ids.push(add(loop, nextId(), from, back, { shared: true }));
+      // Through the point where changes to a memref run into it, if it has one.
+      if (carried !== undefined) piece(loop, () => back, true);
+      else ids.push(add(loop, nextId(), from, back, { shared: true }));
       if (at !== undefined) {
-        joined.add(i);
+        // An argument nothing uses has no line to meet: the carried one ends at its name.
+        if (carried === undefined || edges.some((o) => o.source === e.target)) joined.add(i);
         return;
       }
       from = back;
@@ -1004,7 +1053,7 @@ async function layOutOnce(
     boxes.delete(stripNode(id));
     if (at && box && places.kind !== 'free') cells.set(id, placedCells(row, at.x, box.y));
   }
-  // An op's box is inside the room for the lines round it.
+  // An op's box is inside the room for the lines into and out of it.
   const detours: Detour[] = [];
   for (const [id, frame] of frames) {
     const at = boxes.get(id)!;
@@ -1046,7 +1095,8 @@ async function layOutOnce(
     );
     const [first, last] = [points[0], points[points.length - 1]];
     if (!first || !last) return points;
-    // Through the room round an op: from where its lines join, or from its box, and down to it.
+    // Through the room above and below an op: from where a memref's line out goes on, or from
+    // its box, and down to it.
     if (frames.has(source)) {
       const join = detours.find((d) => d.node === source && d.edges.includes(i))?.out[1];
       const { y, height } = boxes.get(source)!;

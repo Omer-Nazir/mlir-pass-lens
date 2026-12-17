@@ -223,8 +223,8 @@ In the graph:
   hover the node to read them all. _Edit Tags…_ changes them, and leaves the
   node without any when you clear the text. The view keeps them over a window
   reload, like pins, and undo takes a change back.
-- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a dashed
-  outline; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
+- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a solid
+  outline against their border, in an exported image too; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
   _Unpin_ them all in one step, which one undo takes back. The focus can't be
   hidden, so it is skipped. A plain click clears the marks.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, adds
@@ -290,11 +290,11 @@ it, although no SSA value connects them. An op that modifies a memref is its
 producer from there on, so going further up leads through every op that
 modified it before. The hover on a memref names the op that last modified it.
 
-In the graph, two dotted orange lines show that `scf.forall` modifies `%4`:
-one leaves the op, the other goes round it. The line of `%4` goes on where they
-join.
+In the graph, orange arrowheads show that `scf.forall` modifies `%4`: the line
+of `%4` into the op ends in one, and another points out of the op's bottom,
+where the line of `%4` goes on.
 
-![Memory flow: the scf.forall that writes the buffer is a producer of the copy that reads it, with orange lines round it in the graph](images/memory.png)
+![Memory flow: the scf.forall that writes the buffer is a producer of the copy that reads it, with orange arrowheads in and out of it in the graph](images/memory.png)
 
 If the op that last modified the buffer used another name for it, such as a
 subview's, an orange line in the graph runs from that op into the line of the

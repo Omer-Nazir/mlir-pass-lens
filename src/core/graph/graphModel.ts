@@ -103,10 +103,10 @@ export type ContextBox = Pick<
 
 /**
  * `use`: an operand. `binding`: a region argument standing for an operand
- * (`ins`/`outs`, a dispatch's operands, `iter_args`), or for a loop's
- * argument the value carried into it (by `scf.yield` for the next iteration,
- * by `scf.condition` into an `scf.while`'s `do` region; drawn from that
- * terminator when it is shown). `capture`: a value
+ * (`ins`/`outs`, a dispatch's operands, the start values of `iter_args`).
+ * `carry`: the value a loop carries into its argument (by `scf.yield` for the
+ * next iteration, by `scf.condition` into an `scf.while`'s `do` region; drawn
+ * from that terminator when it is shown). `capture`: a value
  * used inside an op's region but defined outside it. `exit`: a terminator
  * handing a value out of its region to the owner's result. `leave`: a memref
  * modified in a region going out of it, to be used after: from the op that
@@ -115,7 +115,8 @@ export type ContextBox = Pick<
  * (`as`), or by an op the memref has no line into. `next`: what a loop's
  * iteration leaves in a memref for an op in the next one.
  */
-export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'leave' | 'memory' | 'next';
+export type EdgeKind =
+  'use' | 'binding' | 'carry' | 'capture' | 'exit' | 'leave' | 'memory' | 'next';
 
 /** What an operand of an `scf.for` sets about the loop. */
 export type BoundRole = 'start' | 'step' | 'end';
@@ -291,7 +292,7 @@ function flowOf(
   }
   for (const edge of edges) {
     // Without a line in, there is none to go on: the change is all there is to draw.
-    if (!['use', 'binding', 'capture'].includes(edge.kind)) continue;
+    if (!['use', 'binding', 'carry', 'capture'].includes(edge.kind)) continue;
     if (inPlace.get(edge.source)?.has(edge.value) && !into.has(`${edge.source} ${edge.value}`))
       edge.kind = 'memory';
   }
@@ -391,8 +392,8 @@ function edgesOf(
         // Drawn from the terminator passing it, when shown: the yield carrying it back
         // round the loop, the condition passing it on into a while loop's body.
         const from = nodeKey({ kind: 'op', op: carried.terminator });
-        if (visible.has(from)) link(from, id, 'binding', carried.value, { operand: carried.value });
-        else add(carried.value, carried.terminator, id, 'binding');
+        if (visible.has(from)) link(from, id, 'carry', carried.value, { operand: carried.value });
+        else add(carried.value, carried.terminator, id, 'carry');
       }
       continue;
     }

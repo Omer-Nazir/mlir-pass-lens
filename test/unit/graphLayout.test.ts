@@ -410,7 +410,7 @@ describe('layoutGraph', () => {
     expect(box.width).toBeGreaterThanOrEqual(300);
   });
 
-  it('draws a loop-carried value out of the loop box and back in at its argument', async () => {
+  it('draws a loop-carried value up inside the loop box to its argument’s line', async () => {
     const graph = buildGraph(
       [
         'func.func @f(%init: f32, %x: f32, %lb: index, %ub: index, %s: index) -> f32 {', // 0
@@ -448,11 +448,16 @@ describe('layoutGraph', () => {
     const box = layout.boxes.get(id('%r = scf.for'))!;
     // From the yield carrying it back.
     const carried = layout.edges.find((e) => e.target === id('%acc') && e.value === '%next')!;
-    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'binding' });
-    const ys = carried.points.map((p) => p.y);
-    // Out through the box's bottom, round, and in at the argument's port on its top.
-    expect(Math.max(...ys)).toBeGreaterThanOrEqual(box.y + box.height);
-    expect(ys[ys.length - 1]).toBeCloseTo(box.y, 0);
+    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'carry' });
+    // Round inside the box, up to the argument's line under the strip.
+    for (const p of carried.points) {
+      expect(p.x).toBeGreaterThanOrEqual(box.x);
+      expect(p.x).toBeLessThanOrEqual(box.x + box.width);
+      expect(p.y).toBeGreaterThanOrEqual(box.y + 24 + 20);
+      expect(p.y).toBeLessThan(box.y + box.height);
+    }
+    const use = layout.edges.find((e) => e.source === id('%acc'))!;
+    expect(onPath(use.points, carried.points.at(-1)!)).toBe(true);
   });
 
   it('lays out an open scf.while in two sections, before above do', async () => {
@@ -519,10 +524,10 @@ describe('layoutGraph', () => {
     const last = (e: { points: { x: number; y: number }[] }) => e.points[e.points.length - 1]!;
     // The condition passes %arg1 down into do, and its other edge leaves the loop.
     const into = edge('scf.condition', '%arg2');
-    expect(into).toMatchObject({ kind: 'binding', value: '%arg1' });
+    expect(into).toMatchObject({ kind: 'carry', value: '%arg1' });
     expect(last(into).y).toBeCloseTo(after!.y, 0);
     // The yield carries %next back into before, out of do's bottom and round.
-    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'binding', value: '%next' });
+    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'carry', value: '%next' });
     expect(last(edge('scf.yield', '%arg1')).y).toBeCloseTo(before!.y, 0);
     // The exit ends where the line to the result's user starts.
     const exit = edge('scf.condition', '%res = scf.while');
@@ -607,7 +612,7 @@ describe('layoutGraph', () => {
     expect(passed.map((l) => l.text)).toEqual(['%next', '%s']);
     for (const { text, box, edges: indices } of passed) {
       const edges = indices.map((i) => layout.edges[i]!);
-      expect(edges.map((e) => e.kind).sort()).toEqual(['binding', 'exit']);
+      expect(edges.map((e) => e.kind).sort()).toEqual(['carry', 'exit']);
       // They leave the yield's bottom together, from the one point, and pass the dot.
       const start = edges[0]!.points[0]!;
       const dot = layout.dots.find((d) => d.edges.join() === indices.join())!;
@@ -726,7 +731,8 @@ describe('layoutGraph', () => {
       expect(bounds.map((b) => b.role).sort()).toEqual(['end', 'start', 'step']);
       const xs = [...bounds.map((b) => b.x), layout.strips.get(id(label))![0]!.x!];
       xs.sort((a, b) => a - b);
-      xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThanOrEqual(60));
+      // ELK spaces them by the gap, give or take rounding.
+      xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThan(60 - 1e-6));
       // They end at one point on the variable's top, meeting at the dot above it.
       const join = layout.joins.find((j) => j.variable === id(name))!;
       expect(join.edges).toEqual(bounds.map((b) => b.edge));

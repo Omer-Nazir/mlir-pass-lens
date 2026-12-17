@@ -52,9 +52,11 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .selected .node-tint { stroke-width: 2; }
 #graph .group-outline { fill: none; stroke: var(--vscode-mlirPassLens-groupMark); stroke-width: 2; pointer-events: none; }
 #graph .selected .group-outline { stroke-width: 3; }
+#graph .mark-outline { display: none; fill: none; stroke: var(--vscode-focusBorder); stroke-width: 2; pointer-events: none; }
+#graph .marked > .mark-outline { display: inline; }
 #graph .faded { opacity: 0.35; }
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
-#graph .edge-binding, #graph .edge-exit, #graph .edge-leave, #graph .edge-next { stroke-dasharray: 6 4; }
+#graph .edge-carry, #graph .edge-leave, #graph .edge-next { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }
 #graph .arrow-head { fill: var(--vscode-descriptionForeground); }
 #graph .edge.linked { stroke: var(--vscode-editor-foreground); stroke-width: 2; }
@@ -142,8 +144,6 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #code-panel.wrap .line { --hang: min(calc((var(--indent) + 4) * 1ch), 40vw); display: block; padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
 #code-panel .aliases { border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground)); color: var(--vscode-descriptionForeground); }
 #code-panel .more { padding: 0 12px 6px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
-/* Of the page, not of the drawn graph: an export leaves it out. */
-.marked .tint:not(.head-tint), .marked .arg-hit { outline: 2px dashed var(--vscode-focusBorder); outline-offset: 3px; }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status.error { color: var(--vscode-errorForeground); }
 `;
