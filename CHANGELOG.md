@@ -87,6 +87,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   (setting `mlirPassLens.navigation.hideLocations`, off by default). While they
   are hidden, an op's hover shows its location
   ([#97](https://github.com/omernazir-10xe/mlir-pass-lens/issues/97)).
+- The graph shows which ops modify a memref: two dotted orange lines, one out
+  of the op and one round it, join where the memref's line goes on. A change
+  made under another name of the buffer is an orange line into the line of the
+  name used. A memref modified in an open region leaves through its bottom, and
+  goes round to the next iteration if the loop reads it first. The color is
+  `mlirPassLens.modifiedLine`
+  ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 - The hover on a memref says which op last modified it, with a link to its
   line. An op using a memref that was last modified under another name ends in
   an orange label: `← %m as %s at line 12`. Its color is
@@ -155,6 +162,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   and missed any store before the last
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 - _Expand This Operand_ on a memref also shows the op that last modified it
+  ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- In the graph, a value used several times inside an open region goes to it as
+  one line, not one for each use
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 
 ### Fixed

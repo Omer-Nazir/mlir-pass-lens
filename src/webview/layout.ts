@@ -1,5 +1,6 @@
 import type { ELK, ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import type { BoundRole, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
+import { type Detour, type Frame, frameOf } from './detours';
 
 export interface Point {
   x: number;
@@ -14,6 +15,27 @@ export interface Box extends Point {
 export interface PlacedEdge extends GraphEdge {
   /** From the source's border to the target's, bends in between. */
   points: Point[];
+  /** It ends at another line that goes on: no arrowhead. */
+  open: boolean;
+  /** For a memref's line past the ops of a region: the point from which it is leaving, as an index into `points`. */
+  leaves: number | undefined;
+}
+
+/** A dot where a memref's lines part or meet. */
+export interface Dot {
+  at: Point;
+  /** One of them is about a change to the memref. */
+  modified: boolean;
+  /** The edges, as indices into `edges`. */
+  edges: number[];
+}
+
+/** Text beside a line. */
+export interface EdgeLabel {
+  text: string;
+  box: Box;
+  /** The edges it is about, as indices into `edges`. */
+  edges: number[];
 }
 
 export interface Layout {
@@ -34,6 +56,10 @@ export interface Layout {
   bounds: BoundName[];
   /** Where those lines join into the loop's variable. */
   joins: Join[];
+  /** The lines round the ops that modify a memref they don't return. */
+  detours: Detour[];
+  dots: Dot[];
+  labels: EdgeLabel[];
 }
 
 /** A loop's start, step or end, named in its strip beside its line. */
@@ -148,7 +174,14 @@ const ROOT_OPTIONS = {
   'elk.json.edgeCoords': 'ROOT',
   'elk.json.shapeCoords': 'ROOT',
 };
+/** With lines that run into the side of another one: that one is kept straight. */
+const LINKED_OPTIONS = { 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX' };
+const STRAIGHT = { 'elk.layered.priority.straightness': '10' };
 const REGION_PAD = 12;
+/** Beside the line from an op back to the top of a loop. */
+const NEXT_ITERATION = 'next iteration';
+/** Where a line runs into another one's side, its arrowhead stops short of it. */
+const LINK_GAP = 1;
 
 /**
  * A region box's ports. Values come in at the top, one port per value, so
@@ -169,6 +202,23 @@ const joinPort = (id: string) => `${id}:join`;
 const sectionId = (box: string, index: number) => `${box}#${index}`;
 /** A value a terminator passes two ways leaves through a port of its own on the terminator's bottom. */
 const passPort = (id: string, operand: string) => `${id}:pass:${operand}`;
+/** An op that modifies a memref has a place for each value in and out, so that the lines round it fit. */
+const frameIn = (id: string, value: string) => `${id}:frame-in:${value}`;
+const frameOut = (id: string, value: string) => `${id}:frame-out:${value}`;
+
+/** The value an edge starts as: a memref modified under another name than its user's starts under that. */
+const nameAtSource = (e: GraphEdge): string => e.as ?? e.value;
+
+/**
+ * A point on a memref's line that changes made under its other names run
+ * into: ELK places it as a tiny node.
+ */
+interface Tap {
+  id: string;
+  container: string | undefined;
+  /** How many changes come in, each at a port of its own. */
+  links: number;
+}
 
 /**
  * Places the model's nodes with ELK; `size` gives each node's box. A node
@@ -259,40 +309,77 @@ export async function layoutGraph(
 
   // An operand or capture into an open box is drawn as the edge to what uses it inside;
   // a loop's start, step and end are always drawn.
-  const edges = shown.filter(
-    (e) =>
-      !(
-        !e.bound &&
-        (e.kind === 'capture' || e.kind === 'use') &&
-        regions.has(e.target) &&
-        shown.some(
-          (o) => o.source === e.source && o.target !== e.target && within(o.target, e.target),
-        )
-      ),
-  );
+  const edges = shown.filter((e) => {
+    if (e.bound || !regions.has(e.target)) return true;
+    if (e.kind === 'capture' || e.kind === 'use')
+      return !shown.some(
+        (o) =>
+          o !== e &&
+          o.source === e.source &&
+          (o.target === e.target ? o.kind === 'leave' : within(o.target, e.target)),
+      );
+    if ((e.kind === 'memory' || e.kind === 'next') && !within(e.source, e.target))
+      return !shown.some(
+        (o) =>
+          o.kind === e.kind &&
+          o.source === e.source &&
+          o.value === e.value &&
+          o.target !== e.target &&
+          within(o.target, e.target),
+      );
+    return true;
+  });
   const lined = new Set(edges.flatMap((e) => [e.source, e.target]));
   /** Whether a strip names an argument: nothing shown uses one without a line. */
   const isNamed = (node: GraphNode) => lined.has(node.id) || node.focus || node.pinned;
   // A terminator passing one value two ways (out to the result, and back round the loop
   // or on into a while loop's body) sends it out through one port: ELK runs its edges
   // together from there, and says where they split.
+  // So does an op with a memref it returns that was used under that name and another.
   const byOperand = new Map<string, number[]>();
   edges.forEach((e, i) => {
-    if (e.operand === undefined) return;
-    const key = `${e.source}>${e.operand}`;
+    const passed = e.operand ?? (regions.has(e.source) ? undefined : nameAtSource(e));
+    if (passed === undefined || byId.get(e.source)!.modifies.includes(passed)) return;
+    const key = `${e.source}>${passed}`;
     byOperand.set(key, [...(byOperand.get(key) ?? []), i]);
   });
   const forks = [...byOperand.values()]
-    .filter((list) => list.length > 1)
+    .filter(
+      (list) =>
+        list.length > 1 &&
+        (edges[list[0]!]!.operand !== undefined || list.some((i) => edges[i]!.as !== undefined)),
+    )
     .map((list) => {
-      const { source, operand } = edges[list[0]!]!;
-      return { source, operand: operand!, port: passPort(source, operand!), edges: list };
+      const first = edges[list[0]!]!;
+      const { source } = first;
+      const operand = first.operand ?? nameAtSource(first);
+      const passed = first.operand !== undefined;
+      return { source, operand, passed, port: passPort(source, operand), edges: list };
     });
   const forkOf = new Map(forks.flatMap((f) => f.edges.map((i) => [i, f] as const)));
   /** The pass ports on each terminator's bottom, in operand order, with the value's name. */
-  const passPorts = new Map<string, { id: string; name: string }[]>();
+  const passPorts = new Map<string, { id: string; name: string | undefined }[]>();
   for (const f of forks)
-    passPorts.set(f.source, [...(passPorts.get(f.source) ?? []), { id: f.port, name: f.operand }]);
+    passPorts.set(f.source, [
+      ...(passPorts.get(f.source) ?? []),
+      { id: f.port, name: f.passed ? f.operand : undefined },
+    ]);
+  /** The ops with lines round them, with the room for those. */
+  const frames = new Map<string, Frame>();
+  for (const node of model.nodes) {
+    if (node.modifies.length === 0 || regions.has(node.id)) continue;
+    const names = (list: readonly string[]) => [...new Set(list)];
+    frames.set(
+      node.id,
+      frameOf(
+        size(node, false),
+        names(edges.flatMap((e) => (e.target === node.id ? [e.value] : []))),
+        names(edges.flatMap((e) => (e.source === node.id ? [nameAtSource(e)] : []))),
+        node.modifies,
+        nameSize,
+      ),
+    );
+  }
   /** Ports on a box's top for edges entering it, and on its bottom for edges leaving. */
   const entryPorts = new Map<string, Set<string>>();
   const exitPorts = new Map<string, Set<string>>();
@@ -305,66 +392,215 @@ export async function layoutGraph(
   };
   /** ELK edges by the box holding both their ends (ELK wants them there). */
   const edgesIn = new Map<string | undefined, ElkExtendedEdge[]>();
-  const add = (container: string | undefined, id: string, source: string, target: string) => {
-    const edge: ElkExtendedEdge = { id, sources: [source], targets: [target] };
+  /** The same line, drawn for several edges. */
+  const sharedPieces = new Map<string, string>();
+  /** Where each ELK edge starts, and where it leads. */
+  const pieceFrom = new Map<string, string>();
+  const pieceInto = new Map<string, string>();
+  const add = (
+    container: string | undefined,
+    id: string,
+    source: string,
+    target: string,
+    { shared = false, ...more }: Partial<ElkExtendedEdge> & { shared?: boolean } = {},
+  ): string => {
+    const key = `${source}>${target}`;
+    const known = shared ? sharedPieces.get(key) : undefined;
+    if (known !== undefined) return known;
+    if (shared) sharedPieces.set(key, id);
+    pieceInto.set(id, target);
+    pieceFrom.set(id, source);
+    const edge: ElkExtendedEdge = { id, sources: [source], targets: [target], ...more };
     const list = edgesIn.get(container);
     if (list) list.push(edge);
     else edgesIn.set(container, [edge]);
+    return id;
   };
+
+  const isLeaving = (e: GraphEdge) =>
+    (e.kind === 'exit' || e.kind === 'leave' || e.kind === 'memory') &&
+    regions.has(e.target) &&
+    within(e.source, e.target);
+  /** A memref's line into a region, past its ops and out again. */
+  const isPassing = (e: GraphEdge) =>
+    e.kind === 'leave' && regions.has(e.target) && !within(e.source, e.target);
+  /** The box (or section) a line that leaves one does so from, or passes through. */
+  const leftFrom = (e: GraphEdge): string => {
+    const id = isPassing(e) ? sectionId(e.target, e.section ?? 0) : parentOf(e.source)!;
+    return containers.has(id) ? id : e.target;
+  };
+  /** The line of the name a change under another one is used by, or that the next iteration starts from. */
+  const lineFor = (e: GraphEdge): number | undefined => {
+    const leaving = isLeaving(e);
+    const found = edges.findIndex(
+      (o) =>
+        o.target === e.target &&
+        o.value === e.value &&
+        !o.bound &&
+        (leaving
+          ? o.kind === 'leave' && leftFrom(o) === leftFrom(e)
+          : o.kind !== 'next' && o.kind !== 'leave' && o.kind !== 'exit' && o.as === undefined),
+    );
+    return found === -1 ? undefined : found;
+  };
+
+  const startOf = (i: number): string => {
+    const e = edges[i]!;
+    const box = argBox(e.source);
+    if (box !== undefined) return port(entryPorts, box, argPort(box, e.source));
+    if (regions.has(e.source) && !within(e.target, e.source))
+      return port(exitPorts, e.source, resultPort(e.source, nameAtSource(e)));
+    if (frames.has(e.source)) return frameOut(e.source, nameAtSource(e));
+    return forkOf.get(i)?.port ?? e.source;
+  };
+  /** What a line into a box is the line of: its port there is one for all of these. */
+  const originOf = (e: GraphEdge): string => {
+    const own = regions.has(e.source) && !byId.get(e.source)!.types.some((t) => t.name === e.value);
+    return frames.has(e.source) || own ? `${e.source}:${nameAtSource(e)}` : e.source;
+  };
+
+  // Changes made under other names run into the line of the name used, in the box they
+  // are made in. Uses with the same line and the same changes share one point for it.
+  const tapsIn = new Map<string | undefined, Tap[]>();
+  const tapsOf = new Map<number, Map<string | undefined, Tap>>();
+  /** The edges drawn into another's side, with the port there. */
+  const linked = new Map<number, { tap: Tap; port: string }>();
+  const changesInto = new Map<
+    string,
+    { line: number; container: string | undefined; edges: number[] }
+  >();
+  edges.forEach((e, i) => {
+    const line = e.kind === 'memory' && e.as !== undefined ? lineFor(e) : undefined;
+    if (line === undefined) return;
+    const container = parentOf(e.source);
+    const key = `${line}>${container}`;
+    const known = changesInto.get(key);
+    if (known) known.edges.push(i);
+    else changesInto.set(key, { line, container, edges: [i] });
+  });
+  const tapByKey = new Map<string, Tap>();
+  for (const { line, container, edges: list } of changesInto.values()) {
+    const starts = list.map(startOf);
+    const key = [startOf(line), edges[line]!.value, container, ...[...starts].sort()].join('>');
+    let tap = tapByKey.get(key);
+    if (!tap) {
+      tap = { id: `tap:${tapByKey.size}`, container, links: starts.length };
+      tapByKey.set(key, tap);
+      tapsIn.set(container, [...(tapsIn.get(container) ?? []), tap]);
+    }
+    const all = tapsOf.get(line) ?? new Map<string | undefined, Tap>();
+    all.set(container, tap);
+    tapsOf.set(line, all);
+    const order = [...starts].sort();
+    list.forEach((i, n) =>
+      linked.set(i, { tap, port: `${tap.id}:link:${order.indexOf(starts[n]!)}` }),
+    );
+  }
+
+  /** Where each line crosses the top of the boxes around its end. */
+  const entered = new Map<number, Map<string, string>>();
   /** Each drawn edge's ELK edges, in order from source to target. */
-  const pieces = edges.map((e, i) => {
-    const fromBox = regions.has(e.source) && !within(e.target, e.source);
-    const intoBox = regions.has(e.target) && !within(e.source, e.target);
-    const leaving = e.kind === 'exit' && regions.has(e.target) && within(e.source, e.target);
-    const sourceBox = argBox(e.source);
+  const pieces: string[][] = edges.map(() => []);
+  /** The edges that end where another line goes on. */
+  const joined = new Set<number>();
+  const route = (i: number): void => {
+    const e = edges[i]!;
+    const ids = pieces[i]!;
+    const nextId = () => (ids.length === 0 ? `e${i}` : `e${i}:${ids.length}`);
+    const own = originOf(e);
+    let origin = own;
+    let from = startOf(i);
+    const piece = (container: string | undefined, to: () => string, shared = false): void => {
+      const tap = tapsOf.get(i)?.get(container);
+      const straight = tap ? { layoutOptions: STRAIGHT } : {};
+      if (tap) {
+        ids.push(add(container, nextId(), from, `${tap.id}:in`, { shared: true, ...straight }));
+        from = `${tap.id}:out`;
+        origin = tap.id;
+      }
+      const target = to();
+      ids.push(add(container, nextId(), from, target, { shared, ...straight }));
+      from = target;
+    };
+    const link = linked.get(i);
+    if (link) {
+      ids.push(add(link.tap.container, nextId(), from, link.port, { shared: true }));
+      return;
+    }
     const targetBox = argBox(e.target);
-    const source =
-      sourceBox !== undefined
-        ? port(entryPorts, sourceBox, argPort(sourceBox, e.source))
-        : fromBox
-          ? port(exitPorts, e.source, resultPort(e.source, e.value))
-          : (forkOf.get(i)?.port ?? e.source);
-    const target =
-      targetBox !== undefined
-        ? port(entryPorts, targetBox, argPort(targetBox, e.target))
-        : leaving
-          ? port(exitPorts, e.target, resultPort(e.target, e.value))
-          : e.bound
-            ? joinPort(e.bound.variable)
-            : intoBox
-              ? port(entryPorts, e.target, inPort(e.target, e.source))
-              : e.target;
+    const leaving = isLeaving(e);
+    const passing = isPassing(e);
     // The boxes around each end; a box's out-port is inside it for an edge leaving through it,
     // and an argument's port is on its box, outside it for the value coming in.
-    const around = enclosing(e.source);
+    let around = enclosing(e.source);
     const aroundTarget = leaving
       ? chain(e.target)
-      : targetBox !== undefined
-        ? enclosing(targetBox)
-        : enclosing(e.bound?.variable ?? e.target);
+      : passing
+        ? chain(leftFrom(e))
+        : targetBox !== undefined
+          ? enclosing(targetBox)
+          : enclosing(e.bound?.variable ?? e.target);
+    const loop = e.kind === 'next' ? around.find((box) => regions.has(box)) : undefined;
+    if (loop !== undefined) {
+      // Round to the top of the loop: there its line from outside goes on, if it has one.
+      const line = lineFor(e);
+      const at = line === undefined ? undefined : entered.get(line)?.get(loop);
+      const back = at ?? port(entryPorts, loop, inPort(loop, `next:${own}:${e.value}`));
+      for (const box of around.slice(0, around.indexOf(loop)))
+        piece(box, () => port(exitPorts, box, outPort(box, i)));
+      ids.push(
+        add(loop, nextId(), from, back, {
+          shared: true,
+          labels: [{ id: `next:${i}`, text: NEXT_ITERATION, ...nameSize(NEXT_ITERATION) }],
+        }),
+      );
+      if (at !== undefined) {
+        joined.add(i);
+        return;
+      }
+      from = back;
+      origin = `next:${own}`;
+      around = chain(loop);
+    }
+    const intoBox = !passing && regions.has(e.target) && !within(e.source, e.target);
+    const result = () => port(exitPorts, e.target, resultPort(e.target, e.value));
+    const target = (): string => {
+      if (targetBox !== undefined) return port(entryPorts, targetBox, argPort(targetBox, e.target));
+      if (leaving) return result();
+      if (e.bound) return joinPort(e.bound.variable);
+      if (intoBox) return port(entryPorts, e.target, inPort(e.target, origin));
+      return frames.has(e.target) ? frameIn(e.target, e.value) : e.target;
+    };
     const common = around.find((box) => aroundTarget.includes(box));
     const up = common === undefined ? around : around.slice(0, around.indexOf(common));
     const down = (
       common === undefined ? aroundTarget : aroundTarget.slice(0, aroundTarget.indexOf(common))
     ).reverse();
     // ELK fails on some edges that cross a box's border: every crossing is through a port.
-    const ids: string[] = [];
-    let from = source;
-    const piece = (container: string | undefined, to: string) => {
-      const id = ids.length === 0 ? `e${i}` : `e${i}:${ids.length}`;
-      add(container, id, from, to);
-      ids.push(id);
-      from = to;
-    };
-    for (const box of up) piece(box, port(exitPorts, box, outPort(box, i)));
+    for (const box of up) piece(box, () => port(exitPorts, box, outPort(box, i)));
     for (const box of down) {
-      const through =
-        e.bound && box === e.target ? boundPort(box, e.bound.role) : inPort(box, e.source);
-      piece(parentOf(box), port(entryPorts, box, through));
+      const isBound = e.bound !== undefined && box === e.target;
+      // Into a box, a value's uses in it are one line: it parts inside.
+      piece(
+        parentOf(box),
+        () => {
+          const through = isBound ? boundPort(box, e.bound!.role) : inPort(box, origin);
+          entered.set(i, (entered.get(i) ?? new Map<string, string>()).set(box, through));
+          return port(entryPorts, box, through);
+        },
+        !isBound,
+      );
     }
-    piece(down[down.length - 1] ?? common, target);
-    return ids;
-  });
+    const last = down[down.length - 1] ?? common;
+    if (passing && last !== undefined && last !== e.target) {
+      piece(last, () => port(exitPorts, last, outPort(last, i)));
+      piece(e.target, result);
+    } else piece(last, passing ? result : target);
+  };
+  // The next iteration's go to where the others enter the loop.
+  edges.forEach((e, i) => e.kind !== 'next' && route(i));
+  edges.forEach((e, i) => e.kind === 'next' && route(i));
+  const options = tapByKey.size > 0 ? { ...OPTIONS, ...LINKED_OPTIONS } : OPTIONS;
 
   // Regions can feed each other, as a while loop's `before` and `do` do: an edge from one
   // section on to a later one points down, so the sections stand in region order.
@@ -377,11 +613,41 @@ export async function layoutGraph(
       const from = sectionOf(edge.sources[0]!);
       const to = sectionOf(edge.targets[0]!);
       if (from && to && from.owner === to.owner && from.index < to.index)
-        edge.layoutOptions = { 'elk.layered.priority.direction': '10' };
+        edge.layoutOptions = {
+          ...edge.layoutOptions,
+          'elk.layered.priority.direction': '10',
+        };
     }
+  const north = { layoutOptions: { 'elk.port.side': 'NORTH' } };
+  const south = { layoutOptions: { 'elk.port.side': 'SOUTH' } };
+  const tapNode = (tap: Tap): ElkNode => ({
+    id: tap.id,
+    width: 2,
+    height: 2,
+    layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+    ports: [
+      { id: `${tap.id}:in`, ...north },
+      ...Array.from({ length: tap.links }, (_, n) => ({ id: `${tap.id}:link:${n}`, ...north })),
+      { id: `${tap.id}:out`, ...south },
+    ],
+  });
   const elkNode = (id: string): ElkNode => {
     const node = byId.get(id);
     const passing = passPorts.get(id);
+    const framedOp = frames.get(id);
+    if (framedOp) {
+      const { width, height, into, out } = framedOp;
+      return {
+        id,
+        width,
+        height,
+        layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+        ports: [
+          ...[...into].map(([name, x]) => ({ id: frameIn(id, name), x, y: 0, ...north })),
+          ...[...out].map(([name, x]) => ({ id: frameOut(id, name), x, y: height, ...south })),
+        ],
+      };
+    }
     if (node && loopVariables.has(id))
       return {
         id,
@@ -401,7 +667,11 @@ export async function layoutGraph(
               },
               ports: passing.map((port) => ({
                 id: port.id,
-                labels: [{ id: `${port.id}:name`, text: port.name, ...nameSize(port.name) }],
+                ...(port.name === undefined
+                  ? {}
+                  : {
+                      labels: [{ id: `${port.id}:name`, text: port.name, ...nameSize(port.name) }],
+                    }),
                 layoutOptions: { 'elk.port.side': 'SOUTH' },
               })),
             }
@@ -426,7 +696,7 @@ export async function layoutGraph(
     return {
       id,
       layoutOptions: {
-        ...OPTIONS,
+        ...options,
         'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
         'elk.portConstraints': 'FIXED_SIDE',
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
@@ -448,18 +718,21 @@ export async function layoutGraph(
           layoutOptions: { 'elk.port.side': 'SOUTH' },
         })),
       ],
-      children: drawn.map((c) =>
+      children: [...drawn.map(elkNode), ...(tapsIn.get(id) ?? []).map(tapNode)].map((child) =>
         wideGap
-          ? { ...elkNode(c), individualSpacings: { 'elk.spacing.nodeNode': String(NODE_GAP) } }
-          : elkNode(c),
+          ? { ...child, individualSpacings: { 'elk.spacing.nodeNode': String(NODE_GAP) } }
+          : child,
       ),
       edges: edgesIn.get(id) ?? [],
     };
   };
   const graph: ElkNode = {
     id: 'root',
-    layoutOptions: ROOT_OPTIONS,
-    children: (children.get(undefined) ?? []).map(elkNode),
+    layoutOptions: { ...ROOT_OPTIONS, ...options },
+    children: [
+      ...(children.get(undefined) ?? []).map(elkNode),
+      ...(tapsIn.get(undefined) ?? []).map(tapNode),
+    ],
     edges: edgesIn.get(undefined) ?? [],
   };
   const placed = await elk.layout(graph);
@@ -471,33 +744,48 @@ export async function layoutGraph(
   const splits = new Map<string, Point[]>();
   /** Where each port is, by id: an argument's name goes beside its port. */
   const ports = new Map<string, Point>();
+  /** Where ELK put the text beside each line that has one. */
+  const textAt = new Map<string, Box>();
+  const boxOf = ({ x = 0, y = 0, width = 0, height = 0 }: Partial<Box>): Box => ({
+    x,
+    y,
+    width,
+    height,
+  });
   const collect = (node: ElkNode): void => {
     for (const p of node.ports ?? []) {
       ports.set(p.id, { x: p.x ?? 0, y: p.y ?? 0 });
       const label = p.labels?.[0];
-      if (label)
-        names.set(p.id, {
-          x: label.x ?? 0,
-          y: label.y ?? 0,
-          width: label.width ?? 0,
-          height: label.height ?? 0,
-        });
+      if (label) names.set(p.id, boxOf(label));
     }
     for (const child of node.children ?? []) {
-      boxes.set(child.id, {
-        x: child.x ?? 0,
-        y: child.y ?? 0,
-        width: child.width ?? 0,
-        height: child.height ?? 0,
-      });
+      boxes.set(child.id, boxOf(child));
       collect(child);
     }
     for (const edge of node.edges ?? []) {
       routes.set(edge.id, sectionPoints(edge));
       if (edge.junctionPoints?.length) splits.set(edge.id, edge.junctionPoints);
+      const text = edge.labels?.[0];
+      if (text) textAt.set(edge.id, boxOf(text));
     }
   };
   collect(placed);
+  for (const list of tapsIn.values()) for (const tap of list) boxes.delete(tap.id);
+  // An op's box is inside the room for the lines round it.
+  const detours: Detour[] = [];
+  for (const [id, frame] of frames) {
+    const at = boxes.get(id)!;
+    const { box } = frame;
+    boxes.set(id, { ...box, x: at.x + box.x, y: at.y + box.y });
+    for (const detour of frame.detours(at))
+      detours.push({
+        ...detour,
+        node: id,
+        edges: edges.flatMap((e, i) =>
+          e.source === id && nameAtSource(e) === detour.name ? [i] : [],
+        ),
+      });
+  }
   const strips = new Map<string, StripName[]>();
   for (const node of model.nodes) {
     const box = argBox(node.id);
@@ -513,8 +801,50 @@ export async function layoutGraph(
     strips.set(box, names);
   }
   // An edge through ports is several ELK edges, drawn as one.
-  const pointsOf = (i: number): Point[] =>
-    (pieces[i] ?? []).flatMap((id, k) => (routes.get(id) ?? []).slice(k === 0 ? 0 : 1));
+  const pointsOf = (i: number): Point[] => {
+    const { source, target, kind } = edges[i]!;
+    const points = (pieces[i] ?? []).flatMap((id, k) =>
+      (routes.get(id) ?? []).slice(k === 0 ? 0 : 1),
+    );
+    const [first, last] = [points[0], points[points.length - 1]];
+    if (!first || !last) return points;
+    // Through the room round an op: from where its lines join, or from its box, and down to it.
+    if (frames.has(source)) {
+      const join = detours.find((d) => d.node === source && d.edges.includes(i))?.out[1];
+      const { y, height } = boxes.get(source)!;
+      points.unshift({ x: first.x, y: join?.y ?? y + height });
+    }
+    // From the dot where it leaves the line of the name it was made under.
+    const dot = splitOf.get(i);
+    const own = dot ? startingAt(points, dot) : points;
+    if (linked.has(i)) return intoSide(own, lineAt(i));
+    // Round to the top of a loop: up to the line it joins, not along it.
+    if (joined.has(i)) return upTo(points, entryRun(i));
+    if (frames.has(target) && !isLeaving(edges[i]!) && kind !== 'next')
+      own.push({ x: last.x, y: boxes.get(target)!.y });
+    return own;
+  };
+  /** How far down the line a next iteration's joins at a loop's top runs before its first bend. */
+  const entryRun = (i: number): number => {
+    const top = pieceInto.get(pieces[i]!.slice(-1)[0]!);
+    const runs = [...routes].flatMap(([id, [start, bend]]) =>
+      start && bend && pieceFrom.get(id) === top ? [bend.y] : [],
+    );
+    return Math.max(-Infinity, ...runs);
+  };
+  /** The line an edge runs into the side of, down to there. */
+  const lineAt = (i: number): Point[] => {
+    const { tap } = linked.get(i)!;
+    for (const [line, taps] of tapsOf)
+      if ([...taps.values()].includes(tap)) return tapPoints(line, tap);
+    return [];
+  };
+  /** A line's points down to the one changes run into. */
+  const tapPoints = (line: number, tap: Tap): Point[] => {
+    const ids = pieces[line]!;
+    const end = ids.findIndex((id) => pieceInto.get(id) === `${tap.id}:in`);
+    return ids.slice(0, end + 1).flatMap((id) => routes.get(id) ?? []);
+  };
   /** Where edges sharing a port part or meet: the split ELK reports nearest it, else the port itself. */
   const splitNear = (start: Point, ids: (string | undefined)[]): Point => {
     const candidates = ids.flatMap((id) => splits.get(id ?? '') ?? []);
@@ -524,20 +854,54 @@ export async function layoutGraph(
       start,
     );
   };
-  const junctions = forks.map((f): Junction => {
-    const start = ports.get(f.port) ?? pointsOf(f.edges[0]!)[0] ?? { x: 0, y: 0 };
-    return {
-      source: f.source,
-      operand: f.operand,
-      start,
-      at: splitNear(
-        start,
-        f.edges.map((i) => pieces[i]?.[0]),
-      ),
-      name: names.get(f.port),
-      edges: f.edges,
-    };
+  const dots: Dot[] = [];
+  // Where a change to a memref leaves the line of the name it was made under.
+  const splitOf = new Map<number, Point>();
+  const changes = new Map<string, number[]>();
+  edges.forEach((e, i) => {
+    if (frames.has(e.source) || (!regions.has(e.source) && !forkOf.has(i))) return;
+    if (within(e.target, e.source)) return;
+    const start = startOf(i);
+    changes.set(start, [...(changes.get(start) ?? []), i]);
   });
+  for (const [start, list] of changes) {
+    const at = ports.get(start);
+    if (!at || list.length < 2 || !list.some((i) => edges[i]!.as !== undefined)) continue;
+    const split = splitNear(
+      at,
+      list.map((i) => pieces[i]?.[0]),
+    );
+    dots.push({ at: split, modified: true, edges: list });
+    for (const i of list) if (edges[i]!.as !== undefined) splitOf.set(i, split);
+  }
+  const labels: EdgeLabel[] = [];
+  // Where the next iteration's lines come round to the top of the loop.
+  for (const i of joined) {
+    const at = pointsOf(i).slice(-1)[0];
+    if (at) dots.push({ at, modified: false, edges: [i] });
+  }
+  for (const [id, box] of textAt)
+    labels.push({
+      text: NEXT_ITERATION,
+      box,
+      edges: pieces.flatMap((ids, i) => (ids.includes(id) ? [i] : [])),
+    });
+  const junctions = forks
+    .filter((f) => f.passed)
+    .map((f): Junction => {
+      const start = ports.get(f.port) ?? pointsOf(f.edges[0]!)[0] ?? { x: 0, y: 0 };
+      return {
+        source: f.source,
+        operand: f.operand,
+        start,
+        at: splitNear(
+          start,
+          f.edges.map((i) => pieces[i]?.[0]),
+        ),
+        name: names.get(f.port),
+        edges: f.edges,
+      };
+    });
   const bounds: BoundName[] = [];
   const joining = new Map<string, number[]>();
   edges.forEach((e, i) => {
@@ -565,6 +929,29 @@ export async function layoutGraph(
         : undefined;
     return { variable, at, edges: list };
   });
+  const isOut = (e: GraphEdge) => e.kind === 'leave' || (e.kind === 'memory' && isLeaving(e));
+  /** Whether a line out of a region goes on from its bottom. */
+  const goesOn = (e: GraphEdge) =>
+    edges.some(
+      (o) => o.source === e.target && nameAtSource(o) === e.value && !within(o.target, e.target),
+    );
+  /** A line's points, and for one past a region's ops where it has the changes made there: it is leaving from there. */
+  const leavingPart = (i: number): Pick<PlacedEdge, 'points' | 'leaves'> => {
+    const e = edges[i]!;
+    const points = pointsOf(i);
+    const tap = isPassing(e) ? tapsOf.get(i)?.get(leftFrom(e)) : undefined;
+    const changes = [...linked].flatMap(([from, to]) =>
+      to.tap === tap ? pointsOf(from).slice(-1) : [],
+    );
+    const last = changes.reduce<Point | undefined>((a, b) => (a && a.y > b.y ? a : b), undefined);
+    if (!last) return { points, leaves: undefined };
+    const after = points.findIndex(
+      (p, k) => k > 0 && points[k - 1]!.y <= last.y && last.y <= p.y && Math.abs(p.x - last.x) < 4,
+    );
+    if (after === -1) return { points, leaves: undefined };
+    points.splice(after, 0, { x: points[after]!.x, y: last.y });
+    return { points, leaves: after };
+  };
   return {
     width: placed.width ?? 0,
     height: placed.height ?? 0,
@@ -575,8 +962,52 @@ export async function layoutGraph(
     junctions,
     bounds,
     joins,
-    edges: edges.map((e, i) => ({ ...e, points: pointsOf(i) })),
+    detours,
+    dots,
+    labels,
+    edges: edges.map((e, i) => ({
+      ...e,
+      open: joined.has(i) || (!linked.has(i) && isOut(e) && goesOn(e)),
+      ...leavingPart(i),
+    })),
   };
+}
+
+/** A line's points from a dot on it on. */
+function startingAt(points: readonly Point[], dot: Point): Point[] {
+  const near = (a: number, b: number, c: number) =>
+    Math.min(a, b) - 0.5 <= c && c <= Math.max(a, b) + 0.5;
+  const at = points.findIndex((p, i) => {
+    const next = points[i + 1];
+    return next !== undefined && near(p.x, next.x, dot.x) && near(p.y, next.y, dot.y);
+  });
+  return at === -1 ? [...points] : [dot, ...points.slice(at + 1)];
+}
+
+/** A line's points when it goes up into a line that runs down to `y` from the same place: up to where they meet. */
+function upTo(points: Point[], y: number): Point[] {
+  const [corner, end] = points.slice(-2);
+  if (!corner || !end) return points;
+  return corner.y <= y ? points.slice(0, -1) : [...points.slice(0, -1), { x: end.x, y }];
+}
+
+/** A line's points when it runs into the side of another, `line`, beside its end. */
+function intoSide(points: Point[], line: readonly Point[]): Point[] {
+  const [from, corner, end] = points.slice(-3);
+  if (!from || !corner || !end || Math.abs(from.y - corner.y) > 0.5) return points;
+  const side = line.findIndex((p, i) => {
+    const next = line[i + 1];
+    return (
+      next !== undefined &&
+      Math.abs(p.x - next.x) < 0.5 &&
+      p.y <= corner.y &&
+      corner.y <= next.y &&
+      Math.abs(p.x - corner.x) < 4
+    );
+  });
+  if (side === -1) return points;
+  const x = line[side]!.x + (from.x < corner.x ? -LINK_GAP : LINK_GAP);
+  return [...points.slice(0, -2), { x, y: corner.y }];
 }
 
 function sectionPoints(edge: ElkExtendedEdge): Point[] {

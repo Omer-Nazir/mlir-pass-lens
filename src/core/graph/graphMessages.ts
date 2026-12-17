@@ -234,7 +234,9 @@ const EDGE_KINDS: readonly unknown[] = [
   'binding',
   'capture',
   'exit',
+  'leave',
   'memory',
+  'next',
 ] satisfies EdgeKind[];
 
 /** Posting drops an undefined id: none is selected where there is no focus. */
@@ -282,7 +284,9 @@ function isNode(v: unknown): v is GraphNode {
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
     (v['section'] === undefined || typeof v['section'] === 'number') &&
     (v['sections'] === undefined ||
-      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
+      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
+    Array.isArray(v['modifies']) &&
+    v['modifies'].every((n) => typeof n === 'string')
   );
 }
 
@@ -345,7 +349,9 @@ function isEdge(value: unknown): value is GraphEdge {
     EDGE_KINDS.includes(value['kind']) &&
     typeof value['value'] === 'string' &&
     (value['operand'] === undefined || typeof value['operand'] === 'string') &&
-    (value['bound'] === undefined || isLoopBound(value['bound']))
+    (value['bound'] === undefined || isLoopBound(value['bound'])) &&
+    (value['as'] === undefined || typeof value['as'] === 'string') &&
+    (value['section'] === undefined || isCount(value['section']))
   );
 }
 

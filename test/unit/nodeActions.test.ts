@@ -22,6 +22,7 @@ const NODE: GraphNode = {
   parent: undefined,
   section: undefined,
   sections: undefined,
+  modifies: [],
 };
 
 const labels = (node: GraphNode) => menuEntries(node, true).map((e) => e.label);

@@ -10,7 +10,11 @@ const edge = (source: string, target: string): PlacedEdge => ({
   value: '%0',
   operand: undefined,
   bound: undefined,
+  as: undefined,
+  section: undefined,
   points: [],
+  open: false,
+  leaves: undefined,
 });
 const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout => ({
   width: 100,
@@ -23,6 +27,9 @@ const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout =>
   junctions: [],
   bounds: [],
   joins: [],
+  detours: [],
+  dots: [],
+  labels: [],
 });
 const still = { x: 0, y: 0, scale: 1 };
 

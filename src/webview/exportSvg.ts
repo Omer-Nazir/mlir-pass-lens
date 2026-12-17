@@ -7,6 +7,7 @@ const SHAPE_STYLES = [
   'stroke',
   'stroke-width',
   'stroke-dasharray',
+  'stroke-linecap',
 ] as const;
 const TEXT_STYLES = ['fill', 'font-family', 'font-size'] as const;
 const MARGIN = 16;

@@ -1,4 +1,5 @@
-import type { GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { EdgeKind, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { Detour } from './detours';
 import type {
   BoundName,
   Box,
@@ -96,24 +97,39 @@ export function drawScene(
   const edges = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.dataset['index'] = String(index);
-    path.dataset['source'] = edge.source;
-    path.dataset['target'] = edge.target;
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
-    const atOutline = grouped.has(edge.target) && edge.kind !== 'exit' && !edge.bound;
-    path.setAttribute('d', pathOf(atOutline ? toOutline(edge.points) : edge.points));
-    path.setAttribute('class', `edge edge-${edge.kind}`);
-    if (edge.kind === 'memory') {
-      // Which buffer: the pointer on the line names it.
-      const title = document.createElementNS(SVG_NS, 'title');
-      title.textContent = `${edge.value} through memory`;
-      path.append(title);
+    const atOutline = grouped.has(edge.target) && edge.kind !== 'exit' && !edge.bound && !edge.open;
+    const points = atOutline ? toOutline(edge.points) : edge.points;
+    const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
+      const path = document.createElementNS(SVG_NS, 'path');
+      path.dataset['index'] = String(index);
+      path.dataset['source'] = edge.source;
+      path.dataset['target'] = edge.target;
+      path.setAttribute('d', pathOf(part));
+      path.setAttribute('class', `edge edge-${kind}`);
+      const about = aboutMemref(edge);
+      if (about !== undefined) {
+        const title = document.createElementNS(SVG_NS, 'title');
+        title.textContent = about;
+        path.append(title);
+      }
+      if (!arrow) path.dataset['through'] = '';
+      else path.setAttribute('marker-end', arrowOf(kind, false));
+      edges.append(path);
+    };
+    const arrow = !edge.open && !through.has(edge.target);
+    if (edge.leaves === undefined) line(points, edge.kind, arrow);
+    else {
+      // Past a region's ops: an ordinary line until it has the changes made there.
+      line(points.slice(0, edge.leaves + 1), 'use', false);
+      line(points.slice(edge.leaves), edge.kind, arrow);
     }
-    if (through.has(edge.target)) path.dataset['through'] = '';
-    else path.setAttribute('marker-end', 'url(#arrow)');
-    edges.append(path);
   });
+  for (const detour of layout.detours) edges.append(...drawDetour(detour));
+  for (const { at, modified, edges: of } of layout.dots)
+    edges.append(junctionDot(at, of, modified));
+  for (const { box, text: content, edges: of } of layout.labels)
+    edges.append(edgeName(box.x + NAME_GAP, box.y + box.height / 2, content, of));
   for (const junction of layout.junctions) edges.append(...drawJunction(junction));
   for (const join of layout.joins) if (join.at) edges.append(junctionDot(join.at, join.edges));
   const loopVariables = new Set(layout.joins.map((join) => join.variable));
@@ -250,14 +266,31 @@ function drawJunction(junction: Junction): SVGElement[] {
 }
 
 /** A dot where edges part, or join into a loop's variable; coloured with them. */
-function junctionDot(at: Point, edges: readonly number[]): SVGCircleElement {
+function junctionDot(at: Point, edges: readonly number[], modified = false): SVGCircleElement {
   const dot = document.createElementNS(SVG_NS, 'circle');
   dot.setAttribute('cx', String(at.x));
   dot.setAttribute('cy', String(at.y));
   dot.setAttribute('r', String(JUNCTION_RADIUS));
-  dot.setAttribute('class', 'junction');
+  dot.setAttribute('class', `junction${modified ? ' modified' : ''}`);
   dot.dataset['edges'] = edges.join(' ');
   return dot;
+}
+
+/** The lines round an op that modifies a memref, their two dots, and the memref's name where its line goes on. */
+function drawDetour({ round, out, name, label, edges }: Detour): SVGElement[] {
+  const lines = [round, out].map((points) => {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', pathOf(points));
+    path.setAttribute('class', 'detour');
+    path.dataset['edges'] = edges.join(' ');
+    return path;
+  });
+  return [
+    ...lines,
+    junctionDot(round[0]!, edges, true),
+    junctionDot(out[1]!, edges, true),
+    edgeName(label.x + NAME_GAP, label.y, name, edges),
+  ];
 }
 
 /** A name beside a line; coloured with its edges, and not a node of its own. */
@@ -415,6 +448,21 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
   if (node.grouped) g.append(groupOutline(box));
   g.append(base, tint, ...line, ...wayArrows(node, box));
   return g;
+}
+
+/** An edge's arrowhead: a change to a memref keeps its own colour when its op is selected. */
+export function arrowOf(kind: string, linked: boolean): string {
+  if (kind === 'memory') return 'url(#arrow-modified)';
+  return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
+}
+
+/** What the pointer on a memref's line says, where the line alone doesn't. */
+function aboutMemref({ kind, value, as }: GraphEdge): string | undefined {
+  if (kind === 'memory')
+    return as === undefined ? `${value}, modified` : `${value}, modified as ${as}`;
+  if (kind === 'leave') return `${value}, modified in the region`;
+  if (kind === 'next') return `${value}, as this iteration leaves it for the next`;
+  return undefined;
 }
 
 /** How far outside a node the middle of its group's outline is, and where the outline ends. */

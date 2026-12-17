@@ -46,7 +46,11 @@ api.setState({ view: document.body.dataset['view'] ?? '' });
 const svg = document.createElementNS(SVG_NS, 'svg');
 svg.id = 'graph';
 const defs = document.createElementNS(SVG_NS, 'defs');
-defs.append(arrowMarker('arrow', 'arrow-head'), arrowMarker('arrow-linked', 'arrow-head linked'));
+defs.append(
+  arrowMarker('arrow', 'arrow-head'),
+  arrowMarker('arrow-linked', 'arrow-head linked'),
+  arrowMarker('arrow-modified', 'arrow-head modified'),
+);
 const layer = document.createElementNS(SVG_NS, 'g');
 svg.append(defs, layer);
 const status = document.createElement('div');
