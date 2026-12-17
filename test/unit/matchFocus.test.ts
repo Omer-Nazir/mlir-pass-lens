@@ -96,7 +96,7 @@ describe('matchFocus', () => {
   });
 });
 
-/** The dumps of a pass that splits a matmul at one location into eight ops, and of one after it. */
+/** The dumps of a pass that splits each of two independent matmuls into eight ops at its location, and of one after it. */
 const [BEFORE, SPLIT, RENAMED] = (() => {
   const lines = fixtureBytes('single/split.mlir').toString().split('\n');
   return fileDumps(lines).map((d) => graph(lines.slice(d.start, d.end + 1)));
@@ -115,6 +115,12 @@ describe('a focus a pass split into several ops', () => {
     expect(focusName(match)).toBe('%7');
     expect(groupNames(SPLIT, match)).toEqual(EIGHT);
     expect(match.atLocation).toBe(8);
+  });
+
+  it('leaves out what an independent op at another location became', () => {
+    const match = matchFocus(BEFORE, focusOn(BEFORE, '%5'), SPLIT)!;
+    expect(focusName(match)).toBe('%15');
+    expect(groupNames(SPLIT, match)).toEqual(EIGHT.map((_, i) => `%${i + 8}`));
   });
 
   it('is found again from any of them', () => {
