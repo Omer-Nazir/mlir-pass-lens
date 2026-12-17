@@ -8,6 +8,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Added
 
+- A setting, `mlirPassLens.graph.insAndOuts`, for where the lines into an op
+  with `ins` and `outs` end. By default each group's lines come in the order
+  that crosses fewest lines, not operand order; `ordered` keeps operand order,
+  and `free` drops the tick and lets the lines end anywhere
+  ([#125](https://github.com/omernazir-10xe/mlir-pass-lens/issues/125)).
 - Walks follow a loop-carried value around the loop: an `iter_args`
   argument's producers are its initial value and the matching `scf.yield`
   operand from the previous iteration, that operand's consumers include the

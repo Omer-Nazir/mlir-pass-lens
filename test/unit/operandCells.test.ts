@@ -4,6 +4,7 @@ import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
 import { expandLevels, openRegion, wholeGraph } from '../../src/core/nav/actions';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
+import type { InsAndOuts } from '../../src/core/graph/operandGroups';
 import { cellPlans } from '../../src/webview/cells';
 import { type Layout, layoutGraph, type Point } from '../../src/webview/layout';
 import {
@@ -16,7 +17,7 @@ import {
 import { fixtureBytes } from './fixture';
 
 const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
-const layOut = (model: GraphModel): Promise<Layout> =>
+const layOut = (model: GraphModel, insAndOuts: InsAndOuts = 'ordered'): Promise<Layout> =>
   layoutGraph(
     model,
     (node, loopVariable) => nodeSize(node, metrics, loopVariable),
@@ -24,15 +25,20 @@ const layOut = (model: GraphModel): Promise<Layout> =>
     (node, names, loose) => regionFrame(node, metrics, names, loose),
     (name) => junctionNameSize(name, metrics),
     cellPlans(metrics),
+    insAndOuts,
   );
 
 const read = (name: string) => buildGraph(new TextDecoder().decode(fixtureBytes(`nav/${name}`)));
 const whole = (graph: SsaGraph): NavState => wholeGraph(graph, initialState(graph, undefined));
 
 /** The layout of a whole dump, and how to find its nodes and edges by label. */
-async function drawn(graph: SsaGraph, state: NavState = whole(graph)) {
+async function drawn(
+  graph: SsaGraph,
+  state: NavState = whole(graph),
+  insAndOuts: InsAndOuts = 'ordered',
+) {
   const model = graphModel(graph, state);
-  const layout = await layOut(model);
+  const layout = await layOut(model, insAndOuts);
   const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
   const end = (from: string, to: string): Point => {
     const e = layout.edges.find((e) => e.source === id(from) && e.target === id(to))!;
@@ -381,5 +387,46 @@ describe('the ins and outs of an op', () => {
     );
     const index = layout.boxes.get(id('%i = linalg.index'))!;
     expect(index.y).toBeGreaterThanOrEqual(row.y + strip);
+  });
+
+  describe('as the setting places them', () => {
+    const generics = ['%y = linalg.generic', '%z = linalg.generic'];
+    /** For each generic, whether `%a`'s line ends on the same side of `%b`'s as `%a` is of `%b`. */
+    const inOrder = async (insAndOuts: InsAndOuts) => {
+      const { layout, id, end } = await drawn(read('generic-order.mlir'), undefined, insAndOuts);
+      const x = (label: string) => layout.boxes.get(id(label))!.x;
+      const leftOf = x('%a = arith.negf') < x('%b = arith.negf');
+      return generics.map(
+        (to) => end('%a = arith.negf', to).x < end('%b = arith.negf', to).x === leftOf,
+      );
+    };
+
+    it('keeps operand order when ordered, so one of two ops taking the same values the other way crosses', async () => {
+      expect(await inOrder('ordered')).toContain(false);
+    });
+
+    it('orders the lines in a group as they come when grouped, still left and right of the tick', async () => {
+      expect(await inOrder('grouped')).toEqual([true, true]);
+      const { layout, id, end } = await drawn(read('generic-order.mlir'), undefined, 'grouped');
+      for (const to of generics) {
+        expect(groupsOf(layout, id(to))).toEqual(['ins', 'outs']);
+        for (const from of ['%a = arith.negf', '%b = arith.negf'])
+          expect(groupAt(layout, id(to), end(from, to).x)).toBe('ins');
+      }
+      expect(groupAt(layout, id(generics[1]!), end(generics[0]!, generics[1]!).x)).toBe('outs');
+    });
+
+    it('draws no tick when free, on a closed op or an open one', async () => {
+      const graph = read('generic-order.mlir');
+      expect((await drawn(graph, undefined, 'free')).layout.cells.size).toBe(0);
+      const open = await drawn(graph, opened(graph, 3), 'free');
+      expect(open.layout.cells.size).toBe(0);
+      // Its arguments are still named in the strip, where the lines end.
+      expect(open.layout.strips.get(open.id(generics[0]!))!.map((n) => n.name)).toEqual([
+        '%i',
+        '%j',
+        '%o',
+      ]);
+    });
   });
 });

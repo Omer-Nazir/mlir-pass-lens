@@ -191,13 +191,16 @@ In the graph:
   does.
 - On an op written with `ins(…)` or `outs(…)` (`linalg.generic`, `linalg.matmul`,
   `iree_codegen.ukernel.generic` and the like), a short tick crosses the top
-  edge. The `ins` lines end left of it and the `outs` lines right of it, each in
-  operand order. A group with no operands still gets a little room, so the tick
-  shows it is empty. Operands in neither group end past a second tick. A value
-  in both groups has one line, which forks at a dot just above the op to both
-  sides of the tick. Opened, the tick stays on the top edge, over the argument
-  strip, and each line comes straight down to its argument. Hover the op to read which values are in each
-  group (`ins: %A, %B`, `outs: %f`).
+  edge. The `ins` lines end left of it and the `outs` lines right of it. In each
+  group they come in the order that crosses fewest lines. A group with no
+  operands still gets a little room, so the tick shows it is empty. Operands in
+  neither group end past a second tick. A value in both groups has one line,
+  which forks at a dot just above the op to both sides of the tick. Opened, the
+  tick stays on the top edge, over the argument strip, and each line comes
+  straight down to its argument. Hover the op to read which values are in each
+  group (`ins: %A, %B`, `outs: %f`). Set `mlirPassLens.graph.insAndOuts` to
+  `ordered` to keep each group in operand order, or to `free` to drop the tick
+  and let the lines end anywhere.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click,
   double-click, middle-click or right-click it as you would that value's node.

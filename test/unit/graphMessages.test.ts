@@ -66,11 +66,14 @@ const SELECTION = { id: 'op:3', direct: false };
 
 describe('graph messages', () => {
   it('accepts a model to show, also after a JSON round trip that drops undefined fields', () => {
-    expect(parseToWebview({ type: 'show', model: MODEL, selection: SELECTION })).toEqual({
-      type: 'show',
-      model: MODEL,
-      selection: SELECTION,
-    });
+    expect(
+      parseToWebview({ type: 'show', model: MODEL, selection: SELECTION, insAndOuts: 'free' }),
+    ).toEqual({ type: 'show', model: MODEL, selection: SELECTION, insAndOuts: 'free' });
+    // Without a known way to place ins and outs, the default one.
+    for (const insAndOuts of [undefined, 'sideways', 3])
+      expect(
+        parseToWebview({ type: 'show', model: MODEL, selection: SELECTION, insAndOuts }),
+      ).toMatchObject({ insAndOuts: 'grouped' });
     const json: unknown = JSON.parse(
       JSON.stringify({ type: 'show', model: MODEL, selection: SELECTION }),
     );

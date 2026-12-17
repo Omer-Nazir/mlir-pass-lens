@@ -1,5 +1,6 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import type { ContextBox, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { InsAndOuts } from '../core/graph/operandGroups';
 import type { BadgeWay } from '../core/nav/actions';
 import {
   type ExportBackground,
@@ -277,7 +278,7 @@ function center(on: CenterOn['on']): void {
   if (place) panZoom.centre(place);
 }
 
-async function show(model: GraphModel): Promise<void> {
+async function show(model: GraphModel, insAndOuts: InsAndOuts): Promise<void> {
   const request = ++latest;
   guard.hide();
   const metrics = editorMetrics();
@@ -295,6 +296,7 @@ async function show(model: GraphModel): Promise<void> {
       (node, names, loose) => regionFrame(node, metrics, names, loose),
       (name) => junctionNameSize(name, metrics),
       cellPlans(metrics),
+      insAndOuts,
     );
     if (request !== latest) return;
     const previous = shown;
@@ -493,7 +495,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     tooltip.hide();
     unpick();
     selection = message.selection;
-    drawing = show(message.model);
+    drawing = show(message.model, message.insAndOuts);
   } else if (message?.type === 'selection') {
     select(message.selection);
   } else if (message?.type === 'tooLarge') {

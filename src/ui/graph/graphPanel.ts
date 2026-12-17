@@ -17,6 +17,7 @@ import type { Selection } from '../../core/nav/selection';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { readSetting } from '../settings';
+import { isInsAndOuts } from '../../core/graph/operandGroups';
 import { graphHtml } from './graphHtml';
 import type { MlirColors } from './mlirColors';
 
@@ -24,6 +25,7 @@ import type { MlirColors } from './mlirColors';
 const EXPORT_TIMEOUT_MS = 15_000;
 const NOT_DRAWN = 'the graph has not been drawn.';
 const QUOTED_NAME_OPS = 'graph.quotedNameOps';
+const INS_AND_OUTS_SETTING = 'graph.insAndOuts';
 
 /**
  * Graphs with more nodes than this are not drawn unless asked: on real dumps
@@ -116,7 +118,11 @@ export class GraphPanel implements vscode.Disposable {
         }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration(`mlirPassLens.${QUOTED_NAME_OPS}`)) this.update();
+        if (
+          e.affectsConfiguration(`mlirPassLens.${QUOTED_NAME_OPS}`) ||
+          e.affectsConfiguration(`mlirPassLens.${INS_AND_OUTS_SETTING}`)
+        )
+          this.update();
       }),
       this.panel.onDidDispose(() => {
         this.exporting?.fail(NOT_DRAWN);
@@ -299,7 +305,9 @@ export class GraphPanel implements vscode.Disposable {
     } else {
       const quotedOps = quotedNameOps(readSetting<unknown>(QUOTED_NAME_OPS, undefined));
       const model = graphModel(this.view.graph, this.view.state, quotedOps);
-      this.send({ type: 'show', model, selection: this.selection() });
+      const setting = readSetting<unknown>(INS_AND_OUTS_SETTING, 'grouped');
+      const insAndOuts = isInsAndOuts(setting) ? setting : 'grouped';
+      this.send({ type: 'show', model, selection: this.selection(), insAndOuts });
     }
   }
 

@@ -16,7 +16,7 @@ import type {
 import { isStyledText, type StyledText } from '../highlight/styledText';
 import type { CodeHint } from './codeHints';
 import type { NodeCode } from './nodeCode';
-import type { OperandGroups } from './operandGroups';
+import { type InsAndOuts, isInsAndOuts, type OperandGroups } from './operandGroups';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction =
@@ -73,7 +73,7 @@ export type LevelsChoice = number | 'all' | 'custom';
  * changed), if it still shows.
  */
 export type ToWebview =
-  | { type: 'show'; model: GraphModel; selection: Selection }
+  | { type: 'show'; model: GraphModel; selection: Selection; insAndOuts: InsAndOuts }
   | { type: 'selection'; selection: Selection }
   | { type: 'tooLarge'; nodes: number; limit: number; hasFocus: boolean }
   | ({ type: 'export' } & ExportRequest)
@@ -125,8 +125,10 @@ export function parseSavedGraph(data: unknown): SavedGraph | undefined {
 /** A message for the webview, or undefined for anything malformed. */
 export function parseToWebview(data: unknown): ToWebview | undefined {
   if (!isRecord(data)) return undefined;
-  if (data['type'] === 'show' && isModel(data['model']) && isSelection(data['selection']))
-    return { type: 'show', model: data['model'], selection: data['selection'] };
+  if (data['type'] === 'show' && isModel(data['model']) && isSelection(data['selection'])) {
+    const insAndOuts = isInsAndOuts(data['insAndOuts']) ? data['insAndOuts'] : 'grouped';
+    return { type: 'show', model: data['model'], selection: data['selection'], insAndOuts };
+  }
   if (data['type'] === 'selection' && isSelection(data['selection']))
     return { type: 'selection', selection: data['selection'] };
   if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit'])) {

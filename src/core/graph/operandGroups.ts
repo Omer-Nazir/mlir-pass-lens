@@ -29,6 +29,20 @@ export function operandGroups(graph: SsaGraph, op: Op): OperandGroups | undefine
 }
 
 /**
+ * How fixed the places of an op's operand lines are in the graph: `ins` left
+ * of a tick and `outs` right of it, each in operand order (`ordered`) or in
+ * the order that crosses fewest lines (`grouped`); or wherever crosses fewest
+ * lines, with no tick (`free`).
+ */
+export type InsAndOuts = 'ordered' | 'grouped' | 'free';
+
+export const INS_AND_OUTS: readonly InsAndOuts[] = ['ordered', 'grouped', 'free'];
+
+export function isInsAndOuts(value: unknown): value is InsAndOuts {
+  return INS_AND_OUTS.some((mode) => mode === value);
+}
+
+/**
  * For a region argument that stands for an operand in an `ins(…)` or
  * `outs(…)` group (`%in`, `%out` of a `linalg.generic`), that group.
  */

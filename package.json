@@ -1336,6 +1336,21 @@
             ]
           },
           "description": "Ops that wrap another by name, which the graph labels by that name (%1 = \"onnx.Relu\" for %1 = torch.operator \"onnx.Relu\"(%0)), each with the attribute holding the name in the generic form. Add an op with its attribute; set an op to null to label it by its own name again."
+        },
+        "mlirPassLens.graph.insAndOuts": {
+          "type": "string",
+          "enum": [
+            "ordered",
+            "grouped",
+            "free"
+          ],
+          "enumDescriptions": [
+            "The ins lines end left of a tick on the op's top edge and the outs lines right of it, each in operand order.",
+            "The ins lines end left of the tick and the outs lines right of it, each group in the order that crosses fewest lines.",
+            "No tick: the lines end where they cross fewest others. The op's hover still names its ins and outs."
+          ],
+          "default": "grouped",
+          "description": "Where the lines into an op with ins(…) and outs(…), such as linalg.generic, end in the graph."
         }
       }
     },
