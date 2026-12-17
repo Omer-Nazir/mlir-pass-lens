@@ -6,6 +6,7 @@ import type {
   GraphModel,
   GraphNode,
 } from '../core/graph/graphModel';
+import type { InsAndOuts } from '../core/graph/operandGroups';
 import { branchesOf, isNear, type Trunk } from './branches';
 import { type Cell, type CellContents, type CellPlans, type CellRow, cellPlans } from './cells';
 import { type Detour, type Frame, frameOf } from './detours';
@@ -279,6 +280,38 @@ export async function layoutGraph(
   model: GraphModel,
   size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
   elk: Pick<ELK, 'layout'>,
+  frame?: (
+    node: GraphNode | ContextBox | Section,
+    names: readonly string[],
+    loose: readonly string[],
+  ) => RegionFrame,
+  nameSize?: (name: string) => { width: number; height: number },
+  cellsOf?: CellPlans,
+  insAndOuts: InsAndOuts = 'ordered',
+): Promise<Layout> {
+  const once = (places: Places) => layOutOnce(model, size, elk, frame, nameSize, cellsOf, places);
+  if (insAndOuts !== 'grouped') return (await once({ kind: insAndOuts })).layout;
+  // ELK orders an op's lines only when their places are free: it orders them first, and
+  // that order is kept in each group.
+  const free = await once({ kind: 'probe' });
+  if (free.order.size === 0) return free.layout;
+  return (await once({ kind: 'ordered', order: free.order })).layout;
+}
+
+/**
+ * Where the lines into an op with `ins` and `outs` end: in their groups, in
+ * operand order or in `order` (values by op); anywhere ELK puts them, with
+ * the groups' room kept, to learn that order (`probe`); or with no groups.
+ */
+type Places =
+  | { kind: 'ordered'; order?: ReadonlyMap<string, readonly string[]> }
+  | { kind: 'probe' }
+  | { kind: 'free' };
+
+async function layOutOnce(
+  model: GraphModel,
+  size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
+  elk: Pick<ELK, 'layout'>,
   frame: (
     node: GraphNode | ContextBox | Section,
     names: readonly string[],
@@ -292,7 +325,8 @@ export async function layoutGraph(
   /** A value's name: ELK keeps room for it beside its line. */
   nameSize: (name: string) => { width: number; height: number } = () => ({ width: 0, height: 0 }),
   cellsOf: CellPlans = PLAIN_CELLS,
-): Promise<Layout> {
+  places: Places = { kind: 'ordered' },
+): Promise<{ layout: Layout; order: Map<string, string[]> }> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   /** The ops that are only boxes. */
   const contexts = new Map(model.boxes.map((b) => [b.id, b]));
@@ -461,15 +495,23 @@ export async function layoutGraph(
   const tops = new Map<string, { row: CellRow; ends: Map<string, number[]> }>();
   const grouped = (node: GraphNode, width: number): void => {
     const groups = node.operandGroups;
-    if (!groups) return;
+    if (!groups || places.kind === 'free') return;
+    const seen = places.kind === 'ordered' ? places.order?.get(node.id) : undefined;
+    // In the order ELK chose; a value it didn't place keeps its operand's place.
+    const rank = (value: string) => {
+      const k = seen?.indexOf(value) ?? -1;
+      return k === -1 ? Infinity : k;
+    };
+    const ordered = (values: string[]) =>
+      seen ? [...values].sort((a, b) => rank(a) - rank(b)) : values;
     const into = [...new Set(edges.flatMap((e) => (e.target === node.id ? [e.value] : [])))];
     const has = (value: string) => into.includes(value);
     const inGroup = new Set([...groups.ins, ...groups.outs, ...groups.other]);
     // Values in no group (used in its regions) end with the operands in neither.
     const contents: CellContents = {
-      ins: groups.ins.filter(has),
-      outs: groups.outs.filter(has),
-      other: [...groups.other.filter(has), ...into.filter((v) => !inGroup.has(v))],
+      ins: ordered(groups.ins.filter(has)),
+      outs: ordered(groups.outs.filter(has)),
+      other: ordered([...groups.other.filter(has), ...into.filter((v) => !inGroup.has(v))]),
     };
     const row = cellsOf.top(contents, width);
     const ends = new Map<string, number[]>();
@@ -801,7 +843,10 @@ export async function layoutGraph(
           id,
           width,
           height,
-          layoutOptions: { 'elk.portConstraints': 'FIXED_POS', ...NAMED_PORTS },
+          layoutOptions: {
+            'elk.portConstraints': places.kind === 'probe' ? 'FIXED_SIDE' : 'FIXED_POS',
+            ...NAMED_PORTS,
+          },
           ports: [
             ...ends.map(({ id: port, x }) => ({ id: port, x, y: 0, ...north })),
             ...passing.map((p, k) => ({
@@ -957,7 +1002,7 @@ export async function layoutGraph(
     const at = boxes.get(stripNode(id));
     const box = boxes.get(id);
     boxes.delete(stripNode(id));
-    if (at && box) cells.set(id, placedCells(row, at.x, box.y));
+    if (at && box && places.kind !== 'free') cells.set(id, placedCells(row, at.x, box.y));
   }
   // An op's box is inside the room for the lines round it.
   const detours: Detour[] = [];
@@ -1194,7 +1239,17 @@ export async function layoutGraph(
     points.splice(after, 0, { x: points[after]!.x, y: last.y });
     return { points, branch: after <= branch ? branch + 1 : branch, leaves: after };
   };
-  return {
+  // The order ELK gave each op's lines, left to right.
+  const order = new Map<string, string[]>();
+  if (places.kind === 'probe')
+    for (const [id, { ends }] of tops) {
+      const x = (value: string) => ports.get(cellPort(id, value))?.x ?? 0;
+      order.set(
+        id,
+        [...ends.keys()].sort((a, b) => x(a) - x(b)),
+      );
+    }
+  const layout: Layout = {
     width: placed.width ?? 0,
     height: placed.height ?? 0,
     boxes,
@@ -1215,6 +1270,7 @@ export async function layoutGraph(
       ...leavingPart(i),
     })),
   };
+  return { layout, order };
 }
 
 /**

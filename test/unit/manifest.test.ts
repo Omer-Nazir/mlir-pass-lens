@@ -273,6 +273,7 @@ describe('settings', () => {
       'mlirPassLens.trace.skipTrivialSources': true,
       'mlirPassLens.diff.stripLocations': true,
       'mlirPassLens.graph.quotedNameOps': Object.fromEntries(BUILT_IN_QUOTED_NAME_OPS),
+      'mlirPassLens.graph.insAndOuts': 'grouped',
     });
     for (const p of Object.values(properties)) expect(p.description).toBeTruthy();
   });

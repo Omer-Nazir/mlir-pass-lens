@@ -149,6 +149,9 @@ flag does.
   `linalg.matmul`, the `ins` lines end left of a short tick on its top edge and
   the `outs` lines right of it. Open, the tick stays on its top edge and the
   lines come straight down to their arguments. Its tooltip names both groups.
+  `mlirPassLens.graph.insAndOuts` sets how fixed those places are: in operand
+  order, in each group in the order that crosses fewest lines (the default), or
+  anywhere, with no tick.
 - Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
   (right-click empty space) bring you back.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
@@ -208,6 +211,7 @@ On macOS, use Cmd for undo and redo.
 | `mlirPassLens.navigation.hideLocations` | Hide `loc(...)` and `#loc` lines in navigation views      |
 | `mlirPassLens.trace.skipTrivialSources` | Ignore constants and function arguments as common sources |
 | `mlirPassLens.graph.quotedNameOps`      | Ops the graph labels by the name they wrap                |
+| `mlirPassLens.graph.insAndOuts`         | Where the lines into an op with `ins` and `outs` end      |
 
 ## Runtime dependency
 
