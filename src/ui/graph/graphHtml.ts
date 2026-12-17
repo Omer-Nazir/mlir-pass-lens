@@ -110,14 +110,24 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
   background: var(--vscode-button-background); color: var(--vscode-button-foreground); font-family: inherit; }
 #size-guard button + button { margin-left: 8px; }
 #size-guard button:hover { background: var(--vscode-button-hoverBackground); }
-#code-panel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 40vh; overflow: auto; z-index: 1;
+#code-panel { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 40vh; flex-direction: column; z-index: 1;
   background: var(--vscode-editor-background); border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
-#code-panel.open { display: block; }
-#code-panel .header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 2px 12px;
+#code-panel.open { display: flex; }
+#code-panel .body { overflow: auto; }
+#code-panel .header { display: flex; flex-shrink: 0; align-items: center; gap: 4px; padding: 2px 4px 2px 12px;
   background: var(--vscode-editorWidget-background); color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); font-size: var(--vscode-font-size); }
-#code-panel .header button { border: none; background: none; color: inherit; font-size: 1.2em; cursor: pointer; padding: 0 6px; }
+#code-panel .title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#code-panel .header button { border: 1px solid transparent; border-radius: 3px; background: none; color: inherit; font-family: inherit; cursor: pointer; padding: 0 6px; }
+#code-panel .header .close { font-size: 1.2em; }
 #code-panel .header button:hover { color: var(--vscode-editor-foreground); }
+#code-panel .header button:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+#code-panel .header button[aria-pressed="true"] { color: var(--vscode-inputOption-activeForeground);
+  background: var(--vscode-inputOption-activeBackground); border-color: var(--vscode-inputOption-activeBorder); }
 #code-panel pre { margin: 0; padding: 6px 12px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); white-space: pre; }
+#code-panel .hint::before { content: attr(data-hint); margin-left: 0.33em; white-space: nowrap;
+  color: var(--vscode-editorInlayHint-foreground); background: var(--vscode-editorInlayHint-background); }
+#code-panel.wrap pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#code-panel.wrap .line { --hang: min(calc((var(--indent) + 4) * 1ch), 40vw); display: block; padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
 #code-panel .aliases { border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground)); color: var(--vscode-descriptionForeground); }
 #code-panel .more { padding: 0 12px 6px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }

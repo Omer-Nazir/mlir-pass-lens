@@ -154,6 +154,9 @@ In the graph:
   which also clears a trace. The navigation view selects the same op.
 - Click the focus again to see only its direct producers and consumers, and
   once more for all of them.
+- When the navigation view isn't visible, clicking a node shows its code below
+  the graph, with the same `← %23` labels on region arguments. _Wrap_ above the
+  code wraps long lines; copied code keeps its lines, and has no labels.
 - Double-click a node to make it the focus.
 - Hover a node to read how many steps before or after the focus it is.
 - The small arrow above a node expands its producers; the one below expands

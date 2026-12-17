@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fingerprintText } from '../../src/core/dump/fingerprint';
 import {
+  columnWithoutLocations,
   hasLocations,
   isLocDefinition,
   locationSpans,
@@ -68,5 +69,17 @@ describe('fingerprintText', () => {
   it('detects real changes', () => {
     expect(fingerprintText('%0 = foo.bar\n')).not.toBe(fingerprintText('%0 = foo.baz\n'));
     expect(fingerprintText('a\nb\n')).not.toBe(fingerprintText('ab\n'));
+  });
+});
+
+describe('columnWithoutLocations', () => {
+  it('moves a column back by the locations before it', () => {
+    const line = '^bb0(%a: f32 loc(#loc1), %b: f32 loc("f":1:1)):';
+    const stripped = stripLocations(line);
+    for (const part of ['^bb0', '%a', ', %b', '%b', '):'])
+      expect(columnWithoutLocations(line, line.indexOf(part))).toBe(stripped.indexOf(part));
+    // Inside a location, or right after it.
+    expect(columnWithoutLocations(line, line.indexOf('#loc1'))).toBe(stripped.indexOf(', %b'));
+    expect(columnWithoutLocations(line, line.length)).toBe(stripped.length);
   });
 });

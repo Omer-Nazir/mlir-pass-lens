@@ -5,6 +5,7 @@ import {
   type ExportBackground,
   type ExportTarget,
   type FromWebview,
+  parseSavedGraph,
   parseToWebview,
   type SavedGraph,
 } from '../core/graph/graphMessages';
@@ -32,6 +33,7 @@ import { boundTooltip, tooltipText, wayTooltip } from './tooltipText';
 
 declare function acquireVsCodeApi(): {
   postMessage(message: FromWebview): void;
+  getState(): unknown;
   setState(state: SavedGraph): void;
 };
 
@@ -40,8 +42,13 @@ const DOUBLE_CLICK_SLOP = 5;
 
 const api = acquireVsCodeApi();
 const elk = new ELK();
-// After a window reload the extension gets this back, and draws the view again.
-api.setState({ view: document.body.dataset['view'] ?? '' });
+const wrapCode = parseSavedGraph(api.getState())?.wrapCode ?? false;
+saveGraph(wrapCode);
+
+/** After a window reload the extension gets this back, and draws the view again. */
+function saveGraph(wrap: boolean): void {
+  api.setState({ view: document.body.dataset['view'] ?? '', wrapCode: wrap });
+}
 
 const svg = document.createElementNS(SVG_NS, 'svg');
 svg.id = 'graph';
@@ -71,7 +78,7 @@ const menu = new NodeMenu(document.body, (message) => {
   if (message.type === 'act') acted = message.id;
   api.postMessage(message);
 });
-const codePanel = new CodePanel(document.body);
+const codePanel = new CodePanel(document.body, wrapCode, saveGraph);
 const panZoom = new PanZoom(svg, layer, (x, y) => {
   const target = document.elementFromPoint(x, y);
   const node = nodeAt(target);

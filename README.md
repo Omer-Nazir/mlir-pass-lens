@@ -120,7 +120,8 @@ flag does.
 - Click a node to select it, double-click to focus it, right-click for more.
   Without the navigation view beside it, the node's code shows below the
   graph, colored as the editor colors MLIR when an MLIR language extension
-  (such as LLVM's) is installed.
+  (such as LLVM's) is installed. Region arguments have the navigation view's
+  hints there (`%in: f32 ← %3`), and _Wrap_ wraps long lines.
 - Click › on an op to open its region inside the graph.
   An open `scf.for` shows how its start, step and end set the loop variable;
   click one to select the value it is set to.
