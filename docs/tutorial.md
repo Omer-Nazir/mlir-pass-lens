@@ -156,6 +156,9 @@ In the graph:
   and its consumers orange, fading with each step.
 - Click a node to see its code: the navigation view's cursor goes to it, or the
   code shows below the graph if the view isn't visible. No colours change.
+- The code below the graph has the same `← %23` labels on region arguments as
+  the navigation view. _Wrap_ above the code wraps long lines; copied code keeps
+  its lines, and has no labels.
 - Double-click a node to _Probe_ it: it turns green, its direct producers blue
   and its direct consumers orange, in the navigation view too. The focus keeps a
   green outline. It stays probed while you click other nodes.

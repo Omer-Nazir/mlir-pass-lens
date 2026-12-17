@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseFromWebview, parseToWebview } from '../../src/core/graph/graphMessages';
+import {
+  parseFromWebview,
+  parseSavedGraph,
+  parseToWebview,
+} from '../../src/core/graph/graphMessages';
 import type { GraphModel } from '../../src/core/graph/graphModel';
 
 const MODEL: GraphModel = {
@@ -234,11 +238,14 @@ describe('graph messages', () => {
   });
 
   it('accepts code to show or none, and nothing malformed', () => {
-    const code = { id: 'op:1', code: '%0 = arith.negf %a : f32', omitted: 0, aliases: '' };
+    const hints = [{ line: 0, column: 4, text: '← %3' }];
+    const code = { id: 'op:1', code: '%0 = arith.negf %a : f32', hints, omitted: 0, aliases: '' };
     expect(parseToWebview({ type: 'code', code })).toEqual({ type: 'code', code });
     expect(parseToWebview({ type: 'code' })).toEqual({ type: 'code', code: undefined });
     expect(parseToWebview({ type: 'code', code: { ...code, omitted: -1 } })).toBeUndefined();
     expect(parseToWebview({ type: 'code', code: 'text' })).toBeUndefined();
+    for (const broken of [undefined, [{ line: 0, column: -1, text: '' }], [{ line: 0, column: 0 }]])
+      expect(parseToWebview({ type: 'code', code: { ...code, hints: broken } })).toBeUndefined();
   });
 
   const COLORS = {
@@ -247,7 +254,7 @@ describe('graph messages', () => {
   };
 
   it('accepts code with its colours, and shows it plain when they are malformed', () => {
-    const code = { id: 'op:1', code: '%0', omitted: 0, aliases: '' };
+    const code = { id: 'op:1', code: '%0', hints: [], omitted: 0, aliases: '' };
     expect(parseToWebview({ type: 'code', code, colors: COLORS })).toEqual({
       type: 'code',
       code,
@@ -265,5 +272,17 @@ describe('graph messages', () => {
     });
     expect(parseToWebview({ type: 'recolor', id: 'op:1', colors: {} })).toBeUndefined();
     expect(parseToWebview({ type: 'recolor', colors: COLORS })).toBeUndefined();
+  });
+});
+
+describe('parseSavedGraph', () => {
+  it('keeps the view and whether code wraps, which it does not unless saved so', () => {
+    expect(parseSavedGraph({ view: 'nav:/1', wrapCode: true })).toEqual({
+      view: 'nav:/1',
+      wrapCode: true,
+    });
+    expect(parseSavedGraph({ view: 'nav:/1' })).toEqual({ view: 'nav:/1', wrapCode: false });
+    expect(parseSavedGraph({ wrapCode: true })).toBeUndefined();
+    expect(parseSavedGraph(undefined)).toBeUndefined();
   });
 });

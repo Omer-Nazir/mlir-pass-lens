@@ -167,6 +167,7 @@ export class GraphPanel implements vscode.Disposable {
     }
     const node = visibleNodes(this.view.graph, this.view.state).get(id);
     const code = node && nodeCode(this.view.graph, id, node);
+    if (code && !hintsEnabled(this.view.uri)) code.hints = [];
     const colors = code && (await this.codeColors(code));
     if (request !== this.codeRequest) return;
     this.code = code;
@@ -302,6 +303,14 @@ export class GraphPanel implements vscode.Disposable {
   dispose(): void {
     this.panel.dispose();
   }
+}
+
+/** Whether the navigation view has hints when no key is held: the graph's code follows it. */
+function hintsEnabled(view: vscode.Uri): boolean {
+  const enabled = vscode.workspace
+    .getConfiguration('editor', { uri: view, languageId: 'mlir' })
+    .get<string>('inlayHints.enabled');
+  return enabled !== 'off' && enabled !== 'offUnlessPressed';
 }
 
 /** After the view's own tab label. */

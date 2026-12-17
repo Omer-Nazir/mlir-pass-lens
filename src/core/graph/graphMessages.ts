@@ -14,6 +14,7 @@ import type {
   TypedName,
 } from './graphModel';
 import { isStyledText, type StyledText } from '../highlight/styledText';
+import type { CodeHint } from './codeHints';
 import type { NodeCode } from './nodeCode';
 
 /** What a node's menu can do; each is the navigation view action of that name. */
@@ -103,14 +104,18 @@ export type FromWebview =
   | ({ type: 'exported'; data: string } & ExportRequest)
   | ({ type: 'exportFailed'; reason: string } & ExportRequest);
 
-/** What the page has VS Code keep over a window reload: the URI of the view it draws. */
+/**
+ * What the page has VS Code keep while its tab is hidden and over a window
+ * reload: the URI of the view it draws, and whether its code panel wraps long lines.
+ */
 export interface SavedGraph {
   view: string;
+  wrapCode: boolean;
 }
 
 export function parseSavedGraph(data: unknown): SavedGraph | undefined {
   return isRecord(data) && typeof data['view'] === 'string' && data['view'] !== ''
-    ? { view: data['view'] }
+    ? { view: data['view'], wrapCode: data['wrapCode'] === true }
     : undefined;
 }
 
@@ -355,9 +360,15 @@ function isNodeCode(v: unknown): v is NodeCode {
     isRecord(v) &&
     typeof v['id'] === 'string' &&
     typeof v['code'] === 'string' &&
+    Array.isArray(v['hints']) &&
+    v['hints'].every(isCodeHint) &&
     isCount(v['omitted']) &&
     typeof v['aliases'] === 'string'
   );
+}
+
+function isCodeHint(v: unknown): v is CodeHint {
+  return isRecord(v) && isCount(v['line']) && isCount(v['column']) && typeof v['text'] === 'string';
 }
 
 function isCodeColors(v: unknown): v is CodeColors {

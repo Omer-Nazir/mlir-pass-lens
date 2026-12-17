@@ -41,6 +41,16 @@ export function stripLocations(line: string): string {
   return out + line.slice(copied);
 }
 
+/** Where a line's column is once its locations are removed; in a location, where that was. */
+export function columnWithoutLocations(line: string, column: number): number {
+  let removed = 0;
+  for (const { start, end } of locationSpans(line)) {
+    if (start >= column) break;
+    removed += Math.min(end, column) - start;
+  }
+  return column - removed;
+}
+
 /** Index of the `)` matching the `(` at `open`, skipping string literals; -1 if none. */
 export function matchingParen(line: string, open: number): number {
   let depth = 0;

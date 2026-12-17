@@ -115,6 +115,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - _Center on Focus_ and _Center on Graph_, in the right-click menu of the graph's
   empty space, bring back the focus or the whole graph after panning or zooming
   ([#68](https://github.com/omernazir-10xe/mlir-pass-lens/issues/68)).
+- The code shown below the graph has the navigation view's hints on region
+  arguments: `%in: f32 ← %x`. They are not part of copied code, and follow the
+  `editor.inlayHints.enabled` setting
+  ([#86](https://github.com/omernazir-10xe/mlir-pass-lens/issues/86)).
+- _Wrap_, above the code shown below the graph, wraps its long lines. It is off
+  until clicked, and the graph's tab remembers it
+  ([#86](https://github.com/omernazir-10xe/mlir-pass-lens/issues/86)).
 
 ### Changed
 
