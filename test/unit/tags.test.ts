@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { graphModel } from '../../src/core/graph/graphModel';
 import { focusOfTarget, hideNode, resetView, type Target } from '../../src/core/nav/actions';
 import { type Node, nodeKey, nodeOfValue } from '../../src/core/nav/dataflow';
 import { initialState, type NavState, sameState } from '../../src/core/nav/navState';
@@ -77,6 +78,16 @@ describe('tags on a view', () => {
     const tagged = addTags(start, op('%m'), ['input']);
     expect(tagsOf(hideNode(graph, tagged, target(op('%m'))), op('%m'))).toEqual(['input']);
     expect(tagsOf(resetView(graph, tagged), op('%m'))).toEqual(['input']);
+  });
+});
+
+describe('tags in the graph', () => {
+  it('go to the node they are on, in their order; other nodes have none', () => {
+    const tagged = addTags(start, op('%next'), ['check', 'bug 12']);
+    const nodes = graphModel(graph, tagged).nodes;
+    const next = nodes.find((n) => n.id === nodeKey(op('%next')))!;
+    expect(next.tags).toEqual(['check', 'bug 12']);
+    expect(nodes.filter((n) => n.tags.length > 0)).toEqual([next]);
   });
 });
 
