@@ -26,6 +26,10 @@ You can also right-click a file in the Explorer, or use _Open Recent Dump…_.
 A large dump takes a few seconds: a bar moves at the top of the view until its
 passes are listed.
 
+To compare two compiles, open the second dump too, from the `…` menu in the view's
+title bar. Each dump then has its own header in the pass list, with buttons to
+reload and close it. The filter and the grouping apply to all of them.
+
 ![The MLIR Pass Lens view with no dump loaded](images/open-dump.png)
 
 ## 3. Find a pass
@@ -55,9 +59,9 @@ pass wrapping each matmul and its bias-add into a `flow.dispatch.region`.
 
 Also in the right-click menu: _Diff Before / After_ (for dumps printed with
 `--mlir-print-ir-before-all`), and _Select for Compare_ then _Compare with
-Selected_ for any two passes. With `--mlir-print-debuginfo`, the toggle in the
-diff's title bar strips `loc(...)` so renumbered locations don't show as
-changes.
+Selected_ for any two passes, also from two open dumps. With
+`--mlir-print-debuginfo`, the toggle in the diff's title bar strips `loc(...)`
+so renumbered locations don't show as changes.
 
 ## 5. Follow a value
 

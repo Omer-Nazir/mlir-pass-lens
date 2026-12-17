@@ -100,9 +100,14 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   `mlirPassLens.modifiedLabel`
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 - While a dump loads, the pass list shows a progress bar, and after half a second
-  a notification names the file or folder. Both stay until the passes are listed.
-  Opening another dump meanwhile stops the first load
+  a notification names the file or folder. Both stay until the passes are listed
   ([#95](https://github.com/omernazir-10xe/mlir-pass-lens/issues/95)).
+- Several dump files and folders can be open in the pass list at once. Each has a
+  header with its passes below it, and _Reload_ and _Close Dump_ on the header act
+  on that one. Opening another dump no longer replaces the first; the pass list's
+  `…` menu has _Open Dump File…_, _Open Dump Folder…_ and _Open Recent Dump…_ for it.
+  _Compare Selected_ also works on passes of two dumps
+  ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
 
 ### Changed
 
@@ -170,6 +175,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - In the graph, a value used several times inside an open region goes to it as
   one line, not one for each use
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- _Close Dump_ also closes the navigation views made from the dump
+  ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
+- The breadcrumbs of a pass's IR start with the dump it is from
+  ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
 
 ### Fixed
 

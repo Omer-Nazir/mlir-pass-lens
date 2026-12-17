@@ -18,8 +18,8 @@ export interface ExtensionApi {
 export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const session = new Session();
   const recent = new RecentDumps(context.globalState, context.workspaceState, session);
-  const passList = new PassListView(session, context.extensionUri, recent);
   const navigation = new Navigation(session, context.workspaceState);
+  const passList = new PassListView(session, context.extensionUri, recent, navigation);
   const strip = new StripLocations();
   const documents = new DumpDocumentProvider(session, strip);
   const graphs = new GraphPanels(navigation, context.extensionUri);
