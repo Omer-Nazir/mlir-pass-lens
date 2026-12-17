@@ -14,7 +14,7 @@ file:
 iree-compile scripts/models/mlp.mlir -o mlp.vmfb --iree-hal-target-device=local --iree-hal-local-target-device-backends=llvm-cpu --iree-llvmcpu-target-cpu=generic --mlir-print-ir-after-all --mlir-disable-threading 2> mlp.after.mlir
 ```
 
-`mlp.after.mlir` holds about 950 passes. For your own dumps, the flags guide
+`mlp.after.mlir` holds about 900 passes. For your own dumps, the flags guide
 (_Show Dump Flags_ in the Command Palette) lists the flags that make the
 best dumps.
 
