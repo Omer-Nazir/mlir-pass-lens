@@ -498,7 +498,9 @@ export async function layoutGraph(
     for (const [value, list] of values) {
       const isPassed = list.length > 1 && edges[list[0]!]!.operand !== undefined;
       const isResult = isOneOfSeveral(id, value) && list.some((i) => edges[i]!.kind !== 'memory');
-      if (list.length < 2 && !isResult) continue;
+      // An op with `ins` and `outs` has its ports fixed, and ELK puts a line without a port of
+      // its own at the corner: here each value leaves through one, spread as on any other op.
+      if (list.length < 2 && !isResult && !node.operandGroups) continue;
       const port = passPort(id, value);
       const name = isPassed || isResult ? value : undefined;
       passPorts.set(id, [...(passPorts.get(id) ?? []), { id: port, name }]);

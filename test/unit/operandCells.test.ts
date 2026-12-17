@@ -88,6 +88,17 @@ describe('the ins and outs of an op', () => {
     expect([cst, e].map((p) => groupAt(layout, fill, p.x))).toEqual(['ins', 'outs']);
   });
 
+  it("starts a grouped op's only line at the middle of its bottom, as on any other op", async () => {
+    const graph = read('named.mlir');
+    const { layout, id } = await drawn(graph);
+    for (const label of ['%cst = arith.constant', '%f = linalg.fill', '%mm = linalg.matmul']) {
+      const box = layout.boxes.get(id(label))!;
+      const out = layout.edges.filter((e) => e.source === id(label));
+      expect(out).toHaveLength(1);
+      expect(out[0]!.points[0]).toEqual({ x: box.x + box.width / 2, y: box.y + box.height });
+    }
+  });
+
   it('gives an empty group a little room, so its tick is near the end', async () => {
     const graph = buildGraph(
       [
