@@ -7,14 +7,21 @@ import {
   expandRegions,
   hideNode,
   openRegion,
+  pinNode,
   wholeGraph,
 } from '../../src/core/nav/actions';
 import { type Node, nodeOfValue } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
-import { layoutGraph } from '../../src/webview/layout';
-import { junctionNameSize, NAME_GAP, nodeSize, regionFrame } from '../../src/webview/sizes';
+import { layoutGraph, type StripName } from '../../src/webview/layout';
+import {
+  junctionNameSize,
+  NAME_GAP,
+  nameStarts,
+  nodeSize,
+  regionFrame,
+} from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
 
 const TEXT = [
@@ -768,6 +775,67 @@ describe('layoutGraph', () => {
     ]);
   });
 
+  describe('arguments nothing uses', () => {
+    const graph = buildGraph(
+      [
+        'func.func @f(%x: f32, %w: f32, %unused: f32, %other: f32, %last: f32) -> f32 {',
+        '  %0 = arith.mulf %x, %w : f32',
+        '  return %0 : f32',
+        '}',
+      ].join('\n'),
+    );
+    const metrics = { measure: (text: string) => text.length * 8.4, lineHeight: 18 };
+    const argument = (name: string) => ({
+      node: nodeOfValue(graph.values.find((v) => v.name === name)!),
+      value: undefined,
+      operand: undefined,
+    });
+    const whole = (column?: number) =>
+      wholeGraph(
+        graph,
+        initialState(graph, column === undefined ? undefined : focusAt(graph, 0, column)),
+      );
+    async function strip(state: NavState) {
+      const model = graphModel(graph, state);
+      const layout = await layoutGraph(
+        model,
+        (node, loopVariable) => nodeSize(node, metrics, loopVariable),
+        new ELK(),
+        (node, names, loose) => regionFrame(node, metrics, names, loose),
+      );
+      const [[id, names]] = [...layout.strips] as [[string, StripName[]]];
+      const box = layout.boxes.get(id)!;
+      const starts = nameStarts(names, [], box.x, metrics);
+      const placed = names
+        .map(({ name }, i) => ({ name, from: starts[i]!, to: starts[i]! + metrics.measure(name) }))
+        .sort((a, b) => a.from - b.from);
+      for (const { name, from, to } of placed) {
+        expect(from, name).toBeGreaterThan(box.x);
+        expect(to, name).toBeLessThan(box.x + box.width);
+      }
+      placed.slice(1).forEach((p, i) => expect(p.from).toBeGreaterThan(placed[i]!.to));
+      return names.map((n) => n.name);
+    }
+
+    it('are not named', async () => {
+      expect(await strip(whole())).toEqual(['%x', '%w']);
+    });
+
+    it('are named, inside the box, when in focus or pinned', async () => {
+      const focused = whole('func.func @f(%x: f32, %w: f32, %'.length);
+      expect(focused.focus?.value?.name).toBe('%unused');
+      expect(await strip(focused)).toEqual(['%x', '%w', '%unused']);
+      const pinned = pinNode(graph, pinNode(graph, focused, argument('%other')), argument('%last'));
+      expect(await strip(pinned)).toEqual(['%x', '%w', '%unused', '%other', '%last']);
+      // With nothing else in the box, too.
+      const alone = ['%x', '%w'].reduce(
+        (state, name) => hideNode(graph, state, argument(name)),
+        pinned,
+      );
+      expect(await strip(alone)).toEqual(['%unused', '%other', '%last']);
+    });
+  });
+
   it.each([7.8, 8.4, 9.6, 10.2])(
     'overlaps no two names in a strip, with characters %f px wide',
     async (charWidth) => {
@@ -779,7 +847,7 @@ describe('layoutGraph', () => {
         model,
         (node, loopVariable) => nodeSize(node, metrics, loopVariable),
         new ELK(),
-        (node, names) => regionFrame(node, metrics, names),
+        (node, names, loose) => regionFrame(node, metrics, names, loose),
         (name) => junctionNameSize(name, metrics),
       );
       const boxes = new Set([...layout.strips.keys(), ...layout.bounds.map((b) => b.box)]);

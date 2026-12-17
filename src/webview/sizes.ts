@@ -1,5 +1,5 @@
 import type { GraphNode } from '../core/graph/graphModel';
-import type { RegionFrame, Section } from './layout';
+import type { BoundName, RegionFrame, Section, StripName } from './layout';
 
 /** Text metrics of the editor font, which node boxes are sized in. */
 export interface Metrics {
@@ -51,25 +51,55 @@ export function nodeSize(
  * A region box's header (the node's own line) and, if it has names to show
  * (its arguments, a loop's start, step and end), the strip for them, with the
  * lines into the box far enough apart for the widest name to fit beside its
- * line. A section's header is its name, kept clear of the lines into it;
- * without a name it has none.
+ * line, and room after them for the names without a line (`loose`). A
+ * section's header is its name, kept clear of the lines into it; without a
+ * name it has none.
  */
 export function regionFrame(
   node: GraphNode | Section,
   metrics: Metrics,
   names: readonly string[] = [],
+  loose: readonly string[] = [],
 ): RegionFrame {
   const { width, height } = headerSize(node, metrics);
   const label = 'owner' in node && width > 0 ? width : 0;
   if (names.length === 0) return { header: height, label, minWidth: width, strip: 0, portGap: 0 };
   const widest = Math.max(...names.map((name) => metrics.measure(name)));
+  const looseWidth = Math.ceil(loose.reduce((sum, name) => sum + looseRoom(name, metrics), 0));
   return {
     header: height,
     label,
-    minWidth: width,
+    minWidth: Math.max(width, PAD_X + looseWidth),
     strip: stripHeight(metrics),
     portGap: Math.ceil(widest + 3 * NAME_GAP),
+    loose: looseWidth,
   };
+}
+
+/** The room a name without a line takes in a strip, and the gap after it. */
+function looseRoom(name: string, metrics: Metrics): number {
+  return metrics.measure(name) + 2 * NAME_GAP;
+}
+
+/**
+ * Where each argument's name starts in the strip of a box at `left`: beside
+ * its line, or without one after the last name that has one.
+ */
+export function nameStarts(
+  names: readonly StripName[],
+  bounds: readonly BoundName[],
+  left: number,
+  metrics: Metrics,
+): number[] {
+  let next = left + PAD_X;
+  for (const { name, x } of [...names, ...bounds.map((b) => ({ name: b.role, x: b.x }))])
+    if (x !== undefined) next = Math.max(next, x + metrics.measure(name) + 3 * NAME_GAP);
+  return names.map(({ name, x }) => {
+    if (x !== undefined) return x + NAME_GAP;
+    const start = next;
+    next += looseRoom(name, metrics);
+    return start;
+  });
 }
 
 /** A region box's header: its node's line; a section's: its name, if it has one. */

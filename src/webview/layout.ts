@@ -101,7 +101,7 @@ export interface Section {
 /**
  * An argument named in its region's strip: beside the line that carries
  * its value (`x`, where the line crosses the box's top), or, with no line,
- * after the others.
+ * after the others. One with no line is named only when it is the focus or pinned.
  */
 export interface StripName {
   id: string;
@@ -122,6 +122,8 @@ export interface RegionFrame {
   strip: number;
   /** Least room between two lines crossing the box's top: an argument's name fits beside its line. */
   portGap: number;
+  /** Room on the right for the names without a line, after the last line's name. */
+  loose?: number;
 }
 
 /** Least room between two nodes side by side. */
@@ -173,13 +175,18 @@ const passPort = (id: string, operand: string) => `${id}:pass:${operand}`;
  * that other shown nodes name as their parent is a region box around them:
  * its body's values leave through a port at its bottom, from which its
  * users are reached. `size` is told of a loop's variable that its bounds
- * join into; `frame` gets the names in the box's strip.
+ * join into; `frame` gets the names in the box's strip, then those of them
+ * without a line.
  */
 export async function layoutGraph(
   model: GraphModel,
   size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
   elk: Pick<ELK, 'layout'>,
-  frame: (node: GraphNode | Section, names: readonly string[]) => RegionFrame = (node) => ({
+  frame: (
+    node: GraphNode | Section,
+    names: readonly string[],
+    loose: readonly string[],
+  ) => RegionFrame = (node) => ({
     header: 0,
     minWidth: 'owner' in node ? 0 : size(node, false).width,
     strip: 0,
@@ -263,6 +270,9 @@ export async function layoutGraph(
         )
       ),
   );
+  const lined = new Set(edges.flatMap((e) => [e.source, e.target]));
+  /** Whether a strip names an argument: nothing shown uses one without a line. */
+  const isNamed = (node: GraphNode) => lined.has(node.id) || node.focus || node.pinned;
   // A terminator passing one value two ways (out to the result, and back round the loop
   // or on into a while loop's body) sends it out through one port: ELK runs its edges
   // together from there, and says where they split.
@@ -398,11 +408,14 @@ export async function layoutGraph(
           : {}),
       };
     const inside = children.get(id) ?? [];
+    const args = inside.filter((c) => argBox(c) !== undefined).map((c) => byId.get(c)!);
+    const loose = args.filter((a) => isNamed(a) && !lined.has(a.id)).map((a) => a.label);
     const names = [
-      ...inside.flatMap((c) => (argBox(c) !== undefined ? [byId.get(c)!.label] : [])),
+      ...args.filter(isNamed).map((a) => a.label),
       ...edges.flatMap((e) => (e.bound && e.target === id ? [e.bound.role] : [])),
     ];
-    const { header, label = 0, minWidth, strip, portGap } = frame(node ?? sections.get(id)!, names);
+    const framed = frame(node ?? sections.get(id)!, names, loose);
+    const { header, label = 0, minWidth, strip, portGap } = framed;
     const drawn = inside.filter((c) => argBox(c) === undefined);
     // ELK (0.11.1) places lines in groups, and keeps two groups only `nodeNode` apart, also
     // where ports meet: it has to be as wide as `portPort`. The nodes inside keep their own gap.
@@ -414,7 +427,7 @@ export async function layoutGraph(
       id,
       layoutOptions: {
         ...OPTIONS,
-        'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap)}]`,
+        'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
         'elk.portConstraints': 'FIXED_SIDE',
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minimum.join(', ')})`,
@@ -488,7 +501,7 @@ export async function layoutGraph(
   const strips = new Map<string, StripName[]>();
   for (const node of model.nodes) {
     const box = argBox(node.id);
-    if (box === undefined) continue;
+    if (box === undefined || !isNamed(node)) continue;
     const at = ports.get(argPort(box, node.id));
     const names = strips.get(box) ?? [];
     names.push({
