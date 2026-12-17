@@ -23,6 +23,12 @@ best dumps.
 Click the MLIR Pass Lens icon in the activity bar, then _Open Dump File…_.
 _Open Dump Folder…_ opens a folder written by `--mlir-print-ir-tree-dir`.
 You can also right-click a file in the Explorer, or use _Open Recent Dump…_.
+A large dump takes a few seconds: a bar moves at the top of the view until its
+passes are listed.
+
+To compare two compiles, open the second dump too, from the `…` menu in the view's
+title bar. Each dump then has its own header in the pass list, with buttons to
+reload and close it. The filter and the grouping apply to all of them.
 
 ![The MLIR Pass Lens view with no dump loaded](images/open-dump.png)
 
@@ -53,9 +59,9 @@ pass wrapping each matmul and its bias-add into a `flow.dispatch.region`.
 
 Also in the right-click menu: _Diff Before / After_ (for dumps printed with
 `--mlir-print-ir-before-all`), and _Select for Compare_ then _Compare with
-Selected_ for any two passes. With `--mlir-print-debuginfo`, the toggle in the
-diff's title bar strips `loc(...)` so renumbered locations don't show as
-changes.
+Selected_ for any two passes, also from two open dumps. With
+`--mlir-print-debuginfo`, the toggle in the diff's title bar strips `loc(...)`
+so renumbered locations don't show as changes.
 
 ## 5. Follow a value
 
@@ -159,9 +165,17 @@ In the graph:
   again for all of them.
 - Middle-click a node to make it the focus.
 - Hover a node to read how many steps before or after the focus it is.
+- Each result of an op leaves it as one line, which branches to its uses: a dot
+  shows where. An op with several results has a line for each one used, with its
+  name beside it (`%r#0`, `%r#1`).
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
+- When an argument of a region is shown, it sits on the box of the op that owns
+  the region, with the region's other shown ops inside. If that op isn't in the
+  view itself, its box has no chevron and a dimmed name. It is only there to show
+  where the argument belongs: you can't select it, and it goes when the argument
+  does.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click,
   double-click, middle-click or right-click it as you would that value's node.

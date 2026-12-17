@@ -1,5 +1,5 @@
 import type { BadgeWay } from '../core/nav/actions';
-import type { GraphNode } from '../core/graph/graphModel';
+import type { ContextBox, GraphNode } from '../core/graph/graphModel';
 import { badgeText } from '../ui/nav/badgeText';
 import type { BoundName } from './layout';
 
@@ -12,11 +12,22 @@ const GROUPED = 'One of the ops the focus became in this pass';
 export function tooltipText(
   node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned' | 'grouped'>,
 ): string {
-  const types = node.types.flatMap((t) => (t.type ? [`${t.name} : ${t.type}`] : []));
   const first = [standing(node), node.grouped ? GROUPED : '', node.pinned ? 'Pinned' : '']
     .filter(Boolean)
     .join('\n');
-  return [first, node.summary, types.join('\n')].filter(Boolean).join('\n\n');
+  return [first, aboutOp(node)].filter(Boolean).join('\n\n');
+}
+
+const CONTEXT = 'Not shown itself: this box says which op the arguments in it belong to';
+
+/** The tooltip of a box that is no node. */
+export function contextTooltip(box: Pick<ContextBox, 'summary' | 'types'>): string {
+  return `${CONTEXT}\n\n${aboutOp(box)}`;
+}
+
+function aboutOp({ summary, types }: Pick<GraphNode, 'summary' | 'types'>): string {
+  const typed = types.flatMap((t) => (t.type ? [`${t.name} : ${t.type}`] : []));
+  return [summary, typed.join('\n')].filter(Boolean).join('\n\n');
 }
 
 /**

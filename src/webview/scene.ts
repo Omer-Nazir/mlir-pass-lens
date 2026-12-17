@@ -1,15 +1,13 @@
-import type { EdgeKind, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
-import type { Detour } from './detours';
 import type {
-  BoundName,
-  Box,
-  Junction,
-  Layout,
-  Point,
-  RegionFrame,
-  Section,
-  StripName,
-} from './layout';
+  ContextBox,
+  EdgeKind,
+  GraphEdge,
+  GraphModel,
+  GraphNode,
+} from '../core/graph/graphModel';
+import { trunkKind } from './branches';
+import type { Detour } from './detours';
+import type { BoundName, Box, Layout, Point, RegionFrame, Section, StripName } from './layout';
 import {
   CHEVRON,
   chevronRoom,
@@ -17,6 +15,7 @@ import {
   type Metrics,
   NAME_GAP,
   nameStarts,
+  type NodeLine,
   nodeSize,
   PAD_X,
   PIN,
@@ -70,9 +69,10 @@ export function drawScene(
   const regions = document.createElementNS(SVG_NS, 'g');
   const stripped = new Set([...layout.strips.keys(), ...layout.bounds.map((b) => b.box)]);
   // Outer boxes first, so inner ones are drawn over them.
-  const outerFirst = model.nodes
-    .filter((n) => layout.regions.has(n.id))
-    .sort((a, b) => depth(model, a) - depth(model, b));
+  const around = new Map([...model.nodes, ...model.boxes].map((n) => [n.id, n.box]));
+  const outerFirst = [...model.nodes.filter((n) => layout.regions.has(n.id)), ...model.boxes].sort(
+    (a, b) => depth(around, a) - depth(around, b),
+  );
   const heads = document.createElementNS(SVG_NS, 'g');
   for (const node of outerFirst) {
     const box = layout.boxes.get(node.id);
@@ -100,7 +100,10 @@ export function drawScene(
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
     const atOutline = grouped.has(edge.target) && edge.kind !== 'exit' && !edge.bound && !edge.open;
     const points = atOutline ? toOutline(edge.points) : edge.points;
+    // What it shares with others is drawn once, as a trunk.
+    const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
+      if (part.length < 2) return;
       const path = document.createElementNS(SVG_NS, 'path');
       path.dataset['index'] = String(index);
       path.dataset['source'] = edge.source;
@@ -118,19 +121,26 @@ export function drawScene(
       edges.append(path);
     };
     const arrow = !edge.open && !through.has(edge.target);
-    if (edge.leaves === undefined) line(points, edge.kind, arrow);
+    if (edge.leaves === undefined) line(own, edge.kind, arrow);
     else {
       // Past a region's ops: an ordinary line until it has the changes made there.
-      line(points.slice(0, edge.leaves + 1), 'use', false);
-      line(points.slice(edge.leaves), edge.kind, arrow);
+      const leaves = Math.max(0, edge.leaves - edge.branch);
+      line(own.slice(0, leaves + 1), 'use', false);
+      line(own.slice(leaves), edge.kind, arrow);
     }
   });
+  for (const { points, edges: of } of layout.trunks) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', pathOf(points));
+    path.setAttribute('class', `edge edge-${trunkKind(of.map((i) => layout.edges[i]!.kind))}`);
+    path.dataset['edges'] = of.join(' ');
+    edges.append(path);
+  }
   for (const detour of layout.detours) edges.append(...drawDetour(detour));
   for (const { at, modified, edges: of } of layout.dots)
     edges.append(junctionDot(at, of, modified));
   for (const { box, text: content, edges: of } of layout.labels)
     edges.append(edgeName(box.x + NAME_GAP, box.y + box.height / 2, content, of));
-  for (const junction of layout.junctions) edges.append(...drawJunction(junction));
   for (const join of layout.joins) if (join.at) edges.append(junctionDot(join.at, join.edges));
   const loopVariables = new Set(layout.joins.map((join) => join.variable));
   const nodes = document.createElementNS(SVG_NS, 'g');
@@ -139,22 +149,22 @@ export function drawScene(
     if (box && !layout.regions.has(node.id))
       nodes.append(drawNode(node, box, loopVariables.has(node.id)));
   }
-  const pinned = new Set(model.nodes.filter((n) => n.pinned).map((n) => n.id));
+  const byId = new Map(model.nodes.map((n) => [n.id, n]));
   for (const id of stripped) {
     const box = layout.boxes.get(id);
-    const owner = layout.sections.get(id) ?? model.nodes.find((n) => n.id === id);
+    const owner = layout.sections.get(id) ?? outerFirst.find((n) => n.id === id);
     if (!box || !owner) continue;
     const names = layout.strips.get(id) ?? [];
     const bounds = layout.bounds.filter((b) => b.box === id);
-    nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics, pinned));
+    nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics, byId));
   }
   layer.replaceChildren(regions, edges, heads, nodes);
 }
 
-/** How many shown region ops enclose a node. */
-function depth(model: GraphModel, node: GraphNode): number {
+/** How many boxes enclose a node, given the box around each. */
+function depth(around: ReadonlyMap<string, string | undefined>, node: { id: string }): number {
   let n = 0;
-  for (let p = node.parent; p !== undefined; n++) p = model.nodes.find((m) => m.id === p)?.parent;
+  for (let box = around.get(node.id); box !== undefined; n++) box = around.get(box);
   return n;
 }
 
@@ -163,17 +173,19 @@ function depth(model: GraphModel, node: GraphNode): number {
  * coloured and moved with it): the outlined box and its strip under the
  * edges, and its header over them, so lines into the box pass under the
  * header instead of through its text. Only the header takes the pointer,
- * so a drag inside the box pans.
+ * so a drag inside the box pans. One that is no node has no chevron and no
+ * arrows, and a click on it is on empty space.
  */
 function drawRegion(
-  node: GraphNode,
+  node: GraphNode | ContextBox,
   box: Box,
   metrics: Metrics,
   args: boolean,
 ): { body: SVGGElement; head: SVGGElement } {
+  const isNode = 'kind' in node;
   const part = (): SVGGElement => {
     const g = document.createElementNS(SVG_NS, 'g');
-    g.setAttribute('class', 'node region');
+    g.setAttribute('class', isNode ? 'node region' : 'node region context');
     g.setAttribute('transform', `translate(${box.x} ${box.y})`);
     g.dataset['id'] = node.id;
     return g;
@@ -186,7 +198,7 @@ function drawRegion(
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
-  if (node.grouped) body.append(groupOutline(box));
+  if (isNode && node.grouped) body.append(groupOutline(box));
   body.append(base, tint);
   if (strip > 0) {
     const band = rect(1, header, box.width - 2, strip);
@@ -201,7 +213,8 @@ function drawRegion(
   coverTint.setAttribute('class', 'tint region-tint head-tint frame');
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  head.append(cover, coverTint, hit, ...lineOf(node, header), ...wayArrows(node, box));
+  head.append(cover, coverTint, hit, ...lineOf(node, header));
+  if (isNode) head.append(...wayArrows(node, arrowsAt(box), box.height));
   return { body, head };
 }
 
@@ -253,18 +266,6 @@ function drawSection(
 /** A junction's dot is this wide; it sits over its edges. */
 const JUNCTION_RADIUS = 3.5;
 
-/**
- * Where a value a terminator passes two ways splits: a dot, and the value's
- * name beside the one line from the terminator to it, where the layout kept
- * room for it. Both are coloured with their edges.
- */
-function drawJunction(junction: Junction): SVGElement[] {
-  const dot = junctionDot(junction.at, junction.edges);
-  const at = junction.name;
-  if (!at) return [dot];
-  return [dot, edgeName(at.x + NAME_GAP, at.y + at.height / 2, junction.operand, junction.edges)];
-}
-
 /** A dot where edges part, or join into a loop's variable; coloured with them. */
 function junctionDot(at: Point, edges: readonly number[], modified = false): SVGCircleElement {
   const dot = document.createElementNS(SVG_NS, 'circle');
@@ -304,7 +305,7 @@ function edgeName(x: number, y: number, content: string, edges: readonly number[
 /**
  * A region's arguments, named in its strip: each beside the line that
  * carries its value, those without one after the rest. Each name stands for
- * its argument's node: it can be clicked, hovered and coloured. A loop's start,
+ * its argument's node: it can be clicked, hovered, coloured and expanded. A loop's start,
  * step and end are named beside their lines too, each standing for the node of
  * the value it is set to.
  */
@@ -314,7 +315,7 @@ function stripNames(
   box: Box,
   frame: Pick<RegionFrame, 'header' | 'strip'>,
   metrics: Metrics,
-  pinned: ReadonlySet<string>,
+  nodes: ReadonlyMap<string, GraphNode>,
 ): SVGElement[] {
   const y = box.y + frame.header + frame.strip / 2;
   const starts = nameStarts(names, bounds, box.x, metrics);
@@ -336,15 +337,17 @@ function stripNames(
   const args = names.map((n, i) => {
     const width = metrics.measure(n.name);
     const x = starts[i]!;
+    const node = nodes.get(n.id)!;
     const g = document.createElementNS(SVG_NS, 'g');
-    g.setAttribute(
-      'class',
-      `node arg${n.used ? '' : ' unused'}${pinned.has(n.id) ? ' pinned' : ''}`,
-    );
+    g.setAttribute('class', `node arg${n.used ? '' : ' unused'}${node.pinned ? ' pinned' : ''}`);
     g.dataset['id'] = n.id;
     const label = text(x, y, n.name);
     label.setAttribute('class', 'arg-name');
-    g.append(hitArea(x, width), label);
+    const arrows = document.createElementNS(SVG_NS, 'g');
+    arrows.setAttribute('transform', `translate(0 ${box.y + frame.header})`);
+    // No larger than they are: they lie over the box's header and what is under the strip.
+    arrows.append(...wayArrows(node, x + width / 2, frame.strip, 1));
+    g.append(hitArea(x, width), label, arrows);
     return g;
   });
   return [...roles, ...args];
@@ -352,15 +355,13 @@ function stripNames(
 
 /**
  * An arrow above a node to expand its producers and one below for its
- * consumers, hollow while that way is expanded (as the navigation view's badges). They sit near the right
- * end, clear of where edges usually meet the node.
+ * consumers, at `x`, hollow while that way is expanded (as the navigation view's badges).
  */
-function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
-  const x = box.width - ARROW_INSET;
+function wayArrows(node: GraphNode, x: number, height: number, reach = ARROW_REACH): SVGGElement[] {
   return node.ways.map((way) => {
     const up = way === 'producers';
     // The tip points away from the node; the base sits on its border.
-    const base = up ? -1 : box.height + 1;
+    const base = up ? -1 : height + 1;
     const tip = up ? base - ARROW_HEIGHT : base + ARROW_HEIGHT;
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute('class', `way${node.expanded.includes(way) ? ' expanded' : ''}`);
@@ -368,10 +369,10 @@ function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
     // Larger than the arrow, and over the node's border: the pointer coming near shows the
     // arrow (hidden, it still takes the pointer) and it is easy to hit.
     const hit = rect(
-      x - ARROW_HALF - ARROW_REACH,
-      Math.min(base, tip) - ARROW_REACH,
-      2 * (ARROW_HALF + ARROW_REACH),
-      ARROW_HEIGHT + 2 * ARROW_REACH,
+      x - ARROW_HALF - reach,
+      Math.min(base, tip) - reach,
+      2 * (ARROW_HALF + reach),
+      ARROW_HEIGHT + 2 * reach,
     );
     hit.setAttribute('class', 'way-hit');
     const arrow = document.createElementNS(SVG_NS, 'path');
@@ -385,8 +386,13 @@ function wayArrows(node: GraphNode, box: Box): SVGGElement[] {
   });
 }
 
+/** Near a box's right end, clear of where edges usually meet it. */
+function arrowsAt(box: Box): number {
+  return box.width - ARROW_INSET;
+}
+
 /** A node's line from `left` on: region chevron, pin, then label. */
-function lineOf(node: GraphNode, height: number, left = PAD_X): SVGElement[] {
+function lineOf(node: NodeLine, height: number, left = PAD_X): SVGElement[] {
   const line: SVGElement[] = [];
   if (node.region) line.push(chevron(node.region, height));
   const afterChevron = left + chevronRoom(node);
@@ -446,7 +452,7 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
   if (node.grouped) g.append(groupOutline(box));
-  g.append(base, tint, ...line, ...wayArrows(node, box));
+  g.append(base, tint, ...line, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
 }
 

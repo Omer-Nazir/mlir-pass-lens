@@ -40,20 +40,30 @@ export interface Frame {
   /** Where each value's line meets the op, from the frame's left: in by name, out by name. */
   into: Map<string, number>;
   out: Map<string, number>;
+  /** The room for the names of its results beside their lines, from the frame's top left. */
+  names: Map<string, Box>;
   /** Places its detours, without their edges, for a frame at `at`. */
   detours: (at: Point) => Omit<Detour, 'node' | 'edges'>[];
 }
 
+/** The values with lines into and out of an op. */
+export interface FrameValues {
+  into: readonly string[];
+  out: readonly string[];
+  /** The memrefs it modifies. */
+  modifies: readonly string[];
+  /** Whether a value out of it has its name beside its line, as a memref always has. */
+  isNamed: (value: string) => boolean;
+}
+
 /**
- * The frame of an op of size `size` with lines in for `into` and out for `out`,
- * that modifies `modifies`. The memrefs are at its ends, so their lines go round
- * without crossing it: one to the right, two one each way.
+ * The frame of an op of size `size` that modifies memrefs. The memrefs are at
+ * its ends, so their lines go round without crossing it: one to the right, two
+ * one each way.
  */
 export function frameOf(
   size: { width: number; height: number },
-  into: readonly string[],
-  out: readonly string[],
-  modifies: readonly string[],
+  { into, out, modifies, isNamed }: FrameValues,
   nameSize: (name: string) => { width: number; height: number },
 ): Frame {
   const lefts = modifies.slice(0, Math.floor(modifies.length / 2));
@@ -64,13 +74,15 @@ export function frameOf(
   // A value going in and one coming out may be one above the other.
   const middle = Array.from({ length: Math.max(ins.length, outs.length) }, (_, i) => i);
   const slots = [...lefts, ...middle, ...rights];
-  // A memref's name goes right of its line, before the next one's.
+  // A name goes right of its line, before the next one.
   const starts: number[] = [];
   let span = 0;
   slots.forEach((slot, i) => {
     starts.push(span);
+    const name =
+      typeof slot === 'string' ? slot : outs.filter(isNamed).find((n) => n === outs[slot]);
     if (i < slots.length - 1)
-      span += typeof slot === 'string' ? Math.max(PORT_GAP, nameSize(slot).width) : PORT_GAP;
+      span += name === undefined ? PORT_GAP : Math.max(PORT_GAP, nameSize(name).width);
   });
   const width = Math.max(size.width, span + 2 * PORT_EDGE);
   const margin = Math.min(width / (2 * slots.length), (width - span) / 2);
@@ -108,6 +120,13 @@ export function frameOf(
       ...outs.map((name, i) => [name, at(name, i)] as const),
       ...modifies.map((name) => [name, at(name, 0)] as const),
     ]),
+    names: new Map(
+      outs.flatMap((name, i) =>
+        isNamed(name)
+          ? [[name, { x: at(name, i), y: top + size.height + bottom, ...nameSize(name) }] as const]
+          : [],
+      ),
+    ),
     detours: (origin) =>
       modifies.map((name) => {
         const x = origin.x + left + placeOf(name);

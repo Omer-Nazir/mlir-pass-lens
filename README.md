@@ -43,6 +43,9 @@ flag does.
 - Use _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass Lens view,
   the Command Palette, or the Explorer's right-click menu.
 - _Open Recent Dump…_ lists the last ten dumps.
+- Several dumps can be open at once, files and folders alike. With more than one,
+  each has its own header, with _Reload_ and _Close Dump_.
+- A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
 ### Pass list
@@ -57,7 +60,7 @@ flag does.
 ### Compare passes
 
 - _Diff with Previous_, _Diff Before / After_, or _Compare Selected_ for any
-  two passes.
+  two passes, also from two dumps.
 - A title-bar button hides `loc(...)`, so renumbered locations don't show up
   as changes.
 
@@ -123,9 +126,13 @@ flag does.
 - Without the navigation view beside it, the node's code shows below the
   graph, colored as the editor colors MLIR when an MLIR language extension
   (such as LLVM's) is installed.
+- One line leaves an op for each of its results, named if it has several, and
+  branches to its uses at dots.
 - Click › on an op to open its region inside the graph.
   An open `scf.for` shows how its start, step and end set the loop variable;
   click one for the value it is set to.
+- A shown region argument sits on the box of its region's op, which shows where
+  it belongs, even when that op isn't in the view.
 - Drag to move around, scroll to zoom.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
 

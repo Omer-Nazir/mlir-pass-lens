@@ -22,9 +22,21 @@ const MODEL: GraphModel = {
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
       parent: undefined,
+      box: undefined,
       section: undefined,
       sections: undefined,
       modifies: [],
+    },
+  ],
+  boxes: [
+    {
+      id: 'op:0',
+      label: 'func.func',
+      summary: 'func.func @f(%a: f32)',
+      types: [],
+      box: undefined,
+      section: undefined,
+      sections: undefined,
     },
   ],
   edges: [
@@ -37,6 +49,7 @@ const MODEL: GraphModel = {
       bound: undefined,
       as: undefined,
       section: undefined,
+      loop: undefined,
     },
   ],
 };
@@ -54,6 +67,15 @@ describe('graph messages', () => {
       JSON.stringify({ type: 'show', model: MODEL, selection: SELECTION }),
     );
     expect(parseToWebview(json)?.type).toBe('show');
+  });
+
+  it('drops a model whose boxes or their place in others are malformed', () => {
+    const show = (model: unknown) => parseToWebview({ type: 'show', model, selection: SELECTION });
+    const [box] = MODEL.boxes;
+    expect(show({ ...MODEL, boxes: [{ ...box, box: 'op:4', section: 1 }] })).toBeDefined();
+    expect(show({ ...MODEL, boxes: undefined })).toBeUndefined();
+    expect(show({ ...MODEL, boxes: [{ ...box, label: 3 }] })).toBeUndefined();
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], box: 4 }] })).toBeUndefined();
   });
 
   it('accepts an edge that is a start, step or end of a loop', () => {

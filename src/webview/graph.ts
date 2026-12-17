@@ -1,5 +1,5 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import type { GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { ContextBox, GraphModel, GraphNode } from '../core/graph/graphModel';
 import type { BadgeWay } from '../core/nav/actions';
 import {
   type ExportBackground,
@@ -13,7 +13,7 @@ import { copyPng } from './copyPng';
 import { exportColors } from './exportColors';
 import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
-import { type BoundName, type Box, type Layout, layoutGraph, type Point } from './layout';
+import { type BoundName, type Layout, layoutGraph, placeOf, type Point } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
 import { menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
@@ -28,7 +28,7 @@ import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
 import { isProbe, neighbourhood, probed, type Selection } from '../core/nav/selection';
 import { animate } from './transitions';
-import { boundTooltip, tooltipText, wayTooltip } from './tooltipText';
+import { boundTooltip, contextTooltip, tooltipText, wayTooltip } from './tooltipText';
 
 declare function acquireVsCodeApi(): {
   postMessage(message: FromWebview): void;
@@ -177,10 +177,6 @@ function setStatus(text: string, error = false): void {
   status.classList.toggle('error', error);
 }
 
-function centre(box: Box): { x: number; y: number } {
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
 async function show(model: GraphModel): Promise<void> {
   const request = ++latest;
   guard.hide();
@@ -211,16 +207,16 @@ async function show(model: GraphModel): Promise<void> {
     // Code of a node no longer drawn would be about nothing on screen.
     if (!model.nodes.some((n) => n.id === codePanel.id)) codePanel.hide();
     setStatus('');
-    const after = focus === undefined ? undefined : layout.boxes.get(focus);
+    const after = focus === undefined ? undefined : placeOf(layout, focus);
     if (!previous) {
-      panZoom.first(layout, after && centre(after));
+      panZoom.first(layout, after);
       return;
     }
     // A new layout moves everything: the focus stays put on screen, a new focus is centred, and
     // without one, the node acted on stays put.
-    const before = focus === undefined ? undefined : previous.layout.boxes.get(focus);
-    if (before && after) panZoom.keep(centre(before), centre(after));
-    else if (after) panZoom.centre(centre(after));
+    const before = focus === undefined ? undefined : placeOf(previous.layout, focus);
+    if (before && after) panZoom.keep(before, after);
+    else if (after) panZoom.centre(after);
     else {
       // By its corner, where a region's chevron is: its box grows and shrinks.
       const boxes = previous.layout.boxes;
@@ -300,6 +296,13 @@ function nodeAt(target: EventTarget | null): GraphNode | undefined {
   return id === undefined ? undefined : shown?.model.nodes.find((n) => n.id === id);
 }
 
+/** The box an element is the header of, when its op is no node: it only has a tooltip. */
+function contextAt(target: EventTarget | null): ContextBox | undefined {
+  const element = target instanceof Element ? target.closest('.context') : null;
+  const id = element instanceof SVGElement ? element.dataset['id'] : undefined;
+  return id === undefined ? undefined : shown?.model.boxes.find((b) => b.id === id);
+}
+
 /** The open box the pointer is inside: its arrows show while it is there, as a node's do on hover. */
 let inside: string | undefined;
 function markInside(id: string | undefined): void {
@@ -326,7 +329,11 @@ function boxAt(e: MouseEvent): string | undefined {
 svg.addEventListener('pointermove', (e) => {
   markInside(boxAt(e));
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
-  if (!node) return tooltip.hide();
+  if (!node) {
+    const context = panZoom.dragging || menu.open ? undefined : contextAt(e.target);
+    if (!context) return tooltip.hide();
+    return tooltip.show(contextTooltip(context), e.clientX, e.clientY);
+  }
   const way = wayAt(e.target);
   const bound = boundAt(e.target);
   const text = way ? wayTooltip(node, way) : bound ? boundTooltip(bound, node) : tooltipText(node);

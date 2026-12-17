@@ -99,6 +99,15 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   an orange label: `← %m as %s at line 12`. Its color is
   `mlirPassLens.modifiedLabel`
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- While a dump loads, the pass list shows a progress bar, and after half a second
+  a notification names the file or folder. Both stay until the passes are listed
+  ([#95](https://github.com/omernazir-10xe/mlir-pass-lens/issues/95)).
+- Several dump files and folders can be open in the pass list at once. Each has a
+  header with its passes below it, and _Reload_ and _Close Dump_ on the header act
+  on that one. Opening another dump no longer replaces the first; the pass list's
+  `…` menu has _Open Dump File…_, _Open Dump Folder…_ and _Open Recent Dump…_ for it.
+  _Compare Selected_ also works on passes of two dumps
+  ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
 
 ### Changed
 
@@ -166,6 +175,20 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - In the graph, a value used several times inside an open region goes to it as
   one line, not one for each use
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- _Close Dump_ also closes the navigation views made from the dump
+  ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
+- The breadcrumbs of a pass's IR start with the dump it is from
+  ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
+- In the graph, one line leaves an op for each of its results, with the
+  result's name (`%r#0`, `%r#1`) when it has several. A value used more than once
+  branches off that line, with a dot where it parts. Before, each use had a line
+  of its own from the op
+  ([#67](https://github.com/omernazir-10xe/mlir-pass-lens/issues/67)).
+- In the graph, a region argument is on the box of the op that owns its region,
+  such as `func.func` or `scf.for`, also when that op isn't shown or its region
+  isn't open. Before, the argument was a loose node. Arguments on a box have
+  arrows that expand their producers and consumers
+  ([#72](https://github.com/omernazir-10xe/mlir-pass-lens/issues/72)).
 - In the graph, a click on a node only shows its code. A double-click colors its
   direct producers and consumers, as a click did, and a middle-click makes it the
   focus, as a double-click did. Double-clicking the focus switches between its

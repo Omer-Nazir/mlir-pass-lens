@@ -231,6 +231,28 @@ describe('package.json contributions', () => {
     expect(showAll?.when).not.toContain('hasFocus');
   });
 
+  it('has Reload and Close Dump in the title bar for one open dump, and on the headers of several', () => {
+    const when = (menu: string, command: string) =>
+      menus[menu]!.filter((m) => m.command === command).map((m) => m.when);
+    const header = 'view == mlirPassLens.passList && viewItem == dumpHeaderOfSeveral';
+    for (const command of ['mlirPassLens.reload', 'mlirPassLens.closeDump']) {
+      const [title, ...others] = when('view/title', command);
+      expect(title).toContain('!mlirPassLens.severalLoaded');
+      expect(others).toEqual([]);
+      // As a button and in the right-click menu.
+      expect(when('view/item/context', command)).toEqual([header, header]);
+    }
+  });
+
+  it('opens more dumps from the menu of a pass list that has one', () => {
+    const open = menus['view/title']!.filter((m) => m.command?.startsWith('mlirPassLens.open'));
+    expect(open.map((m) => m.command)).toEqual([
+      'mlirPassLens.openDumpFile',
+      'mlirPassLens.openDumpFolder',
+      'mlirPassLens.openRecent',
+    ]);
+  });
+
   it('uses the mlirPassLens prefix for views', () => {
     for (const view of Object.values(views).flat()) expect(view.id).toMatch(/^mlirPassLens\./);
   });
