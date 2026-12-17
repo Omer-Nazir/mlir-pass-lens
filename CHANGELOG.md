@@ -158,6 +158,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- In the graph, an open `scf.while` has its `before` and `do` side by side,
+  `before` on the left with their tops level, so the loop is only as tall as
+  the taller of the two. The lines carried between them run in the loop's
+  box, up through the gap and down into the other's top, and through neither
+  section ([#120](https://github.com/omernazir-10xe/mlir-pass-lens/issues/120)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead
@@ -180,8 +185,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   it decided, so it showed only as a producer
   ([#8](https://github.com/omernazir-10xe/mlir-pass-lens/issues/8)).
 - In the graph, an open op with several regions shows each as a section of
-  its own, named and with its own arguments: an `scf.while`'s `before` above
-  its `do`, an `scf.if`'s `then` and `else`.
+  its own, named and with its own arguments: an `scf.while`'s `before` and
+  `do`, an `scf.if`'s `then` and `else`.
 - In the graph, a loop-carried value's edge into its argument starts at the
   terminator passing it (`scf.yield`, or `scf.condition` into an
   `scf.while`'s `do` region) when that is shown.
