@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphNode } from '../../src/core/graph/graphModel';
-import { boundTooltip, tooltipText, wayTooltip } from '../../src/webview/tooltipText';
+import {
+  boundTooltip,
+  contextTooltip,
+  tooltipText,
+  wayTooltip,
+} from '../../src/webview/tooltipText';
 
 /** Not marked in the navigation view, so nothing about the focus. */
 const PLAIN = {
@@ -22,6 +27,15 @@ describe('boundTooltip', () => {
     };
     expect(boundTooltip({ role: 'step', value: '%c1' }, node)).toBe(
       `step = %c1\n\n${tooltipText(node)}`,
+    );
+  });
+});
+
+describe('contextTooltip', () => {
+  it('says the op is not shown itself, then which op it is', () => {
+    const types = [{ name: '%r', type: 'f32' }];
+    expect(contextTooltip({ summary: '%r = scf.for', types })).toMatch(
+      /^Not shown itself: .*\n\n%r = scf\.for\n\n%r : f32$/,
     );
   });
 });

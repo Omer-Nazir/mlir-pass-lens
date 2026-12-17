@@ -126,6 +126,8 @@ flag does.
 - Click › on an op to open its region inside the graph.
   An open `scf.for` shows how its start, step and end set the loop variable;
   click one to select the value it is set to.
+- A shown region argument sits on the box of its region's op, which shows where
+  it belongs, even when that op isn't in the view.
 - Drag to move around, scroll to zoom.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
 

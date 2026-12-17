@@ -171,6 +171,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   branches off that line, with a dot where it parts. Before, each use had a line
   of its own from the op
   ([#67](https://github.com/omernazir-10xe/mlir-pass-lens/issues/67)).
+- In the graph, a region argument is on the box of the op that owns its region,
+  such as `func.func` or `scf.for`, also when that op isn't shown or its region
+  isn't open. Before, the argument was a loose node. Arguments on a box have
+  arrows that expand their producers and consumers
+  ([#72](https://github.com/omernazir-10xe/mlir-pass-lens/issues/72)).
 
 ### Fixed
 
