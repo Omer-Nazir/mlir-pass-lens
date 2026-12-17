@@ -75,8 +75,8 @@ export function branchesOf(edges: ReadonlyMap<number, readonly Point[]>): Branch
   return result;
 }
 
-/** The kinds of edge drawn with the same dashes. */
-const DASHED: readonly EdgeKind[] = ['binding', 'exit', 'leave', 'next'];
+/** The kinds of edge drawn with the same dashes: what a loop carries round, and a memref out of a region or round a loop. */
+const DASHED: readonly EdgeKind[] = ['carry', 'leave', 'next'];
 
 /**
  * What a trunk is drawn as: dashed or dotted when all of its edges are, else

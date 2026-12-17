@@ -54,7 +54,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .selected .group-outline { stroke-width: 3; }
 #graph .faded { opacity: 0.35; }
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
-#graph .edge-binding, #graph .edge-exit, #graph .edge-leave, #graph .edge-next { stroke-dasharray: 6 4; }
+#graph .edge-carry, #graph .edge-leave, #graph .edge-next { stroke-dasharray: 6 4; }
 #graph .edge-capture { stroke-dasharray: 1.5 3; }
 #graph .arrow-head { fill: var(--vscode-descriptionForeground); }
 #graph .edge.linked { stroke: var(--vscode-editor-foreground); stroke-width: 2; }
