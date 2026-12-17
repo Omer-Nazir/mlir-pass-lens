@@ -82,7 +82,14 @@ export function drawScene(
   metrics: Metrics,
 ): void {
   const regions = document.createElementNS(SVG_NS, 'g');
-  const stripped = new Set([...layout.strips.keys(), ...layout.bounds.map((b) => b.box)]);
+  // An open op with `ins` and `outs` shows its strip's cells even when they name nothing.
+  const stripped = new Set([
+    ...layout.strips.keys(),
+    ...layout.bounds.map((b) => b.box),
+    ...[...layout.cells.keys()].filter(
+      (id) => layout.regions.has(id) || model.boxes.some((b) => b.id === id),
+    ),
+  ]);
   // Outer boxes first, so inner ones are drawn over them.
   const around = new Map([...model.nodes, ...model.boxes].map((n) => [n.id, n.box]));
   const outerFirst = [...model.nodes.filter((n) => layout.regions.has(n.id)), ...model.boxes].sort(
@@ -93,6 +100,8 @@ export function drawScene(
     const box = layout.boxes.get(node.id);
     if (!box) continue;
     const { body, head } = drawRegion(node, box, metrics, stripped.has(node.id));
+    const cells = layout.cells.get(node.id);
+    if (cells) body.append(...cellParts(cells, box, cells.height));
     regions.append(body);
     heads.append(head);
     // Its sections over it, under any box inside them.

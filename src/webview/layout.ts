@@ -232,6 +232,14 @@ const frameIn = (id: string, value: string) => `${id}:frame-in:${value}`;
 const frameOut = (id: string, value: string) => `${id}:frame-out:${value}`;
 /** A value's line ends in a cell of an op with `ins` and `outs`, at a port of its own. */
 const cellPort = (id: string, value: string) => `${id}:cell:${value}`;
+/**
+ * An open op with `ins` and `outs` has its strip as a node at the top of its box,
+ * each argument's line coming in at the top and going on from the bottom: its
+ * ports are fixed, so the lines keep the cells' order.
+ */
+const stripNode = (box: string) => `${box}:strip`;
+const stripIn = (box: string, argument: string) => `${box}:strip-in:${argument}`;
+const stripOut = (box: string, argument: string) => `${box}:strip-out:${argument}`;
 
 /** The value an edge starts as: a memref modified under another name than its user's starts under that. */
 const nameAtSource = (e: GraphEdge): string => e.as ?? e.value;
@@ -376,6 +384,34 @@ export async function layoutGraph(
    */
   const isNamed = (node: GraphNode) =>
     lined.has(node.id) || node.focus || node.pinned || byId.get(node.box ?? '')?.region !== 'open';
+  /** The arguments a box's strip names. */
+  const namedIn = (id: string): GraphNode[] =>
+    (children.get(id) ?? [])
+      .filter((c) => argBox(c) === id)
+      .map((c) => byId.get(c)!)
+      .filter(isNamed);
+  /** Open ops with `ins` and `outs`: the cells of their strip, and where each argument's line is in it. */
+  const stripRows = new Map<string, { row: CellRow; at: Map<string, number> }>();
+  for (const id of regions) {
+    if (!opOf(id)?.operandGroups) continue;
+    const args = namedIn(id);
+    const of = (group: 'ins' | 'outs' | undefined) => args.filter((a) => a.argumentGroup === group);
+    const groups = { ins: of('ins'), outs: of('outs'), other: of(undefined) };
+    const row = cellsOf.strip({
+      ins: groups.ins.map((a) => a.label),
+      outs: groups.outs.map((a) => a.label),
+      other: groups.other.map((a) => a.label),
+    });
+    const at = new Map<string, number>();
+    for (const group of ['ins', 'outs', 'other'] as const)
+      groups[group].forEach((a, k) => at.set(a.id, row.at[group][k]!));
+    stripRows.set(id, { row, at });
+  }
+  /** The box whose strip node an argument's lines go through, if it has one. */
+  const stripBoxOf = (id: string): string | undefined => {
+    const box = argBox(id);
+    return box !== undefined && stripRows.get(box)?.at.has(id) ? box : undefined;
+  };
   /** The edges each value leaves a node by, its results' in their order. */
   const leavingBy = new Map<string, Map<string, number[]>>();
   edges.forEach((e, i) => {
@@ -532,6 +568,7 @@ export async function layoutGraph(
   const startOf = (i: number): string => {
     const e = edges[i]!;
     const box = argBox(e.source);
+    if (box !== undefined && stripBoxOf(e.source) !== undefined) return stripOut(box, e.source);
     if (box !== undefined) return port(entryPorts, box, argPort(box, e.source));
     if (regions.has(e.source) && !within(e.target, e.source)) {
       const value = nameAtSource(e);
@@ -683,6 +720,9 @@ export async function layoutGraph(
       piece(last, () => port(exitPorts, last, outPort(last, i)));
       piece(e.target, result);
     } else piece(last, passing ? result : target);
+    // On through the box's strip, to where the argument is named.
+    const strip = leaving || passing ? undefined : stripBoxOf(e.target);
+    if (strip !== undefined) piece(strip, () => stripIn(strip, e.target));
   };
   // The next iteration's go to where the others enter the loop.
   edges.forEach((e, i) => e.kind !== 'next' && route(i));
@@ -777,14 +817,18 @@ export async function layoutGraph(
       };
     }
     const inside = children.get(id) ?? [];
-    const args = inside.filter((c) => argBox(c) !== undefined).map((c) => byId.get(c)!);
-    const loose = args.filter((a) => isNamed(a) && !lined.has(a.id)).map((a) => a.label);
+    const stripRow = stripRows.get(id);
+    // A strip node names its arguments itself.
+    const args = stripRow ? [] : namedIn(id);
+    const loose = args.filter((a) => !lined.has(a.id)).map((a) => a.label);
     const names = [
-      ...args.filter(isNamed).map((a) => a.label),
+      ...args.map((a) => a.label),
       ...edges.flatMap((e) => (e.bound && e.target === id ? [e.bound.role] : [])),
     ];
     const framed = frame(opOf(id) ?? sections.get(id)!, names, loose);
-    const { header, label = 0, minWidth, strip, portGap } = framed;
+    const { header, label = 0, minWidth, portGap } = framed;
+    // A strip node is the first thing in the box, right under its header, where the strip is drawn.
+    const top = stripRow ? header : header + framed.strip + REGION_PAD;
     const drawn = inside.filter((c) => argBox(c) === undefined);
     // ELK (0.11.1) places lines in groups, and keeps two groups only `nodeNode` apart, also
     // where ports meet: it has to be as wide as `portPort`. The nodes inside keep their own gap.
@@ -796,7 +840,7 @@ export async function layoutGraph(
       id,
       layoutOptions: {
         ...options,
-        'elk.padding': `[top=${header + strip + REGION_PAD},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
+        'elk.padding': `[top=${top},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
         'elk.portConstraints': 'FIXED_SIDE',
         ...NAMED_PORTS,
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
@@ -817,13 +861,41 @@ export async function layoutGraph(
           bottomPort({ id: port, name: exitNames.get(port) }),
         ),
       ],
-      children: [...drawn.map(elkNode), ...(tapsIn.get(id) ?? []).map(tapNode)].map((child) =>
+      children: [
+        ...drawn.map(elkNode),
+        ...(tapsIn.get(id) ?? []).map(tapNode),
+        ...(stripRow ? [stripElkNode(id, stripRow)] : []),
+      ].map((child) =>
         wideGap
           ? { ...child, individualSpacings: { 'elk.spacing.nodeNode': String(NODE_GAP) } }
           : child,
       ),
-      edges: edgesIn.get(id) ?? [],
+      edges: [...(edgesIn.get(id) ?? []), ...(stripRow ? holdUnder(id, drawn) : [])],
     };
+  };
+  const stripElkNode = (id: string, { row, at }: { row: CellRow; at: Map<string, number> }) => ({
+    id: stripNode(id),
+    width: row.width,
+    height: row.height,
+    layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
+    ports: [...at].flatMap(([argument, x]) => [
+      { id: stripIn(id, argument), x, y: 0, ...north },
+      { id: stripOut(id, argument), x, y: row.height, ...south },
+    ]),
+  });
+  /**
+   * Edges from a box's strip node to the plain nodes in it that no line leads to:
+   * none of them is placed beside the strip, over it.
+   */
+  const holdUnder = (id: string, drawn: readonly string[]): ElkExtendedEdge[] => {
+    const into = new Set(
+      (edgesIn.get(id) ?? []).flatMap((e) =>
+        e.targets.map((t) => drawn.find((d) => t === d || t.startsWith(`${d}:`))),
+      ),
+    );
+    return drawn
+      .filter((d) => !into.has(d) && !regions.has(d) && !bands.has(d) && !frames.has(d))
+      .map((d) => ({ id: `${stripNode(id)}:hold:${d}`, sources: [stripNode(id)], targets: [d] }));
   };
   const graph: ElkNode = {
     id: 'root',
@@ -870,6 +942,12 @@ export async function layoutGraph(
   };
   collect(placed);
   for (const list of tapsIn.values()) for (const tap of list) boxes.delete(tap.id);
+  const cells = new Map<string, PlacedCells>();
+  for (const [id, { row }] of stripRows) {
+    const at = boxes.get(stripNode(id));
+    boxes.delete(stripNode(id));
+    if (at) cells.set(id, placedCells(row, at.x, at.y));
+  }
   // An op's box is inside the room for the lines round it.
   const detours: Detour[] = [];
   for (const [id, frame] of frames) {
@@ -894,7 +972,7 @@ export async function layoutGraph(
   for (const node of model.nodes) {
     const box = argBox(node.id);
     if (box === undefined || !isNamed(node)) continue;
-    const at = ports.get(argPort(box, node.id));
+    const at = ports.get(stripBoxOf(node.id) ? stripIn(box, node.id) : argPort(box, node.id));
     const names = strips.get(box) ?? [];
     names.push({
       id: node.id,
@@ -918,23 +996,29 @@ export async function layoutGraph(
       const { y, height } = boxes.get(source)!;
       points.unshift({ x: first.x, y: join?.y ?? y + height });
     }
+    // From an argument named in a strip node: through the strip, beside the name.
+    const strip = stripBoxOf(source);
+    if (strip !== undefined)
+      points.unshift({ x: first.x, y: first.y - stripRows.get(strip)!.row.height });
     // From the dot where it leaves the line of the name it was made under.
     const dot = splitOf.get(i);
     const own = dot ? startingAt(points, dot) : points;
     if (linked.has(i)) return intoSide(own, lineAt(i));
     // Round to the top of a loop: up to the line it joins, not along it.
-    if (joined.has(i)) return upTo(points, entryRun(i));
+    if (joined.has(i)) return upTo(points, entryRuns(i));
     if (frames.has(target) && !isLeaving(edges[i]!) && kind !== 'next')
       own.push({ x: last.x, y: boxes.get(target)!.y });
     return own;
   };
-  /** How far down the line a next iteration's joins at a loop's top runs before its first bend. */
-  const entryRun = (i: number): number => {
+  /**
+   * The lines from where a next iteration's joins at a loop's top: down to
+   * their first bend, and on to the next point.
+   */
+  const entryRuns = (i: number): Run[] => {
     const top = pieceInto.get(pieces[i]!.slice(-1)[0]!);
-    const runs = [...routes].flatMap(([id, [start, bend]]) =>
-      start && bend && pieceFrom.get(id) === top ? [bend.y] : [],
+    return [...routes].flatMap(([id, [start, bend, after]]) =>
+      start && bend && pieceFrom.get(id) === top ? [{ bend, after }] : [],
     );
-    return Math.max(-Infinity, ...runs);
   };
   /** The line an edge runs into the side of, down to there. */
   const lineAt = (i: number): Point[] => {
@@ -1015,7 +1099,6 @@ export async function layoutGraph(
     const name = names.get(start);
     if (name) labels.push({ ...name, edges: [...uses.keys()] });
   }
-  const cells = new Map<string, PlacedCells>();
   for (const [id, { row }] of bands) {
     const box = boxes.get(id);
     if (box) cells.set(id, placedCells(row, box.x, box.y));
@@ -1131,11 +1214,29 @@ function startingAt(points: readonly Point[], dot: Point): Point[] {
   return at === -1 ? [...points] : [dot, ...points.slice(at + 1)];
 }
 
-/** A line's points when it goes up into a line that runs down to `y` from the same place: up to where they meet. */
-function upTo(points: Point[], y: number): Point[] {
+/** A line's points when it goes up into lines that run down from the same place (`runs`): up to where it meets them. */
+function upTo(points: Point[], runs: readonly Run[]): Point[] {
   const [corner, end] = points.slice(-2);
   if (!corner || !end) return points;
-  return corner.y <= y ? points.slice(0, -1) : [...points.slice(0, -1), { x: end.x, y }];
+  const y = Math.max(-Infinity, ...runs.map((run) => run.bend.y));
+  const up = corner.y <= y ? points.slice(0, -1) : [...points.slice(0, -1), { x: end.x, y }];
+  // Coming in along one's bend: it stops where it meets the bend, not running along it.
+  const [before, last] = up.slice(-2);
+  if (!before || !last || Math.abs(before.y - last.y) > 0.5) return up;
+  for (const { bend, after } of runs) {
+    if (!after || Math.abs(bend.y - after.y) > 0.5 || Math.abs(last.y - bend.y) > 0.5) continue;
+    const [low, high] = [Math.min(bend.x, after.x), Math.max(bend.x, after.x)];
+    if (Math.max(before.x, last.x) <= low || Math.min(before.x, last.x) >= high) continue;
+    const x = Math.abs(before.x - low) < Math.abs(before.x - high) ? low : high;
+    return [...up.slice(0, -1), { x, y: last.y }];
+  }
+  return up;
+}
+
+/** A line from where it starts: its first bend, and the point after. */
+interface Run {
+  bend: Point;
+  after: Point | undefined;
 }
 
 /** A line's points when it runs into the side of another, `line`, beside its end. */

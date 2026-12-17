@@ -1,12 +1,12 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
-import { expandLevels, wholeGraph } from '../../src/core/nav/actions';
+import { expandLevels, openRegion, wholeGraph } from '../../src/core/nav/actions';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { cellPlans } from '../../src/webview/cells';
 import { type Layout, layoutGraph, type Point } from '../../src/webview/layout';
-import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
+import { junctionNameSize, nodeSize, regionFrame, stripOf } from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
 
 const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
@@ -149,5 +149,89 @@ describe('the cells of an op with ins and outs', () => {
     state = expandLevels(graph, state, node, 'producers', 1);
     const { layout, id } = await drawn(graph, state);
     expect(layout.cells.has(id('%mm = linalg.matmul'))).toBe(true);
+  });
+
+  /** The whole dump with the op on `line` open. */
+  const opened = (graph: SsaGraph, line: number): NavState => {
+    const op = graph.structure.ops.find((o) => o.startLine === line)!;
+    return openRegion(graph, whole(graph), {
+      node: { kind: 'op', op },
+      value: undefined,
+      operand: undefined,
+    });
+  };
+
+  it("splits an open op's strip into the same cells, each argument where its operand ends", async () => {
+    const graph = read('generic.mlir');
+    const closed = await drawn(graph);
+    const open = await drawn(graph, opened(graph, 2));
+    const generic = open.id('%y = linalg.generic');
+    const box = open.layout.boxes.get(generic)!;
+    const { header, strip } = stripOf(
+      open.model.nodes.find((n) => n.id === generic)!,
+      metrics,
+    );
+    const row = open.layout.cells.get(generic)!;
+    expect(row.cells.map((c) => c.caption)).toEqual(['ins', 'outs']);
+    expect([row.y, row.height]).toEqual([box.y + header, strip]);
+    const names = open.layout.strips.get(generic)!;
+    expect(names.map((n) => n.name)).toEqual(['%in', '%out']);
+    expect(names.map((n) => cellAt(open.layout, generic, n.x!))).toEqual(['ins', 'outs']);
+    // The operand's line ends at its argument, in the cell it ends in when the op is closed.
+    for (const [from, arg] of [
+      ['%x = arith.negf', '%in'],
+      ['%b', '%out'],
+    ] as const) {
+      const end = open.end(from, arg);
+      const name = names.find((n) => n.name === arg)!;
+      expect(end).toEqual({ x: name.x, y: box.y + header });
+      const before = closed.layout.edges.find(
+        (e) => e.source === closed.id(from) && e.target === closed.id('%y = linalg.generic'),
+      )!;
+      expect(cellAt(closed.layout, closed.id('%y = linalg.generic'), before.points.at(-1)!.x)).toBe(
+        cellAt(open.layout, generic, end.x),
+      );
+      // Its uses inside go on from there, through the strip.
+      for (const use of open.layout.edges.filter((e) => e.source === open.id(arg)))
+        expect(use.points[0]).toEqual(end);
+    }
+    // The strip is no box of its own.
+    expect([...open.layout.boxes.keys()].some((k) => k.endsWith(':strip'))).toBe(false);
+  });
+
+  it('gives a value in both groups a line to each argument of an open op', async () => {
+    const graph = read('named.mlir');
+    const { layout, id, end } = await drawn(graph, opened(graph, 5));
+    const generic = id('%z = linalg.generic');
+    const names = layout.strips.get(generic)!;
+    expect(names.map((n) => [n.name, cellAt(layout, generic, n.x!)])).toEqual([
+      ['%arg3', 'ins'],
+      ['%arg4', 'outs'],
+    ]);
+    expect(end('%mm = linalg.matmul', '%arg3').x).toBeLessThan(
+      end('%mm = linalg.matmul', '%arg4').x,
+    );
+  });
+
+  it('keeps an op that uses no argument under the strip, not beside it', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @i(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {',
+        '  %r = linalg.generic ins(%a : tensor<4xf32>) outs(%b : tensor<4xf32>) {',
+        '  ^bb0(%in: f32, %out: f32):',
+        '    %i = linalg.index 0 : index',
+        '    %c = arith.index_cast %i : index to i32',
+        '    %f = arith.sitofp %c : i32 to f32',
+        '    %s = arith.addf %in, %f : f32',
+        '    linalg.yield %s : f32',
+        '  } -> tensor<4xf32>',
+        '  return %r : tensor<4xf32>',
+        '}',
+      ].join('\n'),
+    );
+    const { layout, id } = await drawn(graph, opened(graph, 1));
+    const row = layout.cells.get(id('%r = linalg.generic'))!;
+    const index = layout.boxes.get(id('%i = linalg.index'))!;
+    expect(index.y).toBeGreaterThanOrEqual(row.y + row.height);
   });
 });
