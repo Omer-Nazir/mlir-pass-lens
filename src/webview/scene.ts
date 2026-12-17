@@ -1,7 +1,9 @@
 import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
+import { arrowEnds } from './arrowEnds';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
+import { groupOutlineOf, markOutlineOf, type Rounded } from './outlines';
 import { lineName, type LineRef } from './pickedLine';
 import type {
   BoundName,
@@ -45,17 +47,39 @@ const ARROW_INSET = 12;
 /** How near the pointer comes to an arrow before it shows. */
 const ARROW_REACH = 8;
 
-/** An arrowhead edges share, by id; added once to the SVG's defs. */
-export function arrowMarker(id: string, headClass: string): SVGMarkerElement {
+/** The arrowhead at the start of a memref's line out of an op that modifies it, pointing out. */
+export const CHANGE_OUT_ARROW = 'url(#arrow-modified-out)';
+
+/**
+ * The arrowheads edges share, for the SVG's defs: one for a line's end in
+ * each colour, and one for the start of a memref's line out of an op that
+ * modifies it.
+ */
+export function arrowMarkers(): SVGMarkerElement[] {
+  return [
+    arrowMarker('arrow', 'arrow-head'),
+    arrowMarker('arrow-linked', 'arrow-head linked'),
+    arrowMarker('arrow-modified', 'arrow-head modified'),
+    arrowMarker('arrow-picked', 'arrow-head picked'),
+    arrowMarker('arrow-modified-out', 'arrow-head modified', 'out'),
+    arrowMarker('arrow-picked-out', 'arrow-head picked', 'out'),
+  ];
+}
+
+/**
+ * An arrowhead by id. One `in` has its tip at a line's end; one `out` has its
+ * base at a line's start and points along the line, away from where it starts.
+ */
+function arrowMarker(id: string, headClass: string, way: 'in' | 'out' = 'in'): SVGMarkerElement {
   const marker = document.createElementNS(SVG_NS, 'marker');
   marker.id = id;
   for (const [name, value] of Object.entries({
     viewBox: '0 0 10 10',
-    refX: '10',
+    refX: way === 'in' ? '10' : '0',
     refY: '5',
     markerWidth: '8',
     markerHeight: '8',
-    orient: 'auto-start-reverse',
+    orient: way === 'in' ? 'auto-start-reverse' : 'auto',
     markerUnits: 'userSpaceOnUse',
   }))
     marker.setAttribute(name, value);
@@ -109,11 +133,11 @@ export function drawScene(
       if (parts.head) heads.append(parts.head);
     }
   }
-  // A value bound to an argument used inside runs on through the strip: no arrowhead there.
-  const through = new Set(
-    [...layout.strips.values()].flat().flatMap((name) => (name.used ? [name.id] : [])),
-  );
+  const arrows = arrowEnds(layout);
   const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
+  // A memref's line into an op that modifies it ends in the change's arrowhead.
+  const modified = new Set(layout.detours.map((d) => changeKey(d.node, d.name)));
+  const changes = (edge: PlacedEdge) => modified.has(changeKey(edge.target, edge.value));
   const edges = document.createElementNS(SVG_NS, 'g');
   const hits = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
@@ -125,10 +149,10 @@ export function drawScene(
     const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
       if (part.length < 2) return;
-      edges.append(edgePath(edge, index, part, kind, arrow));
+      edges.append(edgePath(edge, index, part, kind, arrow && { changes: changes(edge) }));
       hits.append(hitPath(part, { edge: index }));
     };
-    const arrow = !edge.open && !through.has(edge.target);
+    const arrow = arrows[index]!;
     if (edge.leaves === undefined) line(own, edge.kind, arrow);
     else {
       // Past a region's ops: an ordinary line until it has the changes made there.
@@ -141,7 +165,7 @@ export function drawScene(
   for (const fork of layout.forks) {
     const edge = layout.edges[fork.edge]!;
     const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
-    edges.append(edgePath(edge, fork.edge, points, edge.kind, true));
+    edges.append(edgePath(edge, fork.edge, points, edge.kind, { changes: changes(edge) }));
     hits.append(hitPath(points, { edge: fork.edge }));
   }
   layout.trunks.forEach(({ points, edges: of }, trunk) => {
@@ -233,7 +257,7 @@ function drawRegion(
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
-  if (isNode && node.grouped) body.append(groupOutline(box));
+  if (isNode) body.append(...outlines(node, { ...box, x: 0, y: 0, rx: CORNER }));
   body.append(base, tint);
   if (strip > 0) {
     const band = rect(1, header, box.width - 2, strip);
@@ -317,21 +341,19 @@ function junctionDot(at: Point, edges: readonly number[], modified = false): SVG
   return dot;
 }
 
-/** The lines round an op that modifies a memref, their two dots, and the memref's name where its line goes on. */
-function drawDetour({ round, out, name, label, edges }: Detour): SVGElement[] {
-  const lines = [round, out].map((points) => {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', pathOf(points));
-    path.setAttribute('class', 'detour');
-    path.dataset['edges'] = edges.join(' ');
-    return path;
-  });
-  return [
-    ...lines,
-    junctionDot(round[0]!, edges, true),
-    junctionDot(out[1]!, edges, true),
-    edgeName(label.x + NAME_GAP, label.y, name, edges),
-  ];
+/** A memref's line out of an op that modifies it, from an arrowhead pointing out, and the memref's name. */
+function drawDetour({ out, name, label, edges }: Detour): SVGElement[] {
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', pathOf(out));
+  path.setAttribute('class', 'detour');
+  path.setAttribute('marker-start', CHANGE_OUT_ARROW);
+  path.dataset['edges'] = edges.join(' ');
+  return [path, edgeName(label.x + NAME_GAP, label.y, name, edges)];
+}
+
+/** An op and a memref it modifies, as one key. */
+function changeKey(node: string, memref: string): string {
+  return `${node} ${memref}`;
 }
 
 /** A name beside a line; coloured with its edges, and not a node of its own. */
@@ -359,10 +381,17 @@ function stripNames(
 ): SVGElement[] {
   const y = box.y + frame.header + frame.strip / 2;
   const starts = nameStarts(names, bounds, box.x, metrics);
-  const hitArea = (x: number, width: number): SVGRectElement => {
-    const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
+  // A marked name's outline goes around this area, under the name.
+  const hitArea = (x: number, width: number): SVGRectElement[] => {
+    const area = {
+      x: x - 2,
+      y: y - frame.strip / 2 + 1,
+      width: width + 4,
+      height: frame.strip - 2,
+    };
+    const hit = rect(area.x, area.y, area.width, area.height);
     hit.setAttribute('class', 'arg-hit');
-    return hit;
+    return [markOutline(markOutlineOf({ ...area, rx: CORNER }, undefined)), hit];
   };
   const roles = bounds.map((b) => {
     const x = b.x + NAME_GAP;
@@ -371,7 +400,7 @@ function stripNames(
     g.setAttribute('class', 'bound');
     g.dataset['node'] = b.node;
     g.dataset['edge'] = String(b.edge);
-    g.append(hitArea(x, metrics.measure(b.role)), edgeName(x, y, b.role, [b.edge]));
+    g.append(...hitArea(x, metrics.measure(b.role)), edgeName(x, y, b.role, [b.edge]));
     return g;
   });
   const args = names.map((n, i) => {
@@ -387,7 +416,7 @@ function stripNames(
     arrows.setAttribute('transform', `translate(0 ${box.y + frame.header})`);
     // No larger than they are: they lie over the box's header and what is under the strip.
     arrows.append(...wayArrows(node, x + width / 2, frame.strip, 1));
-    g.append(hitArea(x, width), label, arrows);
+    g.append(...hitArea(x, width), label, arrows);
     return g;
   });
   return [...roles, ...args];
@@ -508,10 +537,9 @@ function drawNode(
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
   const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));
-  if (loopVariable) {
-    for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
-  }
-  if (node.grouped) g.append(groupOutline(box));
+  const corner = loopVariable ? box.height / 2 : CORNER;
+  for (const shape of [base, tint]) shape.setAttribute('rx', String(corner));
+  g.append(...outlines(node, { ...box, x: 0, y: 0, rx: corner }));
   g.append(base, tint, ...(cells ? ticks(cells, box) : []));
   g.append(...line, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
@@ -531,13 +559,16 @@ function ticks(cells: PlacedCells, origin: Point): SVGElement[] {
   });
 }
 
-/** One drawn part of an edge's line, coloured and named with it. */
+/**
+ * One drawn part of an edge's line, coloured and named with it. Its arrowhead
+ * is the change's when `changes`: the op it leads to modifies its memref.
+ */
 function edgePath(
   edge: PlacedEdge,
   index: number,
   part: Point[],
   kind: EdgeKind,
-  arrow: boolean,
+  arrow: false | { changes: boolean },
 ): SVGPathElement {
   const path = document.createElementNS(SVG_NS, 'path');
   path.dataset['index'] = String(index);
@@ -553,32 +584,49 @@ function edgePath(
     path.append(title);
   }
   if (!arrow) path.dataset['through'] = '';
-  else path.setAttribute('marker-end', arrowOf(kind, false));
+  else {
+    if (arrow.changes) path.dataset['changes'] = '';
+    path.setAttribute('marker-end', arrowOf(kind, false, arrow.changes));
+  }
   return path;
 }
 
-/** An edge's arrowhead: a change to a memref keeps its own colour when its op is selected. */
-export function arrowOf(kind: string, linked: boolean): string {
-  if (kind === 'memory') return 'url(#arrow-modified)';
+/**
+ * An edge's arrowhead. A change to a memref, and a memref's line into an op
+ * that modifies it, keep the change's colour when the op is selected.
+ */
+export function arrowOf(kind: string, linked: boolean, changes = false): string {
+  if (kind === 'memory' || changes) return 'url(#arrow-modified)';
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
 }
 
-/** How far outside a node the middle of its group's outline is, and where the outline ends. */
-const OUTLINE_GAP = 1.5;
+/** Where a line into a node with a group outline ends: on the outline, short of the box. */
 const OUTLINE_END = 3;
 
-/** An outline around a node, against its border: one of the ops the focus was followed to from another pass. */
-function groupOutline(box: Box): SVGRectElement {
-  const outline = rect(
-    -OUTLINE_GAP,
-    -OUTLINE_GAP,
-    box.width + 2 * OUTLINE_GAP,
-    box.height + 2 * OUTLINE_GAP,
-  );
-  // Round the same corner as the border inside it.
-  outline.setAttribute('rx', String(CORNER + OUTLINE_GAP));
+/**
+ * The outlines around a node's box: its group's, if it is one of the ops the
+ * focus was followed to from another pass, and its mark's, shown only while
+ * it is marked. The mark's goes outside the group's, so both show.
+ */
+function outlines(node: GraphNode, box: Rounded): SVGRectElement[] {
+  if (!node.grouped) return [markOutline(markOutlineOf(box, undefined))];
+  const group = groupOutlineOf({ ...box, rx: CORNER });
+  const outline = shaped(group);
   outline.setAttribute('class', 'group-outline');
+  return [markOutline(markOutlineOf(box, group)), outline];
+}
+
+/** A mark's outline, hidden until its node is marked. */
+function markOutline(shape: Rounded): SVGRectElement {
+  const outline = shaped(shape);
+  outline.setAttribute('class', 'mark-outline');
   return outline;
+}
+
+function shaped(shape: Rounded): SVGRectElement {
+  const r = rect(shape.x, shape.y, shape.width, shape.height);
+  r.setAttribute('rx', String(shape.rx));
+  return r;
 }
 
 /** A line's points with its end moved back to the outline of the node it leads to, which would cover its arrowhead. */

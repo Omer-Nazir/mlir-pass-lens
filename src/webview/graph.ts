@@ -37,7 +37,7 @@ import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
 import { inRegionOf, regionAt } from './regionAt';
 import { cellPlans } from './cells';
-import { arrowMarker, drawScene, SVG_NS } from './scene';
+import { arrowMarkers, drawScene, SVG_NS } from './scene';
 import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
@@ -69,12 +69,7 @@ function saveGraph(wrap: boolean): void {
 const svg = document.createElementNS(SVG_NS, 'svg');
 svg.id = 'graph';
 const defs = document.createElementNS(SVG_NS, 'defs');
-defs.append(
-  arrowMarker('arrow', 'arrow-head'),
-  arrowMarker('arrow-linked', 'arrow-head linked'),
-  arrowMarker('arrow-modified', 'arrow-head modified'),
-  arrowMarker('arrow-picked', 'arrow-head picked'),
-);
+defs.append(...arrowMarkers());
 const layer = document.createElementNS(SVG_NS, 'g');
 svg.append(defs, layer);
 const status = document.createElement('div');

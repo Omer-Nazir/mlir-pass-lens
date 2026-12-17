@@ -261,6 +261,7 @@ function isCount(value: unknown): value is number {
 const EDGE_KINDS: readonly unknown[] = [
   'use',
   'binding',
+  'carry',
   'capture',
   'exit',
   'leave',

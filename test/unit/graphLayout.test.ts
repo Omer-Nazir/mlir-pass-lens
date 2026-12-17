@@ -448,7 +448,7 @@ describe('layoutGraph', () => {
     const box = layout.boxes.get(id('%r = scf.for'))!;
     // From the yield carrying it back.
     const carried = layout.edges.find((e) => e.target === id('%acc') && e.value === '%next')!;
-    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'binding' });
+    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'carry' });
     const ys = carried.points.map((p) => p.y);
     // Out through the box's bottom, round, and in at the argument's port on its top.
     expect(Math.max(...ys)).toBeGreaterThanOrEqual(box.y + box.height);
@@ -517,7 +517,7 @@ describe('layoutGraph', () => {
     const last = (e: { points: Point[] }) => e.points[e.points.length - 1]!;
     // The condition passes %arg1 into do: up through the gap, and down into do's top.
     const into = edge('scf.condition', '%arg2');
-    expect(into).toMatchObject({ kind: 'binding', value: '%arg1' });
+    expect(into).toMatchObject({ kind: 'carry', value: '%arg1' });
     expectCarried(into.points, before, after, box);
     const gap = (p: Point) => p.x > before.x + before.width && p.x < after.x;
     const up = into.points.findIndex((p, i) => {
@@ -527,7 +527,7 @@ describe('layoutGraph', () => {
     expect(up).toBeGreaterThan(-1);
     // The yield carries %next back into before, out of do's bottom and round.
     const back = edge('scf.yield', '%arg1');
-    expect(back).toMatchObject({ kind: 'binding', value: '%next' });
+    expect(back).toMatchObject({ kind: 'carry', value: '%next' });
     expectCarried(back.points, after, before, box);
     // The start value comes in at the loop's top, straight into before.
     const start = layout.edges.find((e) => e.target === id('%arg1') && e.value === '%init')!;
@@ -631,7 +631,7 @@ describe('layoutGraph', () => {
       // Each value carried between the regions, both ways, keeps to the loop's box.
       const args = (names: string[]) => names.map(id);
       const carried = (targets: string[]) =>
-        layout.edges.filter((e) => e.kind === 'binding' && args(targets).includes(e.target));
+        layout.edges.filter((e) => e.kind === 'carry' && args(targets).includes(e.target));
       const forth = carried(['%u', '%k']);
       const round = carried(['%v', '%t']).filter((e) => !['%acc', '%x'].includes(e.value));
       expect(forth).toHaveLength(2);
@@ -716,7 +716,7 @@ describe('layoutGraph', () => {
     expect(passed.map((l) => l.text)).toEqual(['%next', '%s']);
     for (const { text, box, edges: indices } of passed) {
       const edges = indices.map((i) => layout.edges[i]!);
-      expect(edges.map((e) => e.kind).sort()).toEqual(['binding', 'exit']);
+      expect(edges.map((e) => e.kind).sort()).toEqual(['carry', 'exit']);
       // They leave the yield's bottom together, from the one point, and pass the dot.
       const start = edges[0]!.points[0]!;
       const dot = layout.dots.find((d) => d.edges.join() === indices.join())!;

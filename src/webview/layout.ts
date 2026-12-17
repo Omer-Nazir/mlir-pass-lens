@@ -68,7 +68,7 @@ export interface Layout {
   bounds: BoundName[];
   /** Where those lines join into the loop's variable. */
   joins: Join[];
-  /** The lines round the ops that modify a memref they don't return. */
+  /** The lines out of the ops that modify a memref they don't return. */
   detours: Detour[];
   dots: Dot[];
   labels: EdgeLabel[];
@@ -233,7 +233,7 @@ const joinPort = (id: string) => `${id}:join`;
 const sectionId = (box: string, index: number) => `${box}#${index}`;
 /** A value used more than once, or one of an op's several results, leaves through a port of its own on the node's bottom. */
 const passPort = (id: string, value: string) => `${id}:pass:${value}`;
-/** An op that modifies a memref has a place for each value in and out, so that the lines round it fit. */
+/** An op that modifies a memref has a place for each value in and out, so that a memref's way in and way out line up. */
 const frameIn = (id: string, value: string) => `${id}:frame-in:${value}`;
 const frameOut = (id: string, value: string) => `${id}:frame-out:${value}`;
 /** A value's line ends in its group on an op with `ins` and `outs`, at a port of its own. */
@@ -484,7 +484,7 @@ async function layOutOnce(
   const portOf = new Map<number, string>();
   /** The ports on each node's bottom. */
   const passPorts = new Map<string, NamedPort[]>();
-  /** The ops with lines round them, with the room for those. */
+  /** The ops that modify memrefs, with the room above and below them for their lines. */
   const frames = new Map<string, Frame>();
   /** ELK spreads the ports on a node's bottom evenly: each name fits before the next one's line. */
   const bottomWidth = (id: string, width: number): number => {
@@ -1040,7 +1040,7 @@ async function layOutOnce(
     boxes.delete(stripNode(id));
     if (at && box && places.kind !== 'free') cells.set(id, placedCells(row, at.x, box.y));
   }
-  // An op's box is inside the room for the lines round it.
+  // An op's box is inside the room for the lines into and out of it.
   const detours: Detour[] = [];
   for (const [id, frame] of frames) {
     const at = boxes.get(id)!;
@@ -1082,7 +1082,8 @@ async function layOutOnce(
     );
     const [first, last] = [points[0], points[points.length - 1]];
     if (!first || !last) return points;
-    // Through the room round an op: from where its lines join, or from its box, and down to it.
+    // Through the room above and below an op: from where a memref's line out goes on, or from
+    // its box, and down to it.
     if (frames.has(source)) {
       const join = detours.find((d) => d.node === source && d.edges.includes(i))?.out[1];
       const { y, height } = boxes.get(source)!;

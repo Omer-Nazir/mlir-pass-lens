@@ -2,6 +2,8 @@ import type { PickedLine } from './pickedLine';
 
 /** The arrowhead of a picked line, in the focus border colour. */
 export const PICKED_ARROW = 'url(#arrow-picked)';
+/** The arrowhead pointing out of an op at the start of a picked memref's line out of it. */
+export const PICKED_OUT_ARROW = 'url(#arrow-picked-out)';
 
 /**
  * Draws a double-clicked line over the colours `paint` gave: the line and
@@ -35,5 +37,7 @@ export function paintLine(layer: SVGGElement, line: PickedLine | undefined): voi
     const picked = indices.some((i) => edges.has(i));
     part.classList.toggle('picked', picked);
     part.classList.toggle('faded', !picked);
+    if (picked && part.classList.contains('detour'))
+      part.setAttribute('marker-start', PICKED_OUT_ARROW);
   }
 }
