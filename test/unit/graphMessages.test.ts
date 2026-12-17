@@ -119,13 +119,15 @@ describe('graph messages', () => {
 
   it('accepts ready, node clicks, draw anyway and the SVG from the webview and nothing else', () => {
     expect(parseFromWebview({ type: 'ready' })).toEqual({ type: 'ready' });
-    expect(parseFromWebview({ type: 'select', id: 'op:3', direct: false })).toEqual({
-      type: 'select',
-      id: 'op:3',
-      direct: false,
-    });
-    expect(parseFromWebview({ type: 'select', id: 3, direct: false })).toBeUndefined();
-    expect(parseFromWebview({ type: 'select', id: 'op:3' })).toBeUndefined();
+    const click = { type: 'showCode', id: 'op:3' };
+    expect(parseFromWebview(click)).toEqual(click);
+    expect(parseFromWebview({ type: 'showCode', id: 3 })).toBeUndefined();
+    const probe = { type: 'probe', selection: SELECTION };
+    expect(parseFromWebview(probe)).toEqual(probe);
+    // Without a focus, a cleared probe leaves the colours about no node.
+    expect(parseFromWebview({ type: 'probe', selection: { direct: false } })).toBeDefined();
+    expect(parseFromWebview({ type: 'probe', selection: { id: 'op:3' } })).toBeUndefined();
+    expect(parseFromWebview({ type: 'probe' })).toBeUndefined();
     const pin = { type: 'act', id: 'op:3', action: 'pin' };
     expect(parseFromWebview(pin)).toEqual(pin);
     const unfocus = { type: 'view', action: 'unfocus' };

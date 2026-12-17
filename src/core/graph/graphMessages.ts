@@ -56,8 +56,8 @@ export interface ExportRequest {
 export type LevelsChoice = number | 'all' | 'custom';
 
 /**
- * Extension to webview: draw this model, with this node selected; or another
- * node was selected in the navigation view; or the view shows more nodes than
+ * Extension to webview: draw this model, with its colours about this node; or another
+ * node was probed in the navigation view; or the view shows more nodes than
  * a quick layout allows (draw nothing, offer to draw anyway or only the focus); or send the
  * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
  * navigation view beside it shows the node, so hide it), coloured when an
@@ -80,14 +80,16 @@ export interface CodeColors {
 
 /**
  * Webview to extension: the script listens (send the model), a node was
- * selected, its badge was clicked (expand or collapse that way), a menu
+ * clicked (show its code), the node the colours are about changed (a probe, or
+ * back to the focus), its badge was clicked (expand or collapse that way), a menu
  * action or a number of levels was chosen on it, or an action on the view, draw a large graph
  * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
  * base64, or nothing for a copy), or it failed.
  */
 export type FromWebview =
   | { type: 'ready' }
-  | { type: 'select'; id: string; direct: boolean }
+  | { type: 'showCode'; id: string }
+  | { type: 'probe'; selection: Selection }
   | { type: 'toggle'; id: string; way: BadgeWay }
   | { type: 'act'; id: string; action: NodeAction }
   | { type: 'view'; action: ViewAction }
@@ -137,12 +139,10 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
 export function parseFromWebview(data: unknown): FromWebview | undefined {
   if (!isRecord(data)) return undefined;
   if (data['type'] === 'ready') return { type: 'ready' };
-  if (
-    data['type'] === 'select' &&
-    typeof data['id'] === 'string' &&
-    typeof data['direct'] === 'boolean'
-  )
-    return { type: 'select', id: data['id'], direct: data['direct'] };
+  if (data['type'] === 'showCode' && typeof data['id'] === 'string')
+    return { type: 'showCode', id: data['id'] };
+  if (data['type'] === 'probe' && isSelection(data['selection']))
+    return { type: 'probe', selection: data['selection'] };
   if (data['type'] === 'toggle' && typeof data['id'] === 'string' && isWay(data['way']))
     return { type: 'toggle', id: data['id'], way: data['way'] };
   if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))

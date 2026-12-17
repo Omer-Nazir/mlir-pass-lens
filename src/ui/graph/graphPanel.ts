@@ -89,8 +89,10 @@ export class GraphPanel implements vscode.Disposable {
         } else if (message?.type === 'drawAnyway') {
           this.drawLarge = true;
           this.post();
-        } else if (message?.type === 'select') {
-          void this.select({ id: message.id, direct: message.direct });
+        } else if (message?.type === 'showCode') {
+          void this.showCode(message.id);
+        } else if (message?.type === 'probe') {
+          void this.navigation.probe(this.view, message.selection);
         } else if (message?.type === 'toggle') {
           void this.command(message.id, { kind: 'toggle', way: message.way });
         } else if (message?.type === 'act') {
@@ -148,12 +150,11 @@ export class GraphPanel implements vscode.Disposable {
   }
 
   /**
-   * A node was clicked: the navigation view selects it too, and shows it if it
-   * is visible beside the graph; otherwise the graph shows its code below the drawing.
+   * A node was clicked: the navigation view goes to it if it is visible beside
+   * the graph; otherwise the graph shows its code below the drawing.
    */
-  private async select({ id, direct }: { id: string; direct: boolean }): Promise<void> {
+  private async showCode(id: string): Promise<void> {
     const request = ++this.codeRequest;
-    await this.navigation.select(this.view, { id, direct });
     const uri = this.view.uri.toString();
     if (vscode.window.visibleTextEditors.some((e) => e.document.uri.toString() === uri)) {
       this.code = undefined;
@@ -258,7 +259,7 @@ export class GraphPanel implements vscode.Disposable {
     if (this.ready) this.post();
   }
 
-  /** Another op was selected in the navigation view. */
+  /** Another op was probed in the navigation view. */
   showSelection(): void {
     if (this.ready && !this.guarded) this.send({ type: 'selection', selection: this.selection() });
   }

@@ -7,6 +7,7 @@ import { graphModel } from '../../src/core/graph/graphModel';
 import { nodeKey } from '../../src/core/nav/dataflow';
 import { gapFolded } from '../../src/core/nav/foldState';
 import { visibleNodes } from '../../src/core/nav/navState';
+import { sourceAt } from '../../src/core/nav/render';
 import type { ExtensionApi } from '../../src/extension';
 
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -632,7 +633,7 @@ export async function run(): Promise<void> {
   const menuView = api.navigation.activeView()!;
   const negf = subf + 1;
   await rightClick('toggleSelect', negf);
-  assert.ok(menuView.selection, 'selected');
+  assert.ok(menuView.selection, 'probed');
   await rightClick('hide', negf);
   assert.equal(menuView.state.hidden.size, 1, 'hidden');
   await rightClick('undo', negf);
@@ -723,7 +724,7 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 
-  // Select colours an op's direct producers and consumers and moves nothing; a trace dulls the rest.
+  // Probe colours an op's direct producers and consumers and moves nothing; a trace dulls the rest.
   const chainEditor = await vscode.window.showTextDocument(source);
   chainEditor.selection = new vscode.Selection(5, 3, 5, 3); // %2
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
@@ -753,7 +754,7 @@ export async function run(): Promise<void> {
   const cursor = new vscode.Selection(lineOf('%3 = '), 4, lineOf('%3 = '), 4);
   marking.selection = cursor;
   const stateBefore = marked().state;
-  await click(await markingHover('%1 = '), 'Select');
+  await click(await markingHover('%1 = '), 'Probe');
   assert.equal(roleAt('%1 = '), 'selected');
   assert.equal(roleAt('%0 = '), 'producer');
   assert.equal(roleAt('%c = '), 'producer');
@@ -761,7 +762,7 @@ export async function run(): Promise<void> {
   assert.ok(marked().styles.outlined.has(lineOf('%2 = ')), 'the focus keeps an outline');
   assert.equal(marked().state, stateBefore, 'nothing to undo');
   assert.ok(marking.selection.isEqual(cursor), 'the cursor stays');
-  await click(await markingHover('%1 = '), 'Unselect');
+  await click(await markingHover('%1 = '), 'Clear Probe');
   assert.equal(marked().selection, undefined);
   assert.equal(roleAt('%3 = '), 'consumer');
   // Space: the op under the cursor, then not.
@@ -769,8 +770,21 @@ export async function run(): Promise<void> {
   assert.equal(roleAt('%3 = '), 'selected');
   await vscode.commands.executeCommand('mlirPassLens.toggleSelect');
   assert.equal(marked().selection, undefined);
-  // A trace wins over the selection made before it, and dulls what is off it.
-  await click(await markingHover('%1 = '), 'Select');
+  // A click in the graph goes to an op's line and changes no colours; a probe from it does.
+  const keyOf = (text: string) => {
+    const line = sourceAt(marked().rendered, lineOf(text))!;
+    return nodeKey(marked().lines.nodeLines.get(line)!);
+  };
+  await api.navigation.probe(marked(), { id: keyOf('%1 = '), direct: false });
+  assert.equal(roleAt('%1 = '), 'selected');
+  await api.navigation.revealNode(marked(), keyOf('%3 = '));
+  assert.equal(marking.selection.active.line, lineOf('%3 = '));
+  assert.equal(roleAt('%1 = '), 'selected', 'still probed');
+  assert.equal(marked().state, stateBefore, 'nothing to undo');
+  await api.navigation.probe(marked(), { id: keyOf('%2 = '), direct: false });
+  assert.equal(marked().selection, undefined, 'back to the focus');
+  // A trace wins over the probe made before it, and dulls what is off it.
+  await click(await markingHover('%1 = '), 'Probe');
   await click(await markingHover('%1 = '), 'Trace');
   await settle();
   assert.equal(marked().selection, undefined, 'the trace shows');
