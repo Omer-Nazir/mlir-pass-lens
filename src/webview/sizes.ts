@@ -189,7 +189,7 @@ export function headerSize(
   };
 }
 
-function stripHeight(metrics: Metrics): number {
+export function stripHeight(metrics: Metrics): number {
   return Math.ceil(metrics.lineHeight + 2 * PAD_Y);
 }
 

@@ -16,6 +16,8 @@ const layout = (boxes: Record<string, Box>, regions: string[]): Layout => ({
   detours: [],
   dots: [],
   labels: [],
+  cells: new Map(),
+  forks: [],
 });
 
 const nested = layout(

@@ -6,11 +6,13 @@ import type {
   GraphNode,
 } from '../core/graph/graphModel';
 import { trunkKind } from './branches';
+import { CAPTION_PAD, CAPTION_SCALE } from './cells';
 import type { Detour } from './detours';
 import type {
   BoundName,
   Box,
   Layout,
+  PlacedCells,
   PlacedEdge,
   Point,
   RegionFrame,
@@ -116,22 +118,7 @@ export function drawScene(
     // What it shares with others is drawn once, as a trunk.
     const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
-      if (part.length < 2) return;
-      const path = document.createElementNS(SVG_NS, 'path');
-      path.dataset['index'] = String(index);
-      path.dataset['source'] = edge.source;
-      path.dataset['target'] = edge.target;
-      path.setAttribute('d', pathOf(part));
-      path.setAttribute('class', `edge edge-${kind}`);
-      const about = aboutMemref(edge);
-      if (about !== undefined) {
-        const title = document.createElementNS(SVG_NS, 'title');
-        title.textContent = about;
-        path.append(title);
-      }
-      if (!arrow) path.dataset['through'] = '';
-      else path.setAttribute('marker-end', arrowOf(kind, false));
-      edges.append(path);
+      if (part.length >= 2) edges.append(edgePath(edge, index, part, kind, arrow));
     };
     const arrow = !edge.open && !through.has(edge.target);
     if (edge.leaves === undefined) line(own, edge.kind, arrow);
@@ -142,6 +129,12 @@ export function drawScene(
       line(own.slice(leaves), edge.kind, arrow);
     }
   });
+  // The rest of a value's line into an op's other cells: drawn, coloured and named as the line.
+  for (const fork of layout.forks) {
+    const edge = layout.edges[fork.edge]!;
+    const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
+    edges.append(edgePath(edge, fork.edge, points, edge.kind, true));
+  }
   for (const { points, edges: of } of layout.trunks) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', pathOf(points));
@@ -163,7 +156,9 @@ export function drawScene(
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
     if (box && !layout.regions.has(node.id))
-      nodes.append(drawNode(node, box, loopVariables.has(node.id), metrics));
+      nodes.append(
+        drawNode(node, box, loopVariables.has(node.id), metrics, layout.cells.get(node.id)),
+      );
   }
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   for (const id of stripped) {
@@ -471,7 +466,14 @@ function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
   return g;
 }
 
-function drawNode(node: GraphNode, box: Box, loopVariable: boolean, metrics: Metrics): SVGGElement {
+/** A node; one with `ins` and `outs` has their cells in a band on its top edge, its lines under. */
+function drawNode(
+  node: GraphNode,
+  box: Box,
+  loopVariable: boolean,
+  metrics: Metrics,
+  cells: PlacedCells | undefined,
+): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
@@ -481,13 +483,73 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean, metrics: Met
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));
+  const band = cells?.height ?? 0;
+  const lines = document.createElementNS(SVG_NS, 'g');
+  if (band > 0) lines.setAttribute('transform', `translate(0 ${band})`);
+  lines.append(...lineOf(node, box.height - band, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0)));
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
   if (node.grouped) g.append(groupOutline(box));
-  g.append(base, tint, ...line, ...wayArrows(node, arrowsAt(box), box.height));
+  g.append(base);
+  if (cells) {
+    const fill = rect(1, 1, box.width - 2, band - 1);
+    fill.setAttribute('class', 'cell-band');
+    g.append(fill, ...cellParts(cells, { x: box.x, y: box.y }, band));
+  }
+  g.append(tint, lines, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
+}
+
+/**
+ * The dividers between an op's cells and their captions, `height` tall, in
+ * coordinates from `origin`.
+ */
+function cellParts(cells: PlacedCells, origin: Point, height: number): SVGElement[] {
+  const top = cells.y - origin.y;
+  return cells.cells.flatMap(({ x, caption }, i) => {
+    const left = x - origin.x;
+    const parts: SVGElement[] = [];
+    if (i > 0) {
+      const divider = document.createElementNS(SVG_NS, 'path');
+      divider.setAttribute('d', `M ${left} ${top} V ${top + height}`);
+      divider.setAttribute('class', 'cell-divider');
+      parts.push(divider);
+    }
+    if (caption !== '') {
+      const name = text(left + CAPTION_PAD, top + height / 2, caption);
+      name.setAttribute('class', 'cell-caption');
+      // The size it was measured at; an export reads it back as it reads the colours.
+      name.style.fontSize = `calc(var(--vscode-editor-font-size) * ${CAPTION_SCALE})`;
+      parts.push(name);
+    }
+    return parts;
+  });
+}
+
+/** One drawn part of an edge's line, coloured and named with it. */
+function edgePath(
+  edge: PlacedEdge,
+  index: number,
+  part: Point[],
+  kind: EdgeKind,
+  arrow: boolean,
+): SVGPathElement {
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.dataset['index'] = String(index);
+  path.dataset['source'] = edge.source;
+  path.dataset['target'] = edge.target;
+  path.setAttribute('d', pathOf(part));
+  path.setAttribute('class', `edge edge-${kind}`);
+  const about = aboutMemref(edge);
+  if (about !== undefined) {
+    const title = document.createElementNS(SVG_NS, 'title');
+    title.textContent = about;
+    path.append(title);
+  }
+  if (!arrow) path.dataset['through'] = '';
+  else path.setAttribute('marker-end', arrowOf(kind, false));
+  return path;
 }
 
 /** An edge's arrowhead: a change to a memref keeps its own colour when its op is selected. */
