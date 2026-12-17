@@ -923,6 +923,8 @@ export async function run(): Promise<void> {
     await vscode.commands.executeCommand('mlirPassLens.closeDump');
     await rm(big, { force: true });
   }
+  await checkLoadingProgress(api, join(fixtures, 'single/follow.mlir'));
+
   // Next / Previous Pass follow the focus into the neighbouring dump by its location.
   await vscode.commands.executeCommand(
     'mlirPassLens.openDumpFile',
@@ -1144,4 +1146,124 @@ export async function run(): Promise<void> {
     bufferHover,
   );
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+}
+
+/** What tells that a dump is loading: each progress shown, with when it ended. */
+async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<void> {
+  const openFile = (path: string) =>
+    vscode.commands.executeCommand('mlirPassLens.openDumpFile', vscode.Uri.file(path));
+  const until = async (what: string, condition: () => boolean) => {
+    for (let waited = 0; !condition(); waited += 20) {
+      assert.ok(waited < 20_000, `timed out waiting until ${what}`);
+      await settle(20);
+    }
+  };
+  interface Shown {
+    /** The notification's text; undefined for the bar on the pass list. */
+    title: string | undefined;
+    /** What was open when it ended. */
+    openAtEnd?: string | undefined;
+    ended: boolean;
+  }
+  const shown: Shown[] = [];
+  const openPath = () => api.session.source?.path;
+  const bars = () => shown.filter((p) => p.title === undefined);
+  const notifications = () => shown.filter((p) => p.title !== undefined);
+  const allEnded = () => shown.length > 0 && shown.every((p) => p.ended);
+
+  const window = vscode.window as {
+    -readonly [K in 'withProgress' | 'showErrorMessage']: (typeof vscode.window)[K];
+  };
+  const { withProgress, showErrorMessage } = window;
+  const errors: string[] = [];
+  window.showErrorMessage = async (message: string) => {
+    errors.push(message);
+    return undefined;
+  };
+  window.withProgress = (options, task) => {
+    const { location } = options;
+    const onPassList = typeof location === 'object' && location.viewId === 'mlirPassLens.passList';
+    assert.ok(onPassList || location === vscode.ProgressLocation.Notification);
+    const progress: Shown = { title: options.title, ended: false };
+    shown.push(progress);
+    return withProgress(options, async (...args) => {
+      const result = await task(...args);
+      progress.openAtEnd = openPath();
+      progress.ended = true;
+      return result;
+    });
+  };
+
+  // Lines with locations take the longest to load: this takes a few seconds.
+  const large = join(tmpdir(), `mlir-pass-lens-large-${process.pid}.mlir`);
+  const other = join(tmpdir(), `mlir-pass-lens-other-${process.pid}.mlir`);
+  const empty = join(tmpdir(), `mlir-pass-lens-empty-${process.pid}.mlir`);
+  const constants = Array.from(
+    { length: 10_000 },
+    (_, i) => `  %${i} = arith.constant ${i} : index loc("model.mlir":${i}:3)\n`,
+  ).join('');
+  const dump = `// -----// IR Dump After CSE (cse) //----- //\nfunc.func @f() {\n${constants}  return\n}\n`;
+  await writeFile(large, dump.repeat(150));
+  await writeFile(other, dump.repeat(150));
+  await writeFile(empty, 'no dumps here\n');
+  try {
+    // A small dump: the bar only, no flashing notification.
+    await openFile(small);
+    await until('the progress ends', allEnded);
+    assert.deepEqual(shown, [{ title: undefined, openAtEnd: small, ended: true }]);
+
+    // A large one: a notification names it while it loads, and both stay until it is open.
+    const named = (path: string) => `Loading pass dumps from ${basename(path)}…`;
+    for (const open of [
+      () => openFile(large),
+      () => vscode.commands.executeCommand('mlirPassLens.reload'),
+    ]) {
+      shown.length = 0;
+      const before = openPath();
+      const { generation } = api.session;
+      const opened = open();
+      await until('the notification shows', () => notifications().length > 0);
+      assert.equal(openPath(), before, 'it shows while the dump is still loading');
+      assert.equal(api.session.generation, generation);
+      assert.ok(!shown.some((p) => p.ended));
+      await opened;
+      await until('the progress ends', allEnded);
+      assert.deepEqual(shown, [
+        { title: undefined, openAtEnd: large, ended: true },
+        { title: named(large), openAtEnd: large, ended: true },
+      ]);
+    }
+
+    // Another dump is opened meanwhile: the first one's progress goes at once.
+    await vscode.commands.executeCommand('mlirPassLens.closeDump');
+    shown.length = 0;
+    const first = openFile(large);
+    await until('the notification shows', () => notifications().length > 0);
+    const second = openFile(other);
+    await first;
+    await settle(50);
+    assert.ok(shown[0]!.ended && shown[1]!.ended, 'the first progress ended');
+    assert.equal(openPath(), undefined, 'while the second dump is still loading');
+    assert.ok(!bars()[1]!.ended, "the second one's goes on");
+    await second;
+    await until('the progress ends', allEnded);
+    assert.equal(openPath(), other);
+    assert.deepEqual(
+      notifications().map((p) => p.title),
+      [named(large), named(other)],
+    );
+
+    // A load that fails: the progress ends and the error says why.
+    assert.deepEqual(errors, []);
+    shown.length = 0;
+    await openFile(empty);
+    await until('the progress ends', allEnded);
+    assert.deepEqual(errors, [`No pass dumps found in ${empty}.`]);
+    assert.equal(openPath(), other, 'what was open stays');
+  } finally {
+    window.withProgress = withProgress;
+    window.showErrorMessage = showErrorMessage;
+    await vscode.commands.executeCommand('mlirPassLens.closeDump');
+    for (const path of [large, other, empty]) await rm(path, { force: true });
+  }
 }

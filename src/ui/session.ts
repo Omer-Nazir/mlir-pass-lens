@@ -5,6 +5,7 @@ import { type LoadedSource, loadDumpFile, loadDumpFolder } from '../core/dump/lo
 import { analyzeDumps } from '../core/passes/analyzeDumps';
 import type { PassEntry } from '../core/passes/passEntries';
 import type { PhaseAssignment } from '../core/phases/assignPhases';
+import { showLoading } from './loadProgress';
 import { builtInProfiles, userProfiles } from './phaseProfiles';
 
 /** Which load of a source it was, so that dump URIs from before a window reload resolve again. */
@@ -32,18 +33,21 @@ export class Session implements vscode.Disposable {
   /** Settles when the dump open before the window reloaded is loaded again, if there was one. */
   restored: Promise<unknown> = Promise.resolve();
   private entryByDump = new Map<Dump, PassEntry>();
-  private loadRequest = 0;
+  /** Settles when the pass list shows the last change. Set by the pass list. */
+  listed: () => Promise<void> = () => Promise.resolve();
+  /** Stops the load in progress, if there is one. */
+  private loading: AbortController | undefined;
   private readonly interleavingNoticeShown = new Set<string>();
   private readonly configListener = vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration('mlirPassLens.phaseProfiles')) this.reanalyze();
   });
 
   async loadFile(path: string): Promise<boolean> {
-    return this.load(() => loadDumpFile(path), path);
+    return this.load((signal) => loadDumpFile(path, signal), path);
   }
 
   async loadFolder(path: string): Promise<boolean> {
-    return this.load(() => loadDumpFolder(path), path);
+    return this.load((signal) => loadDumpFolder(path, signal), path);
   }
 
   /**
@@ -53,7 +57,7 @@ export class Session implements vscode.Disposable {
   restore(source: { kind: 'file' | 'folder'; path: string }, load?: Load): Promise<boolean> {
     const { kind, path } = source;
     return this.load(
-      () => (kind === 'file' ? loadDumpFile(path) : loadDumpFolder(path)),
+      (signal) => (kind === 'file' ? loadDumpFile(path, signal) : loadDumpFolder(path, signal)),
       path,
       load,
     );
@@ -85,25 +89,39 @@ export class Session implements vscode.Disposable {
     return generation === this.generation ? this.source?.dumps[index] : undefined;
   }
 
-  private async load(
-    read: () => Promise<LoadedSource | undefined>,
+  private load(
+    read: (signal: AbortSignal) => Promise<LoadedSource | undefined>,
     path: string,
     before?: Load,
   ): Promise<boolean> {
     // Loads can overlap (a restored dump still loading when another is opened):
-    // the last one asked for wins.
-    const request = ++this.loadRequest;
+    // the last one asked for wins, and the others stop.
+    this.loading?.abort();
+    const loading = new AbortController();
+    this.loading = loading;
+    const loaded = this.readAndShow(() => read(loading.signal), loading.signal, path, before);
+    showLoading(
+      path,
+      loaded.then((changed) => (changed ? this.listed() : undefined)),
+    );
+    return loaded;
+  }
+
+  private async readAndShow(
+    read: () => Promise<LoadedSource | undefined>,
+    signal: AbortSignal,
+    path: string,
+    before: Load | undefined,
+  ): Promise<boolean> {
     let source: LoadedSource | undefined;
     try {
-      source = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Window, title: 'Loading pass dumps' },
-        read,
-      );
+      source = await read();
     } catch (error) {
-      void vscode.window.showErrorMessage(`Could not read ${path}: ${errorText(error)}`);
+      if (!signal.aborted)
+        void vscode.window.showErrorMessage(`Could not read ${path}: ${errorText(error)}`);
       return false;
     }
-    if (request !== this.loadRequest) return false;
+    if (signal.aborted) return false;
     if (!source || source.dumps.length === 0) {
       void vscode.window.showErrorMessage(`No pass dumps found in ${path}.`);
       return false;

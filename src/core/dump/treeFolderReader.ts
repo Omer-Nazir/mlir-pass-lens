@@ -1,5 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { runInTurns } from '../steps';
 import { fingerprintRanges } from './fingerprint';
 import { isHeaderLine } from './header';
 import { parseTreeFileName, type TreeFileInfo } from './treeFolder';
@@ -40,7 +41,7 @@ async function subfolders(dir: string): Promise<string[]> {
 const READ_CONCURRENCY = 32;
 
 /** Reads every `.mlir` file under the root once, collecting what ordering, scoping and unchanged detection need. */
-export async function readTreeFiles(root: string): Promise<TreeFileInfo[]> {
+export async function readTreeFiles(root: string, signal?: AbortSignal): Promise<TreeFileInfo[]> {
   const paths: { path: string; relPath: string }[] = [];
   async function walk(dir: string, rel: string): Promise<void> {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -60,15 +61,19 @@ export async function readTreeFiles(root: string): Promise<TreeFileInfo[]> {
   const worker = async (): Promise<void> => {
     while (next < paths.length) {
       const i = next++;
-      files[i] = await readTreeFile(paths[i]!.path, paths[i]!.relPath);
+      files[i] = await readTreeFile(paths[i]!.path, paths[i]!.relPath, signal);
     }
   };
   await Promise.all(Array.from({ length: READ_CONCURRENCY }, worker));
   return files;
 }
 
-async function readTreeFile(path: string, relPath: string): Promise<TreeFileInfo> {
-  const [info, bytes] = await Promise.all([stat(path), readFile(path)]);
+async function readTreeFile(
+  path: string,
+  relPath: string,
+  signal: AbortSignal | undefined,
+): Promise<TreeFileInfo> {
+  const [info, bytes] = await Promise.all([stat(path), readFile(path, { signal })]);
   const firstNewline = bytes.indexOf(0x0a);
   const firstLine = bytes
     .subarray(0, firstNewline < 0 ? bytes.length : firstNewline)
@@ -82,7 +87,10 @@ async function readTreeFile(path: string, relPath: string): Promise<TreeFileInfo
     firstLine,
     firstOpLine: findFirstOpLine(bytes, bodyStart),
     bodyStart,
-    fingerprint: fingerprintRanges(bytes, [{ start: bodyStart, end: bytes.length, firstLine: 0 }]),
+    fingerprint: await runInTurns(
+      fingerprintRanges(bytes, [{ start: bodyStart, end: bytes.length, firstLine: 0 }]),
+      signal,
+    ),
   };
 }
 

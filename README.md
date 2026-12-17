@@ -43,6 +43,7 @@ flag does.
 - Use _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass Lens view,
   the Command Palette, or the Explorer's right-click menu.
 - _Open Recent Dump…_ lists the last ten dumps.
+- A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
 ### Pass list

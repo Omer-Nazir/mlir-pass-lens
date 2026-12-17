@@ -57,6 +57,7 @@ export class PassListView implements vscode.Disposable {
     );
     this.update();
     updateEditorContext();
+    session.listed = () => this.listed();
     session.restored = this.restoreLastOpen();
   }
 
@@ -80,6 +81,21 @@ export class PassListView implements vscode.Disposable {
     void setContext('mlirPassLens.loaded', this.session.source !== undefined);
     void setContext('mlirPassLens.filterActive', this.filterText !== '');
     void setContext('mlirPassLens.showUnchanged', this.provider.showUnchanged);
+  }
+
+  /** Settles when VS Code has taken the rows of the last change, or the list is hidden. */
+  private async listed(): Promise<void> {
+    if (!this.view.visible) return;
+    const listeners: vscode.Disposable[] = [];
+    await new Promise<void>((resolve) => {
+      listeners.push(
+        this.provider.onDidList(resolve),
+        this.view.onDidChangeVisibility(() => resolve()),
+      );
+    });
+    for (const listener of listeners) listener.dispose();
+    // The rows' items are made right after they are asked for.
+    await new Promise((resolve) => setImmediate(resolve));
   }
 
   private registerCommands(): vscode.Disposable[] {

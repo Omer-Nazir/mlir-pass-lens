@@ -99,6 +99,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   an orange label: `← %m as %s at line 12`. Its color is
   `mlirPassLens.modifiedLabel`
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- While a dump loads, the pass list shows a progress bar, and after half a second
+  a notification names the file or folder. Both stay until the passes are listed.
+  Opening another dump meanwhile stops the first load
+  ([#95](https://github.com/omernazir-10xe/mlir-pass-lens/issues/95)).
 
 ### Changed
 
