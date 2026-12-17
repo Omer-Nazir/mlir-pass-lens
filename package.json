@@ -568,11 +568,11 @@
         },
         {
           "command": "mlirPassLens.previousPass",
-          "when": "resourceScheme == mlir-pass-lens-nav"
+          "when": "resourceScheme == mlir-pass-lens-nav || activeWebviewPanelId == 'mlirPassLens.graph'"
         },
         {
           "command": "mlirPassLens.nextPass",
-          "when": "resourceScheme == mlir-pass-lens-nav"
+          "when": "resourceScheme == mlir-pass-lens-nav || activeWebviewPanelId == 'mlirPassLens.graph'"
         },
         {
           "command": "mlirPassLens.collapseIr",
@@ -883,12 +883,12 @@
         },
         {
           "command": "mlirPassLens.previousPass",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav || activeWebviewPanelId == 'mlirPassLens.graph'",
           "group": "navigation@-2"
         },
         {
           "command": "mlirPassLens.nextPass",
-          "when": "resourceScheme == mlir-pass-lens-nav",
+          "when": "resourceScheme == mlir-pass-lens-nav || activeWebviewPanelId == 'mlirPassLens.graph'",
           "group": "navigation@-1"
         },
         {

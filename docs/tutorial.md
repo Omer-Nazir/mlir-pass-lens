@@ -188,6 +188,9 @@ locations in the dump, it was matched by op name and order.
 
 ![The next pass, focused on the same dispatch region, now %15](images/next-pass.png)
 
+The graph has the same arrows in its title bar. It stays open in its tab and
+shows the pass you step to, also when you step in the navigation view.
+
 With `--mlir-print-debuginfo` in the dump, ops are matched by their
 `loc(...)` instead, so renamed or moved ops are still found.
 

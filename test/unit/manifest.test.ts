@@ -142,9 +142,11 @@ describe('package.json contributions', () => {
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
   });
 
-  it('puts Show Whole Graph and one menu of exports in the title bar of a graph', () => {
+  it('puts the pass arrows, Show Whole Graph and one menu of exports in the title bar of a graph', () => {
     const titleBar = menus['editor/title']!.filter((m) => m.when?.includes('mlirPassLens.graph'));
     expect(titleBar.map((m) => m.command ?? m.submenu)).toEqual([
+      'mlirPassLens.previousPass',
+      'mlirPassLens.nextPass',
       'mlirPassLens.showWholeGraph',
       'mlirPassLens.graphExport',
     ]);
@@ -198,6 +200,14 @@ describe('package.json contributions', () => {
     expect(order(graph)).toBeLessThan(0);
     const before = navButtons.filter((m) => order(m) < order(graph)).map((m) => m.command);
     expect(before.sort()).toEqual(['mlirPassLens.nextPass', 'mlirPassLens.previousPass']);
+  });
+
+  it('has the pass arrows in the title bar of a navigation view and of a graph', () => {
+    for (const command of ['mlirPassLens.previousPass', 'mlirPassLens.nextPass'])
+      for (const menu of ['editor/title', 'commandPalette'])
+        expect(menus[menu]!.find((m) => m.command === command)?.when).toBe(
+          "resourceScheme == mlir-pass-lens-nav || activeWebviewPanelId == 'mlirPassLens.graph'",
+        );
   });
 
   it('has View as Graph next to Navigation View on a raw dump, and on a view without a focus', () => {

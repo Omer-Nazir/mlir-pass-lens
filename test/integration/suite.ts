@@ -989,5 +989,47 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
   assert.equal(focusOf(), 'cse %2 linalg.matmul');
+
+  // The same steps from the graph, which stays in its tab and keeps the keyboard.
+  await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
+  await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+  const tabLabels = () =>
+    vscode.window.tabGroups.all.map((g) => g.tabs.map((t) => t.label).join(', '));
+  const activeTab = () => vscode.window.tabGroups.activeTabGroup.activeTab?.label;
+  await vscode.commands.executeCommand('mlirPassLens.nextPass');
+  await settle();
+  const atSplit = ['split.mlir, %7 · quantized-matmul.mlir', 'Graph · %7 · quantized-matmul.mlir'];
+  assert.deepEqual(tabLabels(), atSplit);
+  assert.equal(activeTab(), 'Graph · %7 · quantized-matmul.mlir');
+  // Two clicks at once make one step.
+  await Promise.all([
+    vscode.commands.executeCommand('mlirPassLens.nextPass'),
+    vscode.commands.executeCommand('mlirPassLens.nextPass'),
+  ]);
+  await settle();
+  assert.deepEqual(tabLabels(), [
+    'split.mlir, %17 · canonicalize.mlir',
+    'Graph · %17 · canonicalize.mlir',
+  ]);
+  // The page draws the new view.
+  const stepped = join(tmpdir(), `mlir-pass-lens-step-${process.pid}.svg`);
+  const { showSaveDialog: askWhere } = window;
+  window.showSaveDialog = async () => vscode.Uri.file(stepped);
+  try {
+    await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgDark');
+    const drawn = await readFile(stepped, 'utf8');
+    assert.ok(drawn.includes('%17 = linalg.generic') && !drawn.includes('%7 ='), 'the new pass');
+  } finally {
+    window.showSaveDialog = askWhere;
+    await rm(stepped, { force: true });
+  }
+  // A step in the navigation view takes the graph along; a whole graph stays whole.
+  await vscode.commands.executeCommand('mlirPassLens.showWholeGraph');
+  await vscode.commands.executeCommand('workbench.action.focusLeftGroup');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  await settle();
+  assert.deepEqual(tabLabels(), atSplit);
+  assert.equal(activeTab(), '%7 · quantized-matmul.mlir');
+  assert.equal(api.navigation.activeView()!.state.whole, true);
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
