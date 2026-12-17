@@ -119,6 +119,38 @@ describe('the colours of a trace', () => {
   });
 });
 
+describe('the colours of a group', () => {
+  const grouped: NavState = { ...state, group: new Map([1, 3].map((l) => [key(l), node(l)])) };
+  const { lines, rendered } = layoutView(graph, grouped);
+  const of = (at: NavState, selected?: number) =>
+    lineStyles(
+      graph,
+      at,
+      lines,
+      rendered,
+      emphasisOf(
+        graph,
+        at,
+        selected === undefined ? undefined : { id: key(selected), direct: false },
+      ),
+    );
+
+  it('keep those of its ops, and dull the rest without fading it', () => {
+    const all = of(grouped);
+    expect(all.roleLines.get(2)).toEqual({ role: 'producer', level: 1 });
+    expect(all.roleLines.get(4)).toEqual({ role: 'focus', level: undefined });
+    expect(all.roleLines.get(5)).toMatchObject({ role: 'consumer', dull: true });
+    expect(all.faded).toEqual([]);
+    expect([...all.group].sort()).toEqual([2, 4]);
+  });
+
+  it('give way to a selection, which leaves the group marked', () => {
+    const all = of(grouped, 4);
+    expect(all.roleLines.get(5)).toMatchObject({ role: 'selected' });
+    expect([...all.group].sort()).toEqual([2, 4]);
+  });
+});
+
 describe('a selection', () => {
   it('goes when the same node is selected again', () => {
     const selected = toggled(undefined, 'a', 'f');

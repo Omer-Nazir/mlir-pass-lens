@@ -13,7 +13,7 @@ import {
   pointTargets,
   producerPoints,
 } from './dataflow';
-import { regionBody, topLevel } from './regions';
+import { enclosingOps, regionBody, topLevel } from './regions';
 
 /** What the view is about: a value, or an op without results. */
 export interface Focus {
@@ -55,6 +55,14 @@ export interface NavState {
 
 export function focusOnValue(value: Value): Focus {
   return { node: nodeOfValue(value), value };
+}
+
+/** Whether a node is one of the group's ops, or in one of their regions. */
+export function inGroup(state: NavState, node: Node): boolean {
+  return (
+    state.group.has(nodeKey(node)) ||
+    enclosingOps(node).some((op) => state.group.has(nodeKey({ kind: 'op', op })))
+  );
 }
 
 /** Whether two states show the same thing; a change that keeps the state needs no undo entry. */

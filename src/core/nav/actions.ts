@@ -22,6 +22,7 @@ import {
   type Focus,
   focusOnValue,
   initialPoints,
+  inGroup,
   initialState,
   isEmpty,
   type NavState,
@@ -582,14 +583,6 @@ export function focusHere(graph: SsaGraph, before: NavState, focus: Focus): NavS
     group: inGroup(state, focus.node) ? state.group : new Map(),
   };
   return onlyReached(graph, connect(graph, next, keeps ? shownBut(graph, state) : new Map()));
-}
-
-/** Whether a node is one of the group's ops, or in one of their regions. */
-function inGroup(state: NavState, node: Node): boolean {
-  return (
-    state.group.has(nodeKey(node)) ||
-    enclosingOps(node).some((op) => state.group.has(nodeKey({ kind: 'op', op })))
-  );
 }
 
 /** Show Only Focus: everything else goes, but pins. The focus's arrows bring its neighbours back. */

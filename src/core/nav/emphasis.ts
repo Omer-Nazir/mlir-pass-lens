@@ -1,16 +1,17 @@
 import type { SsaGraph } from '../ssa/graph';
 import { type Node, nodeKey } from './dataflow';
 import type { Emphasis, LineTint } from './lineStyles';
-import { type NavState, traceOf } from './navState';
+import { inGroup, type NavState, traceOf } from './navState';
 import { nodeTint } from './nodeTint';
 import { selectedNodes } from './selectedNodes';
 import type { Selection } from './selection';
 
 /**
- * How a navigation view is coloured while a node is selected or there is a
- * trace, as its graph is: the node and its direct producers and consumers,
- * which win over the trace, or the trace's nodes in their own tints.
- * Undefined with neither: every node has its own tint.
+ * How a navigation view is coloured while a node is selected, there is a trace
+ * or a group, as its graph is: the node and its direct producers and consumers,
+ * which win over the trace; the trace's nodes in their own tints, which win over
+ * the group; or the group's in theirs. Undefined with none of them: every node
+ * has its own tint.
  */
 export function emphasisOf(
   graph: SsaGraph,
@@ -19,13 +20,14 @@ export function emphasisOf(
 ): Emphasis | undefined {
   if (selection?.id !== undefined) return aroundSelected(graph, state, selection.id);
   const traced = traceOf(graph, state)?.nodes;
-  if (!traced) return undefined;
+  if (!traced && state.group.size === 0) return undefined;
+  const stands = (node: Node) => (traced ? traced.has(nodeKey(node)) : inGroup(state, node));
   return {
     beyond: [],
-    fades: true,
+    fades: traced !== undefined,
     tintOf: (node) => {
       const tint = nodeTint(graph, state, node);
-      return traced.has(nodeKey(node)) ? tint : { ...tint, dull: true };
+      return stands(node) ? tint : { ...tint, dull: true };
     },
   };
 }
