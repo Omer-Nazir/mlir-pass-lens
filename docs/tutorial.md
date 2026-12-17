@@ -193,13 +193,13 @@ With `--mlir-print-debuginfo` in the dump, ops are matched by their
 
 A pass can also turn one op into several at the same location, as when it
 rewrites a `linalg.matmul` into a few `linalg.generic`s. The view then shows all
-of them, with a dashed outline in the editor and the graph, and the status bar
-says how many there are. The focus goes to the one that stands for the original:
+of them, with a green dot in the editor's margin and a bold green border in the
+graph, and the status bar says how many there are. The focus goes to the one that stands for the original:
 its result is used outside the group. ← from any op of the group goes back to
 the `linalg.matmul`. An op nested in another op's region counts as part of that
 op. Ops that were at the location before the pass and are still there, such as
 the padding of a convolution, are left out, and the status bar says so: _2 of 4
-ops at this location_. The outline stays while the focus is in the group.
+ops at this location_. The marks stay while the focus is in the group.
 
 ## 10. Follow data through memory
 

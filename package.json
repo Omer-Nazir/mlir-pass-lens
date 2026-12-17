@@ -1319,13 +1319,13 @@
         }
       },
       {
-        "id": "mlirPassLens.groupOutline",
-        "description": "Navigation view and graph: outline of the ops the focus was followed to, when a pass made several of one.",
+        "id": "mlirPassLens.groupBorder",
+        "description": "Graph and scrollbar: border and mark of the ops the focus was followed to, when a pass made several of one.",
         "defaults": {
-          "dark": "#f778ba",
-          "light": "#bf3989",
-          "highContrast": "#ff9bce",
-          "highContrastLight": "#bf3989"
+          "dark": "#238636",
+          "light": "#116329",
+          "highContrast": "#2ea043",
+          "highContrastLight": "#116329"
         }
       },
       {

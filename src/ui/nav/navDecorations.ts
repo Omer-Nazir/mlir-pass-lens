@@ -98,6 +98,12 @@ class TintTypes implements vscode.Disposable {
   }
 }
 
+/** A filled circle as a margin icon. */
+function dot(color: string): vscode.Uri {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" fill="${color}"/></svg>`;
+  return vscode.Uri.parse(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+}
+
 /** The decoration types of navigation views. None of them is clickable (argument labels are inlay hints). */
 export class NavDecorations implements vscode.Disposable {
   // The scrollbar shows where the focus, its producers and consumers sit in the dump.
@@ -137,13 +143,14 @@ export class NavDecorations implements vscode.Disposable {
     overviewRulerColor: new vscode.ThemeColor('mlirPassLens.focusForeground'),
     overviewRulerLane: vscode.OverviewRulerLane.Center,
   });
-  /** The ops the focus was followed to from another pass, whatever their roles. */
+  /** A dot in the margin: the ops the focus was followed to from another pass, whatever their roles. */
   private readonly group = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
-    outline: '1px dashed',
-    outlineColor: new vscode.ThemeColor('mlirPassLens.groupOutline'),
-    overviewRulerColor: new vscode.ThemeColor('mlirPassLens.groupOutline'),
+    overviewRulerColor: new vscode.ThemeColor('mlirPassLens.groupBorder'),
     overviewRulerLane: vscode.OverviewRulerLane.Right,
+    // An icon can't use a theme colour: these are the defaults of the one above.
+    dark: { gutterIconPath: dot('#238636') },
+    light: { gutterIconPath: dot('#116329') },
   });
   private readonly useSiteName = vscode.window.createTextEditorDecorationType({
     textDecoration: 'underline',
@@ -252,11 +259,7 @@ export class NavDecorations implements vscode.Disposable {
       styles.faded.map((run) => new vscode.Range(run.start, 0, run.end, 0)),
     );
     editor.setDecorations(this.outlined, [...styles.outlined].map(whole));
-    // A line has one outline: the focus's comes first.
-    editor.setDecorations(
-      this.group,
-      [...styles.group].filter((line) => !styles.outlined.has(line)).map(whole),
-    );
+    editor.setDecorations(this.group, [...styles.group].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
     this.applyGapSummaries(editor, gaps);
   }
