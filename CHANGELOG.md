@@ -173,11 +173,6 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   pointing out. The dotted line round the op and its two dots are gone, and so
   is the room beside the op they took
   ([#131](https://github.com/omernazir-10xe/mlir-pass-lens/issues/131)).
-- In the graph, an open `scf.while` has its `before` and `do` side by side,
-  `before` on the left with their tops level, so the loop is only as tall as
-  the taller of the two. The lines carried between them run in the loop's
-  box, up through the gap and down into the other's top, and through neither
-  section ([#120](https://github.com/omernazir-10xe/mlir-pass-lens/issues/120)).
 - In the graph, the line an open `scf.for` carries to its next iteration stays
   inside the loop's box. It goes up inside and meets the argument's line at a
   dot under the strip, before that line branches to its uses, instead of
@@ -205,8 +200,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   it decided, so it showed only as a producer
   ([#8](https://github.com/omernazir-10xe/mlir-pass-lens/issues/8)).
 - In the graph, an open op with several regions shows each as a section of
-  its own, named and with its own arguments: an `scf.while`'s `before` and
-  `do`, an `scf.if`'s `then` and `else`.
+  its own, named and with its own arguments: an `scf.while`'s `before` above
+  its `do`, an `scf.if`'s `then` and `else`.
 - In the graph, a loop-carried value's edge into its argument starts at the
   terminator passing it (`scf.yield`, or `scf.condition` into an
   `scf.while`'s `do` region) when that is shown.

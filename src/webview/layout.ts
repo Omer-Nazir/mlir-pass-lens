@@ -10,7 +10,6 @@ import type { InsAndOuts } from '../core/graph/operandGroups';
 import { branchesOf, isNear, type Trunk } from './branches';
 import { type Cell, type CellContents, type CellPlans, type CellRow, cellPlans } from './cells';
 import { type Detour, type Frame, frameOf } from './detours';
-import { type Crossing, LANE, routeCrossings } from './sideBySide';
 
 export interface Point {
   x: number;
@@ -796,12 +795,7 @@ async function layOutOnce(
       return tops.has(e.target) ? cellPort(e.target, e.value) : e.target;
     };
     const common = around.find((box) => aroundTarget.includes(box));
-    // An argument passed on to another section of its box goes there from its port, over the
-    // top, not down through its own section first.
-    const fromSection = sections.get(argBox(e.source) ?? '');
-    const toSection = sections.get(targetBox ?? '');
-    const across = fromSection !== undefined && fromSection.owner === toSection?.owner;
-    const up = common === undefined ? around : around.slice(across ? 1 : 0, around.indexOf(common));
+    const up = common === undefined ? around : around.slice(0, around.indexOf(common));
     const down = (
       common === undefined ? aroundTarget : aroundTarget.slice(0, aroundTarget.indexOf(common))
     ).reverse();
@@ -836,27 +830,22 @@ async function layOutOnce(
   edges.forEach((e, i) => e.kind === 'next' && route(i));
   const options = tapByKey.size > 0 ? { ...OPTIONS, ...LINKED_OPTIONS } : OPTIONS;
 
-  // Regions can feed each other, as a while loop's `before` and `do` do. Their sections stand
-  // side by side in region order, which ELK does only with no edge between them: it puts the
-  // two ends of an edge in different layers. Those lines are routed after it, in room kept
-  // round the sections.
+  // Regions can feed each other, as a while loop's `before` and `do` do: an edge from one
+  // section on to a later one points down, so the sections stand in region order.
   const sectionOf = (end: string): Section | undefined => {
     const box = portBox.get(end);
     return box === undefined ? undefined : sections.get(box);
   };
-  /** The lines between sections of one box, by box. */
-  const crossingsIn = new Map<string, ElkExtendedEdge[]>();
-  for (const [container, list] of edgesIn)
-    edgesIn.set(
-      container,
-      list.filter((edge) => {
-        const from = sectionOf(edge.sources[0]!);
-        const to = sectionOf(edge.targets[0]!);
-        if (!from || !to || from.owner !== to.owner || from.index === to.index) return true;
-        crossingsIn.set(from.owner, [...(crossingsIn.get(from.owner) ?? []), edge]);
-        return false;
-      }),
-    );
+  for (const list of edgesIn.values())
+    for (const edge of list) {
+      const from = sectionOf(edge.sources[0]!);
+      const to = sectionOf(edge.targets[0]!);
+      if (from && to && from.owner === to.owner && from.index < to.index)
+        edge.layoutOptions = {
+          ...edge.layoutOptions,
+          'elk.layered.priority.direction': '10',
+        };
+    }
   const north = { layoutOptions: { 'elk.port.side': 'NORTH' } };
   const south = { layoutOptions: { 'elk.port.side': 'SOUTH' } };
   const bottomPort = ({ id, name }: NamedPort): ElkPort => ({
@@ -945,15 +934,9 @@ async function layOutOnce(
     // A strip node is the first thing in the box, right under its header, where the strip is drawn.
     const top = stripRow ? header : header + framed.strip + REGION_PAD;
     const drawn = inside.filter((c) => argBox(c) === undefined);
-    // Room for the lines between its sections: under them, in the gap between them, and above.
-    const crossing = (crossingsIn.get(id)?.length ?? 0) * LANE;
-    const section = sections.get(id);
-    const besides = section !== undefined && crossingsIn.has(section.owner);
     // ELK (0.11.1) places lines in groups, and keeps two groups only `nodeNode` apart, also
-    // where ports meet: it has to be as wide as `portPort`. The nodes inside keep their own gap,
-    // as wide as the lines between them need.
+    // where ports meet: it has to be as wide as `portPort`. The nodes inside keep their own gap.
     const wideGap = portGap > NODE_GAP;
-    const gap = Math.max(NODE_GAP, crossing > 0 ? crossing + LANE : 0);
     // With INCLUDE_CHILDREN and `DOWN`, ELK (0.11.1) takes the minimum size of a box with
     // children as (height, width), and that of a box without as (width, height).
     const minimum = drawn.length > 0 ? [header, minWidth] : [minWidth, header];
@@ -961,7 +944,7 @@ async function layOutOnce(
       id,
       layoutOptions: {
         ...options,
-        'elk.padding': `[top=${top + crossing},left=${REGION_PAD},bottom=${REGION_PAD + crossing},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
+        'elk.padding': `[top=${top},left=${REGION_PAD},bottom=${REGION_PAD},right=${Math.max(REGION_PAD, portGap + (framed.loose ?? 0))}]`,
         // ELK (0.11.1) fails on a line into a box without a port when the box's ports have
         // fixed sides: lines into a strip node cross the box's top that way.
         'elk.portConstraints': stripRow ? 'FREE' : 'FIXED_SIDE',
@@ -969,16 +952,10 @@ async function layOutOnce(
         'elk.nodeSize.constraints': 'MINIMUM_SIZE',
         'elk.nodeSize.minimum': `(${minimum.join(', ')})`,
         ...(portGap > 0 ? { 'elk.spacing.portPort': String(portGap) } : {}),
-        ...(wideGap || crossing > 0
-          ? { 'elk.spacing.nodeNode': String(Math.max(portGap, gap)) }
-          : {}),
+        ...(wideGap ? { 'elk.spacing.nodeNode': String(portGap) } : {}),
         ...(label > 0
           ? { 'elk.spacing.portsSurrounding': `[top=0,left=${label},bottom=0,right=0]` }
           : {}),
-        // Sections side by side keep the order of their positions, their regions', and their
-        // tops level.
-        ...(crossing > 0 ? { 'elk.layered.crossingMinimization.semiInteractive': 'true' } : {}),
-        ...(besides ? { 'elk.position': `(${section.index}, 0)`, 'elk.alignment': 'TOP' } : {}),
       },
       // Only ports some edge uses: ELK can fail on a box with ports nothing uses.
       ports: [
@@ -995,8 +972,8 @@ async function layOutOnce(
         ...(tapsIn.get(id) ?? []).map(tapNode),
         ...(stripRow ? [stripElkNode(id, stripRow)] : []),
       ].map((child) =>
-        wideGap || crossing > 0
-          ? { ...child, individualSpacings: { 'elk.spacing.nodeNode': String(gap) } }
+        wideGap
+          ? { ...child, individualSpacings: { 'elk.spacing.nodeNode': String(NODE_GAP) } }
           : child,
       ),
       edges: [...(edgesIn.get(id) ?? []), ...(stripRow ? holdUnder(id, drawn) : [])],
@@ -1066,19 +1043,6 @@ async function layOutOnce(
     }
   };
   collect(placed);
-  // The lines between sections side by side, in the room kept for them.
-  for (const [owner, list] of crossingsIn) {
-    const crossings = list.flatMap((edge): Crossing[] => {
-      const [start, end] = [edge.sources[0]!, edge.targets[0]!];
-      const from = ports.get(start);
-      const to = ports.get(end);
-      const source = boxes.get(portBox.get(start) ?? '');
-      const target = boxes.get(portBox.get(end) ?? '');
-      return from && to && source && target ? [{ id: edge.id, from, to, source, target }] : [];
-    });
-    const others = (edgesIn.get(owner) ?? []).map((edge) => routes.get(edge.id) ?? []);
-    for (const [id, points] of routeCrossings(crossings, others)) routes.set(id, points);
-  }
   for (const list of tapsIn.values()) for (const tap of list) boxes.delete(tap.id);
   const cells = new Map<string, PlacedCells>();
   // An open op's groups are marked on its top edge, as a closed op's are: its lines cross

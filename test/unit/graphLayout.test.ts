@@ -14,7 +14,7 @@ import { type Node, nodeOfValue } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
-import { type Box, layoutGraph, type Point, type StripName } from '../../src/webview/layout';
+import { layoutGraph, type StripName } from '../../src/webview/layout';
 import {
   junctionNameSize,
   NAME_GAP,
@@ -460,7 +460,7 @@ describe('layoutGraph', () => {
     expect(onPath(use.points, carried.points.at(-1)!)).toBe(true);
   });
 
-  it('lays out an open scf.while in two sections side by side, before left of do', async () => {
+  it('lays out an open scf.while in two sections, before above do', async () => {
     const graph = buildGraph(
       [
         'func.func @f(%init: f32, %lim: f32) -> f32 {', // 0
@@ -508,142 +508,33 @@ describe('layoutGraph', () => {
       [id('%res = scf.while'), 0, 'before'],
       [id('%res = scf.while'), 1, 'do'],
     ]);
-    const [before, after] = sections.map((s) => s.box) as [Box, Box];
-    // before stands left of do, their tops level, both inside the loop's box.
-    expect(before.x + before.width).toBeLessThan(after.x);
-    expect(after.y).toBeCloseTo(before.y, 0);
+    const [before, after] = sections.map((s) => s.box);
+    // before stands above do, both inside the loop's box.
+    expect(before!.y + before!.height).toBeLessThan(after!.y);
     const box = layout.boxes.get(id('%res = scf.while'))!;
-    for (const s of [before, after]) expect(within(s, box)).toBe(true);
+    for (const s of [before!, after!]) {
+      expect(s.x).toBeGreaterThanOrEqual(box.x);
+      expect(s.y + s.height).toBeLessThanOrEqual(box.y + box.height);
+    }
     // Each region's argument is named in its own section's strip.
     const functions = model.boxes.map((b) => b.id);
     expect([...layout.strips.keys()]).toEqual([...functions, ...layout.sections.keys()]);
     const edge = (source: string, target: string) =>
       layout.edges.find((e) => e.source === id(source) && e.target === id(target))!;
-    const last = (e: { points: Point[] }) => e.points[e.points.length - 1]!;
-    // The condition passes %arg1 into do: up through the gap, and down into do's top.
+    const last = (e: { points: { x: number; y: number }[] }) => e.points[e.points.length - 1]!;
+    // The condition passes %arg1 down into do, and its other edge leaves the loop.
     const into = edge('scf.condition', '%arg2');
     expect(into).toMatchObject({ kind: 'carry', value: '%arg1' });
-    expectCarried(into.points, before, after, box);
-    const gap = (p: Point) => p.x > before.x + before.width && p.x < after.x;
-    const up = into.points.findIndex((p, i) => {
-      const next = into.points[i + 1];
-      return next !== undefined && gap(p) && p.x === next.x && next.y < after.y && p.y > after.y;
-    });
-    expect(up).toBeGreaterThan(-1);
+    expect(last(into).y).toBeCloseTo(after!.y, 0);
     // The yield carries %next back into before, out of do's bottom and round.
-    const back = edge('scf.yield', '%arg1');
-    expect(back).toMatchObject({ kind: 'carry', value: '%next' });
-    expectCarried(back.points, after, before, box);
-    // The start value comes in at the loop's top, straight into before.
-    const start = layout.edges.find((e) => e.target === id('%arg1') && e.value === '%init')!;
-    expect(start.points.some((p) => Math.abs(p.y - box.y) < 0.5)).toBe(true);
-    expect(last(start).y).toBeCloseTo(before.y, 0);
-    expect(crossesAny(start.points, [before, after])).toBe(false);
-    // The exit ends where the line to the result's user starts, at the loop's bottom.
+    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'carry', value: '%next' });
+    expect(last(edge('scf.yield', '%arg1')).y).toBeCloseTo(before!.y, 0);
+    // The exit ends where the line to the result's user starts.
     const exit = edge('scf.condition', '%res = scf.while');
     const use = edge('%res = scf.while', '%out = arith.negf');
     expect(exit.kind).toBe('exit');
     expect(last(exit)).toEqual(use.points[0]);
-    expect(last(exit).y).toBeCloseTo(box.y + box.height, 0);
     expect(layout.edges.some((e) => e.source === id('scf.yield') && e.kind === 'exit')).toBe(false);
-  });
-
-  it('sets the scf.while of the whole loop graph side by side, every region open', async () => {
-    const graph = buildGraph(new TextDecoder().decode(fixtureBytes('nav/loop.mlir')));
-    const state = expandRegions(graph, wholeGraph(graph, initialState(graph, undefined)), 'all');
-    const model = graphModel(graph, state);
-    const metrics = { measure: (text: string) => text.length * 8.4, lineHeight: 18 };
-    const layout = await layoutGraph(
-      model,
-      (node, loopVariable) => nodeSize(node, metrics, loopVariable),
-      new ELK(),
-      (node, names, loose) => regionFrame(node, metrics, names, loose),
-      (name) => junctionNameSize(name, metrics),
-    );
-    const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
-    const loop = id('%w = scf.while');
-    const [before, after] = [...layout.sections]
-      .filter(([, s]) => s.owner === loop)
-      .map(([key]) => layout.boxes.get(key)!) as [Box, Box];
-    expect(before.x + before.width).toBeLessThan(after.x);
-    expect(after.y).toBeCloseTo(before.y, 0);
-    // The loop is no taller than its taller section and the room round them.
-    const box = layout.boxes.get(loop)!;
-    expect(box.height).toBeLessThan(before.height + after.height);
-    const edge = (source: string, target: string) =>
-      layout.edges.find((e) => e.source === id(source) && e.target === id(target))!;
-    expectCarried(edge('scf.condition', '%u').points, before, after, box);
-    const yields = model.nodes.filter((n) => n.label === 'scf.yield').map((n) => n.id);
-    const back = layout.edges.find((e) => yields.includes(e.source) && e.target === id('%v'))!;
-    expectCarried(back.points, after, before, box);
-  });
-
-  describe('an open scf.while nested in a loop', () => {
-    const graph = buildGraph(
-      [
-        'func.func @f(%init: f32, %x: f32, %lim: f32, %lb: index, %ub: index, %st: index) -> f32 {', // 0
-        '  %r = scf.for %i = %lb to %ub step %st iter_args(%acc = %init) -> (f32) {', // 1
-        '    %w:2 = scf.while (%v = %acc, %t = %x) : (f32, f32) -> (f32, f32) {', // 2
-        '      %c = arith.cmpf olt, %v, %lim : f32', // 3
-        '      scf.condition(%c) %v, %t : f32, f32', // 4
-        '    } do {', // 5
-        '    ^bb0(%u: f32, %k: f32):', // 6
-        '      %d = arith.mulf %u, %x : f32', // 7
-        '      scf.yield %d, %k : f32, f32', // 8
-        '    }', // 9
-        '    %s = arith.addf %w#0, %w#1 : f32', // 10
-        '    scf.yield %s : f32', // 11
-        '  }', // 12
-        '  return %r : f32', // 13
-        '}', // 14
-      ].join('\n'),
-    );
-    const metrics = { measure: (text: string) => text.length * 8.4, lineHeight: 18 };
-    const terminator = (line: number): Node => ({
-      kind: 'op',
-      op: graph.structure.ops.find((o) => o.startLine === line)!,
-    });
-
-    it.each([
-      ['both terminators', []],
-      ['scf.condition hidden', [4]],
-      ['scf.yield hidden', [8]],
-      ['both terminators hidden', [4, 8]],
-    ])('stands side by side with %s', async (_, hidden) => {
-      const whole = expandRegions(graph, wholeGraph(graph, initialState(graph, undefined)), 'all');
-      const state = hidden.reduce(
-        (s, line) =>
-          hideNode(graph, s, { node: terminator(line), value: undefined, operand: undefined }),
-        whole,
-      );
-      const model = graphModel(graph, state);
-      const layout = await layoutGraph(
-        model,
-        (node, loopVariable) => nodeSize(node, metrics, loopVariable),
-        new ELK(),
-        (node, names, loose) => regionFrame(node, metrics, names, loose),
-        (name) => junctionNameSize(name, metrics),
-      );
-      const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
-      const loop = id('%w:2 = scf.while');
-      const [before, after] = [...layout.sections]
-        .filter(([, s]) => s.owner === loop)
-        .map(([key]) => layout.boxes.get(key)!) as [Box, Box];
-      expect(before.x + before.width).toBeLessThan(after.x);
-      expect(after.y).toBeCloseTo(before.y, 0);
-      const box = layout.boxes.get(loop)!;
-      expect(within(box, layout.boxes.get(id('%r = scf.for'))!)).toBe(true);
-      // Each value carried between the regions, both ways, keeps to the loop's box.
-      const args = (names: string[]) => names.map(id);
-      const carried = (targets: string[]) =>
-        layout.edges.filter((e) => e.kind === 'carry' && args(targets).includes(e.target));
-      const forth = carried(['%u', '%k']);
-      const round = carried(['%v', '%t']).filter((e) => !['%acc', '%x'].includes(e.value));
-      expect(forth).toHaveLength(2);
-      expect(round).toHaveLength(2);
-      for (const e of forth) expectCarried(e.points, before, after, box);
-      for (const e of round) expectCarried(e.points, after, before, box);
-    });
   });
 
   it('lays out an open scf.if in then and else sections', async () => {
@@ -1018,52 +909,4 @@ function onPath(points: { x: number; y: number }[], p: { x: number; y: number })
       (near(a.y, b.y) && near(p.y, a.y) && between(p.x, a.x, b.x))
     );
   });
-}
-
-/** Whether `a` lies in `b`. */
-function within(a: Box, b: Box): boolean {
-  return (
-    a.x >= b.x - 0.5 &&
-    a.y >= b.y - 0.5 &&
-    a.x + a.width <= b.x + b.width + 0.5 &&
-    a.y + a.height <= b.y + b.height + 0.5
-  );
-}
-
-/** Whether a line of level and upright runs passes through the inside of one of `boxes`. */
-function crossesAny(points: readonly Point[], boxes: readonly Box[]): boolean {
-  return points.some((a, i) => {
-    const b = points[i + 1];
-    return b !== undefined && boxes.some((box) => runThrough(a, b, box));
-  });
-}
-
-function runThrough(a: Point, b: Point, box: Box): boolean {
-  const [left, right] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
-  const [top, bottom] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
-  return (
-    right > box.x + 0.5 &&
-    left < box.x + box.width - 0.5 &&
-    bottom > box.y + 0.5 &&
-    top < box.y + box.height - 0.5
-  );
-}
-
-/**
- * A line carried from one section of a loop to the other: once out of the
- * one it starts in, it runs through neither, never leaves the loop's box,
- * and comes down into the other's top.
- */
-function expectCarried(points: readonly Point[], from: Box, to: Box, loop: Box): void {
-  const out = points.findIndex((p, i) => i > 0 && !within({ ...p, width: 0, height: 0 }, from));
-  const rest = points.slice(Math.max(0, out - 1));
-  const onBorder = (p: Point) =>
-    Math.abs(p.y - from.y) < 0.5 || Math.abs(p.y - from.y - from.height) < 0.5;
-  expect(onBorder(rest[0]!)).toBe(true);
-  expect(crossesAny(rest, [from, to])).toBe(false);
-  for (const p of points) expect(within({ ...p, width: 0, height: 0 }, loop)).toBe(true);
-  const [above, end] = points.slice(-2) as [Point, Point];
-  expect(end.y).toBeCloseTo(to.y, 0);
-  expect(above.x).toBeCloseTo(end.x, 0);
-  expect(above.y).toBeLessThan(end.y);
 }

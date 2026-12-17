@@ -167,10 +167,7 @@ describe('the box of an op that is not shown, around its shown argument', () => 
     const layout = await layOut(both);
     const sections = [...layout.sections].map(([id, s]) => ({ ...s, box: layout.boxes.get(id)! }));
     expect(sections.map((s) => s.name)).toEqual(['before', 'do']);
-    // Side by side, before on the left, their tops level.
-    const [before, after] = sections.map((s) => s.box);
-    expect(before!.x + before!.width).toBeLessThan(after!.x);
-    expect(after!.y).toBeCloseTo(before!.y, 0);
+    expect(sections[0]!.box.y + sections[0]!.box.height).toBeLessThan(sections[1]!.box.y);
     const whole = layout.boxes.get(both.boxes.find((b) => b.label === '%w = scf.while')!.id)!;
     for (const { box } of sections) expect(inside(box, whole)).toBe(true);
   });
