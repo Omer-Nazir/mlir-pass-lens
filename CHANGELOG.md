@@ -132,11 +132,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   write tags, and the view keeps them like pins
   ([#78](https://github.com/omernazir-10xe/mlir-pass-lens/issues/78)).
 - Double-click a line in the graph to see what it links: the line and the
-  nodes at its ends stand out, the rest fades, and a box at the pointer names
-  the producer, the value and each consumer. On a line that splits, the
-  shared part names every consumer and a branch only its own. A click on
-  empty space or Escape closes it; a click on a line no longer counts as
-  empty space
+  nodes at its ends stand out and the rest fades. Hovering the picked line
+  opens a box that names the producer, the value and each consumer. On a line
+  that splits, the shared part picks every branch, and a branch itself and the
+  shared part. A click on empty space or Escape lets go of it; a click on a
+  line no longer counts as empty space. Exports show the picked line
   ([#88](https://github.com/omernazir-10xe/mlir-pass-lens/issues/88)).
 - In the graph, an op written with `ins(…)` or `outs(…)` has its `ins`
   lines end on the left of its top edge and its `outs` lines on the right,

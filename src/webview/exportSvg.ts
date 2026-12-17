@@ -21,19 +21,18 @@ export function exportedSize(size: { width: number; height: number }): {
 }
 
 /**
- * The drawn graph as a standalone SVG file: all of `area` (the drawing's
- * coordinates), not just what the window shows, with every theme colour and
- * font resolved to a value (CSS variables mean nothing outside VS Code), on
- * the editor's background or none.
+ * The drawn graph as a standalone SVG file: all of it, not just what the
+ * window shows, with every theme colour and font resolved to a value (CSS
+ * variables mean nothing outside VS Code), on the editor's background or none.
  */
 export function exportSvg(
   svg: SVGSVGElement,
   layer: SVGGElement,
-  area: { x: number; y: number; width: number; height: number },
+  size: { width: number; height: number },
   transparent: boolean,
 ): string {
   const copy = document.createElementNS(SVG_NS, 'svg');
-  const { width, height } = exportedSize(area);
+  const { width, height } = exportedSize(size);
   copy.setAttribute('xmlns', SVG_NS);
   copy.setAttribute('width', String(width));
   copy.setAttribute('height', String(height));
@@ -49,8 +48,7 @@ export function exportSvg(
   for (const part of [svg.querySelector('defs'), layer]) {
     if (!part) continue;
     const clone = resolved(part);
-    if (part === layer)
-      clone.setAttribute('transform', `translate(${MARGIN - area.x} ${MARGIN - area.y})`);
+    if (part === layer) clone.setAttribute('transform', `translate(${MARGIN} ${MARGIN})`);
     copy.append(clone);
   }
   return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(copy)}\n`;

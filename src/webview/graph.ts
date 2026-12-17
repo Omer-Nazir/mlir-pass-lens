@@ -14,15 +14,14 @@ import { copyPng } from './copyPng';
 import { exportColors } from './exportColors';
 import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
-import { type BoundName, type Box, type Layout, layoutGraph, placeOf, type Point } from './layout';
+import { type BoundName, type Layout, layoutGraph, placeOf, type Point } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
 import { clickKind, Marks } from './marks';
 import { type CenterOn, markedEntries, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { LineBox } from './lineBox';
-import { exportArea } from './lineBoxLayout';
-import { lineDetails } from './lineDetails';
+import { type DetailRow, lineDetails } from './lineDetails';
 import { paintLine } from './paintLine';
 import { type LineRef, lineOfName, type PickedLine, pickLine } from './pickedLine';
 import { PanZoom } from './panZoom';
@@ -116,7 +115,7 @@ const panZoom = new PanZoom(svg, layer, (e) => {
     return;
   }
   if (!node) {
-    // It closes what a double-click on a line opened, and does nothing else.
+    // It lets go of a line a double-click picked, and does nothing else.
     if (picked) return unpick();
     clearMarks();
     // Looking around in the probed op's own box keeps its colours.
@@ -161,7 +160,7 @@ document.addEventListener('dblclick', (e) => {
   const onLine = lineTapped;
   lineTapped = undefined;
   if (onLine && Math.hypot(e.clientX - onLine.x, e.clientY - onLine.y) <= DOUBLE_CLICK_SLOP)
-    return pick(onLine.line, e.clientX, e.clientY);
+    return pick(onLine.line);
   const tap = tapped;
   tapped = undefined;
   if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
@@ -171,6 +170,8 @@ document.addEventListener('dblclick', (e) => {
 let shown: { model: GraphModel; layout: Layout } | undefined;
 /** The line double-clicked last, until its box is closed: it stands out, and the rest fades. */
 let picked: PickedLine | undefined;
+/** What the picked line links, for its box. */
+let pickedRows: readonly DetailRow[] = [];
 /** What the colours are about: the focus until another node is probed, here or in the navigation view. */
 let selection: Selection = { id: undefined, direct: false };
 
@@ -208,15 +209,13 @@ function paintAs(kind: ThemeKind): void {
   paintLine(layer, picked);
 }
 
-/** Shows what a line links, in a box at the pointer. The view, its focus, selection and trace stay as they are. */
-function pick(line: LineRef, x: number, y: number): void {
+/** Makes a line and its ends stand out and the rest fade. The view, its focus, selection and trace stay as they are. */
+function pick(line: LineRef): void {
   if (!shown) return;
   const before = picked;
   picked = pickLine(shown.layout, line);
   if (!picked) return unpickFrom(before);
-  tooltip.hide();
-  // Placed before the drawing changes: measuring the box then doesn't restyle the whole drawing.
-  lineBox.show(lineDetails(shown.model, shown.layout, picked.edges), x, y);
+  pickedRows = lineDetails(shown.model, shown.layout, picked.edges);
   // Over the selection's colours as they are; another line's arrowheads need them painted afresh.
   if (before) paintAs(theme());
   else paintLine(layer, picked);
@@ -229,7 +228,7 @@ function unpickFrom(line: PickedLine | undefined): void {
   paintAs(theme());
 }
 
-/** Closes a line's box: back to the colours of the selection. */
+/** Lets go of a picked line: back to the colours of the selection. */
 function unpick(): void {
   const before = picked;
   picked = undefined;
@@ -346,18 +345,13 @@ async function show(model: GraphModel): Promise<void> {
  * drawing on screen takes its colours while it is copied, and gets its own
  * back before the window paints again.
  */
-function svgText(layout: Layout, background: ExportBackground): { text: string; area: Box } {
+function svgText(layout: Layout, background: ExportBackground): string {
   const { kind, colors } = exportColors(background, theme());
   for (const [name, value] of Object.entries(colors)) svg.style.setProperty(name, value);
   paintAs(kind);
-  // A line's open box is part of what is shown: drawn in for the copy, where it is on screen.
-  const box = lineBox.shape((p) => pointAt({ clientX: p.x, clientY: p.y }), editorMetrics());
-  if (box) layer.append(box.shape);
   try {
-    const area = exportArea(layout, box?.box);
-    return { text: exportSvg(svg, layer, area, background === 'transparent'), area };
+    return exportSvg(svg, layer, layout, background === 'transparent');
   } finally {
-    box?.shape.remove();
     for (const name of Object.keys(colors)) svg.style.removeProperty(name);
     paintAs(theme());
   }
@@ -369,11 +363,11 @@ async function exportAs(target: ExportTarget, background: ExportBackground): Pro
   if (!shown) return;
   const { layout } = shown;
   try {
-    const { text, area } = svgText(layout, background);
+    const text = svgText(layout, background);
     let data = '';
     if (target === 'svg') data = text;
     else {
-      const canvas = await drawPng(text, area);
+      const canvas = await drawPng(text, layout);
       if (target === 'png') data = pngBase64(canvas);
       else await copyPng(canvas);
     }
@@ -395,6 +389,14 @@ function wayAt(target: EventTarget | null): BadgeWay | undefined {
 function lineAt(target: EventTarget | null): LineRef | undefined {
   const element = target instanceof Element ? target.closest('[data-line]') : null;
   return element instanceof SVGElement ? lineOfName(element.dataset['line']) : undefined;
+}
+
+/** Whether a drawn line is part of the picked line: it, or a part it shares with it. */
+function onPicked(line: LineRef | undefined): boolean {
+  const edges = picked?.edges;
+  if (!line || !edges || !shown) return false;
+  const own = 'edge' in line ? [line.edge] : (shown.layout.trunks[line.trunk]?.edges ?? []);
+  return own.some((i) => edges.has(i));
 }
 
 /** The loop's start, step or end an element names, if any. */
@@ -430,7 +432,7 @@ function markInside(id: string | undefined): void {
 }
 
 /** The point of the drawing under the pointer. */
-function pointAt(e: Pick<MouseEvent, 'clientX' | 'clientY'>): Point | undefined {
+function pointAt(e: MouseEvent): Point | undefined {
   const matrix = layer.getScreenCTM()?.inverse();
   return matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
 }
@@ -443,6 +445,12 @@ function boxAt(e: MouseEvent): string | undefined {
 
 svg.addEventListener('pointermove', (e) => {
   markInside(boxAt(e));
+  // On the picked line, its box says what it links; off it, the box goes.
+  if (!panZoom.dragging && !menu.open && onPicked(lineAt(e.target))) {
+    tooltip.hide();
+    return lineBox.show(pickedRows, e.clientX, e.clientY);
+  }
+  lineBox.hide();
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
   if (!node) {
     const context = panZoom.dragging || menu.open ? undefined : contextAt(e.target);
@@ -473,6 +481,7 @@ svg.addEventListener('contextmenu', (e) => {
 });
 svg.addEventListener('pointerleave', () => {
   tooltip.hide();
+  lineBox.hide();
   markInside(undefined);
 });
 

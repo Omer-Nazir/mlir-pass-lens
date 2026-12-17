@@ -164,7 +164,7 @@ In the graph:
   green outline. It stays probed while you click other nodes.
 - Click empty space to clear the probe, which also clears a trace. Empty space
   in the probed op's own box does nothing, so you can look around in it. While a
-  line's box is open, the click only closes the box.
+  line is picked, the click only lets go of it.
 - Double-click the focus to see only its direct producers and consumers, and
   again for all of them.
 - Middle-click a node to make it the focus.
@@ -173,13 +173,14 @@ In the graph:
   shows where. An op with several results has a line for each one used, with its
   name beside it (`%r#0`, `%r#1`).
 - Double-click a line to see what it links: it and the nodes at its two ends
-  stand out, everything else fades, and a box at the pointer names the
-  producer, the value and the consumer. A line into an open region names the
-  argument, the op inside or the loop's `start`, `step` or `end` it ends at.
-  On a line that splits, the part before the dot names every consumer, and a
-  branch only its own. The box stays until you click empty space, press Escape
-  or double-click another line; nothing else changes. A plain click on a line
-  does nothing.
+  stand out and everything else fades. On a line that splits, the part before
+  the dot picks every branch, and a branch picks itself and the part back to
+  the producer. While the pointer is on the picked line, a box beside it names
+  the producer, the value and each consumer; a line into an open region names
+  the argument, the op inside or the loop's `start`, `step` or `end` it ends
+  at. The line stays picked until you click empty space, press Escape or
+  double-click another line; nothing else changes, and an export shows it
+  picked, without the box. A plain click on a line does nothing.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
