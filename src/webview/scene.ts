@@ -515,13 +515,14 @@ function drawNode(
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
   if (node.grouped) g.append(groupOutline(box));
-  g.append(base);
+  g.append(base, tint);
+  // Over the tint, as the label is: the node's colour shows through the band.
   if (cells) {
     const fill = rect(1, 1, box.width - 2, band - 1);
     fill.setAttribute('class', 'cell-band');
     g.append(fill, ...cellParts(cells, { x: box.x, y: box.y }, band));
   }
-  g.append(tint, lines, ...wayArrows(node, arrowsAt(box), box.height));
+  g.append(lines, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
 }
 
