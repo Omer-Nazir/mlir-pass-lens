@@ -12,7 +12,6 @@ export interface Size {
 
 export const MIN_SCALE = 0.02;
 export const MAX_SCALE = 4;
-const MIN_OUTLINE_ZOOM = 0.25;
 /** Below this, fitting shows no node as a box: a first view shows the focus instead. */
 export const MIN_FIT_SCALE = 0.1;
 /** Fitting never enlarges a small graph past its natural size. */
@@ -57,14 +56,6 @@ export function zoomAt(view: View, factor: number, at: { x: number; y: number })
 
 export function panBy(view: View, dx: number, dy: number): View {
   return { ...view, x: view.x + dx, y: view.y + dy };
-}
-
-/**
- * The zoom a group's outlines are widened for, so that they stay as wide on
- * screen when the graph is small. Not below the limit: they would reach the next node.
- */
-export function outlineZoom(scale: number): number {
-  return Math.min(Math.max(scale, MIN_OUTLINE_ZOOM), 1);
 }
 
 function clamp(scale: number): number {

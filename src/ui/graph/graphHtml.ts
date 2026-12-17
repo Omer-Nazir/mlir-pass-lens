@@ -47,8 +47,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
 #graph .selected .node-tint { stroke-width: 2; }
-#graph .group-outline { fill: none; stroke: var(--vscode-mlirPassLens-groupMark); stroke-width: calc(4px / var(--outline-zoom, 1) - 2px); pointer-events: none; }
-#graph .selected .group-outline { stroke-width: calc(4px / var(--outline-zoom, 1) - 1px); }
+#graph .group-outline { fill: none; stroke: var(--vscode-mlirPassLens-groupMark); stroke-width: 2; pointer-events: none; }
+#graph .selected .group-outline { stroke-width: 3; }
 #graph .faded { opacity: 0.35; }
 #graph .edge { fill: none; stroke: var(--vscode-descriptionForeground); stroke-width: 1.2; }
 #graph .edge-binding, #graph .edge-exit { stroke-dasharray: 6 4; }

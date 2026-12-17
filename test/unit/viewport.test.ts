@@ -6,19 +6,12 @@ import {
   keepInPlace,
   MAX_SCALE,
   MIN_SCALE,
-  outlineZoom,
   panBy,
   steadyNode,
   zoomAt,
 } from '../../src/webview/viewport';
 
 describe('viewport', () => {
-  it('widens outlines as it zooms out, up to a limit, and never thins them', () => {
-    expect(outlineZoom(0.5)).toBe(0.5);
-    expect(outlineZoom(MIN_SCALE)).toBe(0.25);
-    expect(outlineZoom(MAX_SCALE)).toBe(1);
-  });
-
   it('fits a large graph inside the window, centred', () => {
     const view = fitView({ width: 2000, height: 1000 }, { width: 532, height: 400 });
     expect(view.scale).toBeCloseTo(0.25);

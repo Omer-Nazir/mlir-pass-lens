@@ -1,18 +1,6 @@
-import {
-  centreOn,
-  firstView,
-  keepInPlace,
-  outlineZoom,
-  panBy,
-  type Size,
-  type View,
-  zoomAt,
-} from './viewport';
+import { centreOn, firstView, keepInPlace, panBy, type Size, type View, zoomAt } from './viewport';
 
 const TAP_SLOP = 4;
-
-/** The CSS variable the outlines' width is worked out from. */
-export const OUTLINE_ZOOM = '--outline-zoom';
 
 interface Point {
   x: number;
@@ -105,10 +93,6 @@ export class PanZoom {
   }
 
   private set(view: View): void {
-    // Only when it changes: every node's style is worked out again.
-    const zoom = String(outlineZoom(view.scale));
-    if (this.layer.style.getPropertyValue(OUTLINE_ZOOM) !== zoom)
-      this.layer.style.setProperty(OUTLINE_ZOOM, zoom);
     this.view = view;
     this.layer.setAttribute('transform', `translate(${view.x} ${view.y}) scale(${view.scale})`);
   }
