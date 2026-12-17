@@ -47,17 +47,39 @@ const ARROW_INSET = 12;
 /** How near the pointer comes to an arrow before it shows. */
 const ARROW_REACH = 8;
 
-/** An arrowhead edges share, by id; added once to the SVG's defs. */
-export function arrowMarker(id: string, headClass: string): SVGMarkerElement {
+/** The arrowhead at the start of a memref's line out of an op that modifies it, pointing out. */
+export const CHANGE_OUT_ARROW = 'url(#arrow-modified-out)';
+
+/**
+ * The arrowheads edges share, for the SVG's defs: one for a line's end in
+ * each colour, and one for the start of a memref's line out of an op that
+ * modifies it.
+ */
+export function arrowMarkers(): SVGMarkerElement[] {
+  return [
+    arrowMarker('arrow', 'arrow-head'),
+    arrowMarker('arrow-linked', 'arrow-head linked'),
+    arrowMarker('arrow-modified', 'arrow-head modified'),
+    arrowMarker('arrow-picked', 'arrow-head picked'),
+    arrowMarker('arrow-modified-out', 'arrow-head modified', 'out'),
+    arrowMarker('arrow-picked-out', 'arrow-head picked', 'out'),
+  ];
+}
+
+/**
+ * An arrowhead by id. One `in` has its tip at a line's end; one `out` has its
+ * base at a line's start and points along the line, away from where it starts.
+ */
+function arrowMarker(id: string, headClass: string, way: 'in' | 'out' = 'in'): SVGMarkerElement {
   const marker = document.createElementNS(SVG_NS, 'marker');
   marker.id = id;
   for (const [name, value] of Object.entries({
     viewBox: '0 0 10 10',
-    refX: '10',
+    refX: way === 'in' ? '10' : '0',
     refY: '5',
     markerWidth: '8',
     markerHeight: '8',
-    orient: 'auto-start-reverse',
+    orient: way === 'in' ? 'auto-start-reverse' : 'auto',
     markerUnits: 'userSpaceOnUse',
   }))
     marker.setAttribute(name, value);
@@ -113,6 +135,9 @@ export function drawScene(
   }
   const arrows = arrowEnds(layout);
   const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
+  // A memref's line into an op that modifies it ends in the change's arrowhead.
+  const modified = new Set(layout.detours.map((d) => changeKey(d.node, d.name)));
+  const changes = (edge: PlacedEdge) => modified.has(changeKey(edge.target, edge.value));
   const edges = document.createElementNS(SVG_NS, 'g');
   const hits = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
@@ -124,7 +149,7 @@ export function drawScene(
     const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
       if (part.length < 2) return;
-      edges.append(edgePath(edge, index, part, kind, arrow));
+      edges.append(edgePath(edge, index, part, kind, arrow && { changes: changes(edge) }));
       hits.append(hitPath(part, { edge: index }));
     };
     const arrow = arrows[index]!;
@@ -140,7 +165,7 @@ export function drawScene(
   for (const fork of layout.forks) {
     const edge = layout.edges[fork.edge]!;
     const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
-    edges.append(edgePath(edge, fork.edge, points, edge.kind, true));
+    edges.append(edgePath(edge, fork.edge, points, edge.kind, { changes: changes(edge) }));
     hits.append(hitPath(points, { edge: fork.edge }));
   }
   layout.trunks.forEach(({ points, edges: of }, trunk) => {
@@ -316,21 +341,19 @@ function junctionDot(at: Point, edges: readonly number[], modified = false): SVG
   return dot;
 }
 
-/** The lines round an op that modifies a memref, their two dots, and the memref's name where its line goes on. */
-function drawDetour({ round, out, name, label, edges }: Detour): SVGElement[] {
-  const lines = [round, out].map((points) => {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', pathOf(points));
-    path.setAttribute('class', 'detour');
-    path.dataset['edges'] = edges.join(' ');
-    return path;
-  });
-  return [
-    ...lines,
-    junctionDot(round[0]!, edges, true),
-    junctionDot(out[1]!, edges, true),
-    edgeName(label.x + NAME_GAP, label.y, name, edges),
-  ];
+/** A memref's line out of an op that modifies it, from an arrowhead pointing out, and the memref's name. */
+function drawDetour({ out, name, label, edges }: Detour): SVGElement[] {
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', pathOf(out));
+  path.setAttribute('class', 'detour');
+  path.setAttribute('marker-start', CHANGE_OUT_ARROW);
+  path.dataset['edges'] = edges.join(' ');
+  return [path, edgeName(label.x + NAME_GAP, label.y, name, edges)];
+}
+
+/** An op and a memref it modifies, as one key. */
+function changeKey(node: string, memref: string): string {
+  return `${node} ${memref}`;
 }
 
 /** A name beside a line; coloured with its edges, and not a node of its own. */
@@ -536,13 +559,16 @@ function ticks(cells: PlacedCells, origin: Point): SVGElement[] {
   });
 }
 
-/** One drawn part of an edge's line, coloured and named with it. */
+/**
+ * One drawn part of an edge's line, coloured and named with it. Its arrowhead
+ * is the change's when `changes`: the op it leads to modifies its memref.
+ */
 function edgePath(
   edge: PlacedEdge,
   index: number,
   part: Point[],
   kind: EdgeKind,
-  arrow: boolean,
+  arrow: false | { changes: boolean },
 ): SVGPathElement {
   const path = document.createElementNS(SVG_NS, 'path');
   path.dataset['index'] = String(index);
@@ -558,13 +584,19 @@ function edgePath(
     path.append(title);
   }
   if (!arrow) path.dataset['through'] = '';
-  else path.setAttribute('marker-end', arrowOf(kind, false));
+  else {
+    if (arrow.changes) path.dataset['changes'] = '';
+    path.setAttribute('marker-end', arrowOf(kind, false, arrow.changes));
+  }
   return path;
 }
 
-/** An edge's arrowhead: a change to a memref keeps its own colour when its op is selected. */
-export function arrowOf(kind: string, linked: boolean): string {
-  if (kind === 'memory') return 'url(#arrow-modified)';
+/**
+ * An edge's arrowhead. A change to a memref, and a memref's line into an op
+ * that modifies it, keep the change's colour when the op is selected.
+ */
+export function arrowOf(kind: string, linked: boolean, changes = false): string {
+  if (kind === 'memory' || changes) return 'url(#arrow-modified)';
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
 }
 

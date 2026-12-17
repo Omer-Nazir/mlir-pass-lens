@@ -1552,7 +1552,7 @@
   "scripts": {
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/webview && tsc --noEmit -p test/integration",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p src/webview && tsc --noEmit -p test/integration && tsc --noEmit -p test/webview",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
@@ -1568,6 +1568,7 @@
     "@vscode/vsce": "2.32",
     "esbuild": "^0.25.12",
     "eslint": "^9.39.5",
+    "jsdom": "^26.1.0",
     "prettier": "^3.10.2",
     "typescript": "5.9",
     "typescript-eslint": "^8.75.0",

@@ -177,8 +177,9 @@ When that op used another name for it, the line also ends in a label such as
 
 In the graph:
 
-- Two dotted orange lines show that an op modifies a memref: one leaves the op,
-  the other goes round it. The memref's line goes on where they join.
+- An op that modifies a memref has an orange arrowhead at the end of the
+  memref's line into it, and another at its bottom pointing out, where a short
+  dotted orange line leaves it. The memref's line goes on from there.
 - A dotted orange line into the side of another line is a change made under
   another name for the same buffer.
 - A dashed line out of the bottom of an open region is a memref modified in it.

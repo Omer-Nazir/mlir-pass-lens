@@ -290,11 +290,11 @@ it, although no SSA value connects them. An op that modifies a memref is its
 producer from there on, so going further up leads through every op that
 modified it before. The hover on a memref names the op that last modified it.
 
-In the graph, two dotted orange lines show that `scf.forall` modifies `%4`:
-one leaves the op, the other goes round it. The line of `%4` goes on where they
-join.
+In the graph, orange arrowheads show that `scf.forall` modifies `%4`: the line
+of `%4` into the op ends in one, and another points out of the op's bottom,
+where the line of `%4` goes on.
 
-![Memory flow: the scf.forall that writes the buffer is a producer of the copy that reads it, with orange lines round it in the graph](images/memory.png)
+![Memory flow: the scf.forall that writes the buffer is a producer of the copy that reads it, with orange arrowheads in and out of it in the graph](images/memory.png)
 
 If the op that last modified the buffer used another name for it, such as a
 subview's, an orange line in the graph runs from that op into the line of the
