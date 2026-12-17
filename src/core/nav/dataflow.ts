@@ -1,6 +1,13 @@
+import { boundValue, carriedOperand } from '../ssa/carried';
 import { producersOf, type SsaGraph, type Value } from '../ssa/graph';
-import { type MemoryDep, memoryFlow } from '../ssa/memory';
-import { regionExit, whileLoop } from '../ssa/regionExit';
+import {
+  type MemoryExit,
+  memoryFlow,
+  type MemoryLink,
+  type RegionEnd,
+  type SourceWay,
+} from '../ssa/memory';
+import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 
 /**
@@ -26,8 +33,8 @@ export function nodeOfValue(value: Value): Node {
  * through to its operand, and for a loop's argument also to the value the
  * loop carries into it). Consumer points are values (results, or a block
  * argument; also on to the loop arguments they are carried into), an op
- * whose values leave its region (on to the region's owner), or an op whose
- * writes to memory others read. A link is one edge, either way: it keeps a
+ * whose values leave its region (on to the region's owner), or an op that
+ * modifies memrefs others use after it. A link is one edge, either way: it keeps a
  * node shown next to another when the focus moves (`connect`).
  */
 export type Point =
@@ -45,14 +52,61 @@ export function isConsumerPoint(point: Point): boolean {
   return point.kind === 'consumers' || point.kind === 'exit' || point.kind === 'memory';
 }
 
-/** The ops whose writes to memory this op reads, unless the graph leaves memory out. */
-export function memoryWriters(graph: SsaGraph, op: Op): MemoryDep[] {
-  return graph.memory ? (memoryFlow(graph).writers.get(op) ?? []) : [];
+/** Where a value comes from as an op uses it. */
+export interface ValueSource {
+  node: Node;
+  way: SourceWay;
+  /** The op modified the value in place: it isn't where the name is defined. */
+  modified: boolean;
+  /** For a memref modified under another name, that name; else the value itself. */
+  as: Value;
 }
 
-/** The ops that read what this op wrote to memory, unless the graph leaves memory out. */
-export function memoryReaders(graph: SsaGraph, op: Op): MemoryDep[] {
+/**
+ * Where a value an op uses (or takes into its regions) comes from: where it is
+ * defined, or for a memref the ops that last modified it, unless the graph
+ * leaves memory out.
+ */
+export function sourcesOf(graph: SsaGraph, op: Op, value: Value): ValueSource[] {
+  const found = graph.memory ? memoryFlow(graph).uses.get(op)?.get(value) : undefined;
+  if (!found) return [{ node: nodeOfValue(value), way: 'line', modified: false, as: value }];
+  return found.map((source) => ({
+    node: source.op ? { kind: 'op', op: source.op } : nodeOfValue(value),
+    way: source.way,
+    modified: source.op !== undefined,
+    as: source.as,
+  }));
+}
+
+/** The values an op uses or takes into its regions, with memrefs that only ops deeper in it use. */
+export function usedValues(graph: SsaGraph, op: Op): Value[] {
+  const values = new Set(producersOf(graph, op).map((p) => p.value));
+  if (graph.memory) for (const v of memoryFlow(graph).uses.get(op)?.keys() ?? []) values.add(v);
+  return [...values];
+}
+
+/** The ops that last modified the memrefs this op uses, unless the graph leaves memory out. */
+export function memoryWriters(graph: SsaGraph, op: Op): MemoryLink[] {
+  return usedValues(graph, op).flatMap((value) =>
+    sourcesOf(graph, op, value).flatMap(({ node, modified }) =>
+      modified && node.kind === 'op' ? [{ op: node.op, value }] : [],
+    ),
+  );
+}
+
+/** The ops that use a memref this op modified next, unless the graph leaves memory out. */
+export function memoryReaders(graph: SsaGraph, op: Op): MemoryLink[] {
   return graph.memory ? (memoryFlow(graph).readers.get(op) ?? []) : [];
+}
+
+/** Where an op's changes to memory leave its region, unless the graph leaves memory out. */
+export function memoryExit(graph: SsaGraph, op: Op): MemoryExit | undefined {
+  return graph.memory ? memoryFlow(graph).exits.get(op) : undefined;
+}
+
+/** How the memrefs an op modifies in its regions leave them, unless the graph leaves memory out. */
+export function regionEnds(graph: SsaGraph, op: Op): RegionEnd[] {
+  return graph.memory ? (memoryFlow(graph).ends.get(op) ?? []) : [];
 }
 
 export function pointKey(point: Point): string {
@@ -91,58 +145,18 @@ export function pointOwner(point: Point): Node {
   }
 }
 
-/** The value a bound block argument stands for (`%acc` → `%init`), if any. */
-export function boundValue(graph: SsaGraph, value: Value): Value | undefined {
-  if (value.def.kind !== 'argument' || !value.def.binding) return undefined;
-  const { op, operand } = value.def.binding;
-  return graph.info[op.id]!.operands[operand];
-}
-
 /**
- * The value a loop's terminator carries into one of its region's arguments
- * for the next iteration: `%next` for `%acc` in
- * `scf.for ... iter_args(%acc = %init)` ending in `scf.yield %next`. In a
- * while loop, `scf.yield` carries its operands back into the `before`
- * region's arguments, and `scf.condition` passes those after the condition on
- * to the `do` region's. Matched by position; none when the terminator's
- * operands don't match the arguments one to one, or it passes the argument
- * itself.
+ * The value a loop's terminator carries into one of its region's arguments for
+ * the next iteration, and that terminator (see `carriedOperand`). Not when it
+ * passes the argument on as it was: only a memref can come back modified.
  */
-export function carriedValue(graph: SsaGraph, value: Value): Value | undefined {
-  return carriedFrom(graph, value)?.value;
-}
-
-/** What `carriedValue` gives, and the terminator passing it (`scf.yield`, `scf.condition`). */
 export function carriedFrom(
   graph: SsaGraph,
   value: Value,
 ): { value: Value; terminator: Op } | undefined {
-  if (value.def.kind !== 'argument') return undefined;
-  const { block, declaration, binding } = value.def;
-  const owner = block.region.owner;
-  if (!owner) return undefined;
-  let args: Value[];
-  let operands: (Value | undefined)[];
-  let terminator: Op | undefined;
-  const loop = whileLoop(graph, owner);
-  if (loop) {
-    if (block !== loop.before && block !== loop.after) return undefined;
-    terminator = block === loop.before ? loop.yield : loop.condition;
-    args = graph.blockArguments.get(block) ?? [];
-    operands = graph.info[terminator.id]!.operands.slice(terminator === loop.condition ? 1 : 0);
-  } else {
-    if (declaration.group !== 'iter_args' || binding?.kind !== 'binding' || binding.op !== owner)
-      return undefined;
-    terminator = block.ops[block.ops.length - 1];
-    if (!terminator || regionExit(graph, terminator)?.owner !== owner) return undefined;
-    args = (graph.blockArguments.get(block) ?? []).filter(
-      (v) => v.def.kind === 'argument' && v.def.declaration.group === 'iter_args',
-    );
-    operands = graph.info[terminator.id]!.operands;
-  }
-  if (operands.length !== args.length) return undefined;
-  const next = operands[args.indexOf(value)];
-  return next && next !== value ? { value: next, terminator } : undefined;
+  const carried = carriedOperand(graph, value);
+  if (carried?.value !== value) return carried;
+  return sourcesOf(graph, carried.terminator, value).some((s) => s.modified) ? carried : undefined;
 }
 
 /**
@@ -156,53 +170,105 @@ export function carrierOf(graph: SsaGraph, node: Node): Node | undefined {
 }
 
 /**
- * The arguments a value is carried into: the reverse of `carriedValue`. Only
+ * The arguments a value is carried into: the reverse of `carriedFrom`. Only
  * from inside the loop: a value from outside that the loop yields is used
- * by the loop, as its operands are.
+ * by the loop, as its operands are. A memref modified since it was defined
+ * comes from the op that did instead.
  */
 export function carriedInto(graph: SsaGraph, value: Value): Value[] {
   const args: Value[] = [];
   for (const use of value.uses) {
-    if (use.captured) continue;
-    for (const region of use.site.block.region.owner?.regions ?? [])
-      for (const arg of graph.blockArguments.get(region.blocks[0]!) ?? [])
-        if (!args.includes(arg) && carriedValue(graph, arg) === value) args.push(arg);
+    if (use.captured || !sourcesOf(graph, use.site, value).some((s) => !s.modified)) continue;
+    for (const arg of argumentsFrom(graph, use.site, value))
+      if (arg !== value && !args.includes(arg)) args.push(arg);
   }
   return args;
 }
 
-/** What a block argument stands for: its operand, then what a loop carries into it. */
-function argumentSources(graph: SsaGraph, value: Value): Value[] {
-  return [boundValue(graph, value), carriedValue(graph, value)].filter(
-    (v): v is Value => v !== undefined,
+/** The arguments a terminator carries an operand into. */
+function argumentsFrom(graph: SsaGraph, terminator: Op, value: Value): Value[] {
+  return (terminator.block.region.owner?.regions ?? []).flatMap((region) =>
+    (graph.blockArguments.get(region.blocks[0]!) ?? []).filter((arg) => {
+      const carried = carriedFrom(graph, arg);
+      return carried?.value === value && carried.terminator === terminator;
+    }),
   );
+}
+
+/** What a block argument stands for: its operand, then what a loop carries into it. */
+function argumentSources(graph: SsaGraph, value: Value): Node[] {
+  const bound = boundValue(graph, value);
+  const carried = carriedFrom(graph, value);
+  const self = nodeKey({ kind: 'argument', value });
+  return [
+    ...(bound && value.def.kind === 'argument' && value.def.binding
+      ? sourcesOf(graph, value.def.binding.op, bound)
+      : []),
+    ...(carried ? sourcesOf(graph, carried.terminator, carried.value) : []),
+  ]
+    .map((source) => source.node)
+    .filter((node) => nodeKey(node) !== self);
+}
+
+/** An op's producers: where the values it uses come from. */
+function opSources(graph: SsaGraph, op: Op): Node[] {
+  return usedValues(graph, op).flatMap((value) =>
+    sourcesOf(graph, op, value).map((source) => source.node),
+  );
+}
+
+/** The ops that use a value as it is where it is defined: not a memref another op modified first. */
+function usersOf(graph: SsaGraph, value: Value): Node[] {
+  const users =
+    (graph.memory ? memoryFlow(graph).fromDefinition.get(value) : undefined) ??
+    value.uses.map((use) => use.op);
+  return [
+    ...users.map((op): Node => ({ kind: 'op', op })),
+    ...carriedInto(graph, value).map((arg): Node => ({ kind: 'argument', value: arg })),
+  ];
+}
+
+/**
+ * Where the memrefs an op modifies go: the ops that use them next, the loop
+ * arguments they are carried into, and the op around it if they leave its region.
+ */
+function memoryTargets(graph: SsaGraph, op: Op): Node[] {
+  const readers = memoryReaders(graph, op);
+  const exit = memoryExit(graph, op);
+  return [
+    ...readers.map((reader): Node => ({ kind: 'op', op: reader.op })),
+    ...readers.flatMap((reader) =>
+      argumentsFrom(graph, reader.op, reader.value).map((value): Node => ({
+        kind: 'argument',
+        value,
+      })),
+    ),
+    ...(exit ? [{ kind: 'op', op: exit.owner } satisfies Node] : []),
+  ];
 }
 
 /** The nodes one step away along an expansion point's edges. */
 export function pointTargets(graph: SsaGraph, point: Point): Node[] {
   switch (point.kind) {
     case 'producers':
-      return uniqueNodes([
-        ...producersOf(graph, point.op).map((p) => nodeOfValue(p.value)),
-        ...memoryWriters(graph, point.op).map((d): Node => ({ kind: 'op', op: d.op })),
-      ]);
+      return uniqueNodes(opSources(graph, point.op));
     case 'operand': {
       const value = graph.info[point.op.id]!.operands[point.slot];
-      return value ? [nodeOfValue(value)] : [];
+      if (!value) return [];
+      // Where the name is defined, and for a memref also what last modified it.
+      const sources = sourcesOf(graph, point.op, value).map((source) => source.node);
+      return uniqueNodes([nodeOfValue(value), ...sources]);
     }
     case 'argumentProducer':
-      return uniqueNodes(argumentSources(graph, point.value).map(nodeOfValue));
+      return uniqueNodes(argumentSources(graph, point.value));
     case 'consumers':
-      return uniqueNodes([
-        ...point.value.uses.map((u): Node => ({ kind: 'op', op: u.op })),
-        ...carriedInto(graph, point.value).map((value): Node => ({ kind: 'argument', value })),
-      ]);
+      return uniqueNodes(usersOf(graph, point.value));
     case 'exit': {
       const exit = regionExit(graph, point.op);
       return exit ? [{ kind: 'op', op: exit.owner }] : [];
     }
     case 'memory':
-      return uniqueNodes(memoryReaders(graph, point.op).map((d) => ({ kind: 'op', op: d.op })));
+      return uniqueNodes(memoryTargets(graph, point.op));
     case 'link':
       return [point.to];
   }
@@ -211,9 +277,7 @@ export function pointTargets(graph: SsaGraph, point: Point): Node[] {
 /** Every producer point a node has. */
 export function producerPoints(graph: SsaGraph, node: Node): Point[] {
   if (node.kind === 'op')
-    return producersOf(graph, node.op).length > 0 || memoryWriters(graph, node.op).length > 0
-      ? [{ kind: 'producers', op: node.op }]
-      : [];
+    return usedValues(graph, node.op).length > 0 ? [{ kind: 'producers', op: node.op }] : [];
   return argumentSources(graph, node.value).length > 0
     ? [{ kind: 'argumentProducer', value: node.value }]
     : [];
@@ -230,7 +294,7 @@ export function consumerPoints(graph: SsaGraph, node: Node): Point[] {
     .filter((v) => v.uses.length > 0)
     .map((value) => ({ kind: 'consumers', value }));
   if (node.kind === 'op' && regionExit(graph, node.op)) points.push({ kind: 'exit', op: node.op });
-  if (node.kind === 'op' && memoryReaders(graph, node.op).length > 0)
+  if (node.kind === 'op' && memoryTargets(graph, node.op).length > 0)
     points.push({ kind: 'memory', op: node.op });
   return points;
 }
@@ -242,22 +306,17 @@ export function producerNeighbours(graph: SsaGraph, node: Node): Node[] {
 
 /**
  * Consumer edges: users of the node's values, the loop arguments they are
- * carried into, the region owner its values leave to, and readers of what
- * it wrote to memory. Never into a region: a value bound to a region argument
+ * carried into, the region owner its values leave to, and the next users of the
+ * memrefs it modifies. Never into a region: a value bound to a region argument
  * (`outs(%5)` to `%out`) is used by the region op, and its body is shown
  * only when opened.
  */
 export function consumerNeighbours(graph: SsaGraph, node: Node): Node[] {
   const exit = node.kind === 'op' ? regionExit(graph, node.op) : undefined;
   return uniqueNodes([
-    ...definedValues(graph, node).flatMap((v) => [
-      ...v.uses.map((u): Node => ({ kind: 'op', op: u.op })),
-      ...carriedInto(graph, v).map((value): Node => ({ kind: 'argument', value })),
-    ]),
+    ...definedValues(graph, node).flatMap((v) => usersOf(graph, v)),
     ...(exit ? [{ kind: 'op', op: exit.owner } satisfies Node] : []),
-    ...(node.kind === 'op'
-      ? memoryReaders(graph, node.op).map((d): Node => ({ kind: 'op', op: d.op }))
-      : []),
+    ...(node.kind === 'op' ? memoryTargets(graph, node.op) : []),
   ]);
 }
 

@@ -3,7 +3,7 @@ import { graphModel } from '../../src/core/graph/graphModel';
 import { expandLevels, openRegion } from '../../src/core/nav/actions';
 import {
   carriedInto,
-  carriedValue,
+  carriedFrom,
   computeRoles,
   consumerNeighbours,
   type Node,
@@ -62,7 +62,7 @@ describe('scf.while', () => {
 
   it('passes the condition’s operands on to the do region’s arguments', () => {
     const graph = buildGraph(WHILE.join('\n'));
-    expect(carriedValue(graph, valueNamed(graph, '%arg2'))?.name).toBe('%arg1');
+    expect(carriedFrom(graph, valueNamed(graph, '%arg2'))?.value.name).toBe('%arg1');
     expect(names(graph, producerNeighbours(graph, arg(graph, '%arg2')))).toEqual(['%arg1']);
     expect(names(graph, consumerNeighbours(graph, arg(graph, '%arg1')))).toEqual([
       '%c',
@@ -73,7 +73,7 @@ describe('scf.while', () => {
 
   it('carries the do region’s yield back into the before region’s arguments', () => {
     const graph = buildGraph(WHILE.join('\n'));
-    expect(carriedValue(graph, valueNamed(graph, '%arg1'))?.name).toBe('%next');
+    expect(carriedFrom(graph, valueNamed(graph, '%arg1'))?.value.name).toBe('%next');
     expect(names(graph, producerNeighbours(graph, arg(graph, '%arg1')))).toEqual([
       '%init',
       '%next',
@@ -275,7 +275,7 @@ describe('scf.while', () => {
         '}', // 10
       ].join('\n'),
     );
-    const carried = (name: string) => carriedValue(graph, valueNamed(graph, name))?.name;
+    const carried = (name: string) => carriedFrom(graph, valueNamed(graph, name))?.value.name;
     expect([carried('%a'), carried('%b'), carried('%x'), carried('%y')]).toEqual([
       '%y',
       '%x',
@@ -302,7 +302,7 @@ describe('scf.while', () => {
         '}', // 8
       ].join('\n'),
     );
-    expect(carriedValue(graph, valueNamed(graph, '%b'))?.name).toBe('%k');
+    expect(carriedFrom(graph, valueNamed(graph, '%b'))?.value.name).toBe('%k');
     expect(carriedInto(graph, valueNamed(graph, '%k'))).toEqual([]);
   });
 });

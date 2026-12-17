@@ -1278,7 +1278,7 @@
         "mlirPassLens.navigation.memoryFlow": {
           "type": "boolean",
           "default": true,
-          "description": "Follow data through memref buffers: an op reading a buffer depends on the op that last wrote it. Applies to navigation views opened after a change."
+          "description": "Follow data through memref buffers: an op using a memref depends on the op that last modified it. Applies to navigation views opened after a change."
         },
         "mlirPassLens.navigation.hideLocations": {
           "type": "boolean",

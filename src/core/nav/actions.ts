@@ -1,8 +1,8 @@
+import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
 import type { Op } from '../ssa/structure';
 import { connect } from './connect';
 import {
-  boundValue,
   consumerPoints,
   definedValues,
   directionLevels,
@@ -639,8 +639,8 @@ export function argumentOperand(
 /**
  * Go to Definition inside the view: the definition of the value
  * under the cursor, or for a labelled region argument, of its operand. When
- * `isShown` says the definition is hidden, `state` reveals it by expanding
- * that operand, so undo hides it again.
+ * `isShown` says the definition is hidden, `state` reveals it as a producer of
+ * the op, so undo hides it again.
  */
 export function definitionAt(
   graph: SsaGraph,
@@ -654,10 +654,14 @@ export function definitionAt(
   const labelled = name.use ? undefined : argumentOperand(graph, name.value);
   const value = labelled?.value ?? name.value;
   if (isShown(value.span.line)) return { value, state: undefined };
-  const target = labelled?.target ?? (name.use ? targetAt(graph, line, column) : undefined);
-  const next = target && expandProducers(graph, state, target);
+  const from = (labelled?.target ?? (name.use ? targetAt(graph, line, column) : undefined))
+    ?.operand;
+  // Only the definition: expanding the operand also shows what last modified a memref.
+  const to = nodeOfValue(value);
+  const next =
+    from && expand(graph, state, [{ kind: 'link', from: from.op, to, way: 'producers' }]);
   // A point on an op that isn't visible lies dormant and reveals nothing.
-  const reveals = next && visibleNodes(graph, next).has(nodeKey(nodeOfValue(value)));
+  const reveals = next && visibleNodes(graph, next).has(nodeKey(to));
   return { value, state: reveals ? next : undefined };
 }
 

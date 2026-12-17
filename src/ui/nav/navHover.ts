@@ -27,7 +27,7 @@ import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import { valueType } from '../../core/nav/valueType';
 import type { SsaGraph, Value } from '../../core/ssa/graph';
-import type { MemoryDep } from '../../core/ssa/memory';
+import type { MemoryLink } from '../../core/ssa/memory';
 import type { Op } from '../../core/ssa/structure';
 import { isRecord } from '../../core/typeGuards';
 import type { NavView } from './navView';
@@ -172,11 +172,11 @@ const MEMORY_NAMED = 3;
 function appendMemory(md: vscode.MarkdownString, view: NavView, node: Node): void {
   if (node.kind !== 'op') return;
   const name = (op: Op) => `\`${nodeLabel(view.graph, { kind: 'op', op })}\``;
-  const list = (deps: MemoryDep[], verb: string): string | undefined => {
+  const list = (deps: MemoryLink[], verb: string): string | undefined => {
     if (deps.length === 0) return undefined;
     const named = deps
       .slice(0, MEMORY_NAMED)
-      .map((d) => `\`${d.buffer.name}\` ${verb} ${name(d.op)}`);
+      .map((d) => `\`${d.value.name}\` ${verb} ${name(d.op)}`);
     const more = deps.length - MEMORY_NAMED;
     return named.join(', ') + (more > 0 ? ` and ${more} more` : '');
   };

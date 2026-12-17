@@ -228,7 +228,8 @@ list to `comprehensive-bufferize` and open the first entry (the first
 matmul's dispatch). Put the cursor on the last `linalg.generic`, which copies
 the result buffer `%4`, press Ctrl+Alt+N, then Alt+Up. Its producers include
 the `scf.forall` that wrote `%4` before it, although no SSA value connects
-them. The graph draws such edges dash-dotted.
+them. An op that modifies a memref is its producer from there on, so going
+further up leads through every op that modified it before.
 
 ![Memory flow: the scf.forall that writes the buffer is a producer of the copy that reads it](images/memory.png)
 
