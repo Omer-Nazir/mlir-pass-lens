@@ -1,3 +1,4 @@
+import { OUTLINE_ZOOM } from './panZoom';
 import { SVG_NS } from './scene';
 
 /** Styles that come from CSS (theme variables, classes) and so must be written into the file. */
@@ -44,12 +45,16 @@ export function exportSvg(
     background.setAttribute('fill', color.trim());
     copy.append(background);
   }
+  // The file is drawn at full size, whatever the zoom.
+  const zoom = layer.style.getPropertyValue(OUTLINE_ZOOM);
+  layer.style.setProperty(OUTLINE_ZOOM, '1');
   for (const part of [svg.querySelector('defs'), layer]) {
     if (!part) continue;
     const clone = resolved(part);
     if (part === layer) clone.setAttribute('transform', `translate(${MARGIN} ${MARGIN})`);
     copy.append(clone);
   }
+  layer.style.setProperty(OUTLINE_ZOOM, zoom);
   return `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(copy)}\n`;
 }
 
