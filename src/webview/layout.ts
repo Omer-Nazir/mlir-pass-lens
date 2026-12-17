@@ -179,13 +179,15 @@ const NODE_GAP = 24;
  */
 /** How far apart ELK puts the nodes of one layer and the next. */
 const LAYER_GAP = 36;
+/** How far from a layer's nodes ELK bends the lines between them and the next layer, at least. */
+const BEND_GAP = 16;
 const OPTIONS = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.layered.thoroughness': '1',
   'elk.spacing.nodeNode': String(NODE_GAP),
   'elk.layered.spacing.nodeNodeBetweenLayers': String(LAYER_GAP),
-  'elk.layered.spacing.edgeNodeBetweenLayers': '16',
+  'elk.layered.spacing.edgeNodeBetweenLayers': String(BEND_GAP),
 };
 /** One layout across region boxes, with every coordinate relative to the drawing. */
 const ROOT_OPTIONS = {
@@ -204,6 +206,8 @@ const REGION_PAD = 12;
 const NEXT_ITERATION = 'next iteration';
 /** Where a line runs into another one's side, its arrowhead stops short of it. */
 const LINK_GAP = 1;
+/** How far under an open op's strip its arguments' lines bend, at least. */
+const STRIP_CLEAR = 4;
 /** How far above an op a value in several of its groups forks. */
 const FORK_RISE = 10;
 /** Groups laid out for tests and other callers that measure no text. */
@@ -395,10 +399,11 @@ export async function layoutGraph(
   const stripRows = new Map<string, { row: CellRow; at: Map<string, number> }>();
   /**
    * ELK keeps a whole layer's gap under a strip node, where a box's other strips have only
-   * its padding: the node is that much shorter than the strip, so the ops under it sit as
-   * high as in any other box.
+   * its padding. The node is shorter than the strip, so the ops under it sit higher, but only
+   * so much: ELK bends lines below the node, and they must bend below the strip, not across
+   * its names.
    */
-  const stripNodeHeight = Math.max(1, cellsOf.stripHeight - (LAYER_GAP - REGION_PAD));
+  const stripNodeHeight = Math.max(1, cellsOf.stripHeight - (BEND_GAP - STRIP_CLEAR));
   for (const id of regions) {
     if (!opOf(id)?.operandGroups) continue;
     const args = namedIn(id);

@@ -6,7 +6,13 @@ import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { cellPlans } from '../../src/webview/cells';
 import { type Layout, layoutGraph, type Point } from '../../src/webview/layout';
-import { junctionNameSize, nodeSize, regionFrame, stripOf } from '../../src/webview/sizes';
+import {
+  junctionNameSize,
+  NAME_GAP,
+  nodeSize,
+  regionFrame,
+  stripOf,
+} from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
 
 const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
@@ -242,7 +248,7 @@ describe('the ins and outs of an op', () => {
     expect([...open.layout.boxes.keys()].some((k) => k.endsWith(':strip'))).toBe(false);
   });
 
-  it('puts the ops under an open strip as high as in any other box', async () => {
+  it('puts the ops under an open strip little lower than in any other box', async () => {
     const graph = read('generic.mlir');
     const { model, layout, id } = await drawn(graph, opened(graph, 2));
     const generic = id('%y = linalg.generic');
@@ -253,8 +259,58 @@ describe('the ins and outs of an op', () => {
     );
     const inside = model.nodes.filter((n) => n.box === generic && layout.boxes.has(n.id));
     const top = Math.min(...inside.map((n) => layout.boxes.get(n.id)!.y));
-    // The box's padding under its strip, as in a box without ins and outs.
-    expect(top - (box.y + header + strip)).toBe(12);
+    // The box's padding under its strip, as in a box without ins and outs, and room for
+    // the lines to bend under the strip.
+    expect(top - (box.y + header + strip)).toBe(24);
+  });
+
+  it("runs the lines of an open op's arguments straight through its header and strip", async () => {
+    const indexed = buildGraph(
+      [
+        'func.func @i(%a: tensor<4xf32>, %b: tensor<4xf32>) -> tensor<4xf32> {',
+        '  %r = linalg.generic ins(%a, %b : tensor<4xf32>, tensor<4xf32>) outs(%b : tensor<4xf32>) {',
+        '  ^bb0(%in: f32, %in2: f32, %out: f32):',
+        '    %s = arith.addf %in2, %out : f32',
+        '    %t = arith.mulf %s, %in : f32',
+        '    linalg.yield %t : f32',
+        '  } -> tensor<4xf32>',
+        '  return %r : tensor<4xf32>',
+        '}',
+      ].join('\n'),
+    );
+    const cases = [
+      [read('generic.mlir'), 2, '%y = linalg.generic'],
+      [read('named.mlir'), 5, '%z = linalg.generic'],
+      [indexed, 1, '%r = linalg.generic'],
+    ] as const;
+    for (const [graph, line, label] of cases) {
+      const { model, layout, id } = await drawn(graph, opened(graph, line));
+      const op = id(label);
+      const box = layout.boxes.get(op)!;
+      const { header, strip } = stripOf(
+        model.nodes.find((n) => n.id === op)!,
+        metrics,
+      );
+      const [top, bottom] = [box.y + header, box.y + header + strip];
+      for (const name of layout.strips.get(op)!) {
+        const into = layout.edges.filter((e) => e.target === name.id);
+        const out = layout.edges.filter((e) => e.source === name.id);
+        expect(into.length + out.length).toBeGreaterThan(0);
+        const left = name.x! + NAME_GAP;
+        const right = left + metrics.measure(name.name);
+        for (const e of [...into, ...out]) {
+          // From the box's top for a line in, from the strip's for one out: no bend down to
+          // under the strip, only its argument's line.
+          const from = into.includes(e) ? box.y : top;
+          e.points.forEach((p, i) => {
+            expect(p.x > left && p.x < right && p.y > top && p.y < bottom).toBe(false);
+            const q = e.points[i + 1];
+            if (!q || Math.max(p.y, q.y) <= from || Math.min(p.y, q.y) >= bottom) return;
+            expect([p.x, q.x]).toEqual([name.x, name.x]);
+          });
+        }
+      }
+    }
   });
 
   it('gives a value in both groups a line to each argument of an open op', async () => {
