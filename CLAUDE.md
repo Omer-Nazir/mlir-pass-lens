@@ -28,8 +28,8 @@ feature does is in [README.md](README.md) and [docs/tutorial.md](docs/tutorial.m
   dumps are the same.
 - **Navigate:** `ui/nav/navigation.ts` opens a `NavView`: a graph (`GraphCache`), an
   immutable `NavState` and its undo history. The state holds only the focus and earlier
-  foci, expansion points, the trace, and hidden, opened and pinned ops; `visibleNodes` derives
-  what is shown.
+  foci, expansion points, the trace, hidden, opened and pinned ops, and the user's tags;
+  `visibleNodes` derives what is shown.
 - **Change a view:** an action in `core/nav/actions.ts` takes a state and returns a new
   one. `Navigation.run` applies it, then updates folds, decorations and the graph.
 - **Draw the graph:** `graphModel` makes plain data from the same graph and state, and
