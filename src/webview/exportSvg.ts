@@ -73,8 +73,9 @@ function resolved(original: Element): Element {
   if (original.classList.contains('faded')) clone.setAttribute('opacity', style.opacity);
   for (const name of names) clone.setAttribute(name, style.getPropertyValue(name));
   for (const child of original.childNodes) {
-    // Expand arrows are controls, shown on hover, not part of the picture.
-    if (child instanceof Element && child.classList.contains('way')) continue;
+    // Expand arrows are controls, shown on hover, and a line's wider hit area is unseen: not part of the picture.
+    if (child instanceof Element && ['way', 'edge-hit'].some((c) => child.classList.contains(c)))
+      continue;
     if (child instanceof Element) clone.append(resolved(child));
     else if (child.nodeType === Node.TEXT_NODE) clone.append(child.textContent ?? '');
   }

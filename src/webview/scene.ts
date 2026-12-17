@@ -2,6 +2,7 @@ import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
+import { lineName, type LineRef } from './pickedLine';
 import type {
   BoundName,
   Box,
@@ -99,6 +100,7 @@ export function drawScene(
   );
   const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
   const edges = document.createElementNS(SVG_NS, 'g');
+  const hits = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
@@ -114,6 +116,8 @@ export function drawScene(
       path.dataset['target'] = edge.target;
       path.setAttribute('d', pathOf(part));
       path.setAttribute('class', `edge edge-${kind}`);
+      path.dataset['line'] = lineName({ edge: index });
+      hits.append(hitPath(part, { edge: index }));
       const about = aboutMemref(edge);
       if (about !== undefined) {
         const title = document.createElementNS(SVG_NS, 'title');
@@ -133,16 +137,18 @@ export function drawScene(
       line(own.slice(leaves), edge.kind, arrow);
     }
   });
-  for (const { points, edges: of } of layout.trunks) {
+  layout.trunks.forEach(({ points, edges: of }, trunk) => {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', pathOf(points));
+    path.dataset['line'] = lineName({ trunk });
+    hits.append(hitPath(points, { trunk }));
     path.setAttribute(
       'class',
       `edge edge-${trunkKind(of.map((i) => kindBefore(layout.edges[i]!)))}`,
     );
     path.dataset['edges'] = of.join(' ');
     edges.append(path);
-  }
+  });
   for (const detour of layout.detours) edges.append(...drawDetour(detour));
   for (const { at, modified, edges: of } of layout.dots)
     edges.append(junctionDot(at, of, modified));
@@ -165,7 +171,20 @@ export function drawScene(
     const bounds = layout.bounds.filter((b) => b.box === id);
     nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics, byId));
   }
-  layer.replaceChildren(regions, edges, heads, nodes);
+  // Under the lines, which keep their own pointer (a memref's says what changed it).
+  layer.replaceChildren(regions, hits, edges, heads, nodes);
+}
+
+/**
+ * A wide, unseen copy of a line: lines are thin, so a double-click a few
+ * pixels off one still finds it.
+ */
+function hitPath(points: Point[], line: LineRef): SVGPathElement {
+  const hit = document.createElementNS(SVG_NS, 'path');
+  hit.setAttribute('d', pathOf(points));
+  hit.setAttribute('class', 'edge-hit');
+  hit.dataset['line'] = lineName(line);
+  return hit;
 }
 
 /** How many boxes enclose a node, given the box around each. */

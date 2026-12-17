@@ -20,6 +20,7 @@ import { clickKind, Marks } from './marks';
 import { type CenterOn, markedEntries, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
+import { type LineRef, lineOfName } from './pickedLine';
 import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
 import { inRegionOf, regionAt } from './regionAt';
@@ -100,6 +101,8 @@ const panZoom = new PanZoom(svg, layer, (e) => {
       api.postMessage({ type: 'act', id: node.id, action: 'focusHere' });
     return;
   }
+  // A line is no empty space: a double-click on it shows what it links.
+  if (!node && lineAt(target)) return;
   if (!node) {
     clearMarks();
     // Looking around in the probed op's own box keeps its colours.
@@ -328,6 +331,12 @@ function wayAt(target: EventTarget | null): BadgeWay | undefined {
   const arrow = target instanceof Element ? target.closest('.way') : null;
   const way = arrow instanceof SVGElement ? arrow.dataset['way'] : undefined;
   return way === 'producers' || way === 'consumers' ? way : undefined;
+}
+
+/** The drawn line an element is, or the wider area round it, if any. */
+function lineAt(target: EventTarget | null): LineRef | undefined {
+  const element = target instanceof Element ? target.closest('[data-line]') : null;
+  return element instanceof SVGElement ? lineOfName(element.dataset['line']) : undefined;
 }
 
 /** The loop's start, step or end an element names, if any. */
