@@ -17,6 +17,7 @@ import {
   CHEVRON,
   chevronRoom,
   headerSize,
+  labelMiddle,
   type Metrics,
   NAME_GAP,
   nameStarts,
@@ -27,6 +28,9 @@ import {
   pinRoom,
   ROUND_PAD,
   stripOf,
+  TAG_SCALE,
+  tagLineMiddle,
+  tagLineOf,
 } from './sizes';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -160,7 +164,7 @@ export function drawScene(
   for (const node of model.nodes) {
     const box = layout.boxes.get(node.id);
     if (box && !layout.regions.has(node.id))
-      nodes.append(drawNode(node, box, loopVariables.has(node.id)));
+      nodes.append(drawNode(node, box, loopVariables.has(node.id), metrics));
   }
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   for (const id of stripped) {
@@ -239,7 +243,7 @@ function drawRegion(
   coverTint.setAttribute('class', 'tint region-tint head-tint frame');
   const hit = rect(0, 0, box.width, header);
   hit.setAttribute('class', 'header');
-  head.append(cover, coverTint, hit, ...lineOf(node, header));
+  head.append(cover, coverTint, hit, ...lineOf(node, header, metrics));
   if (isNode) head.append(...wayArrows(node, arrowsAt(box), box.height));
   return { body, head };
 }
@@ -422,20 +426,33 @@ function arrowsAt(box: Box): number {
   return box.width - ARROW_INSET;
 }
 
-/** A node's line from `left` on: region chevron, pin, then label. */
-function lineOf(node: NodeLine, height: number, left = PAD_X): SVGElement[] {
+/**
+ * A node's line from `left` on: region chevron, pin, then label; and under the
+ * label, a tagged node's tags, in a smaller font.
+ */
+function lineOf(node: NodeLine, height: number, metrics: Metrics, left = PAD_X): SVGElement[] {
   const line: SVGElement[] = [];
-  if (node.region) line.push(chevron(node.region, height));
+  const middle = labelMiddle(node, height, metrics);
+  if (node.region) line.push(chevron(node.region, middle));
   const afterChevron = left + chevronRoom(node);
-  if (node.pinned) line.push(pin(afterChevron, height));
-  const label = text(afterChevron + pinRoom(node), height / 2, node.label);
+  if (node.pinned) line.push(pin(afterChevron, middle));
+  const label = text(afterChevron + pinRoom(node), middle, node.label);
   label.setAttribute('class', 'label');
-  return [...line, label];
+  line.push(label);
+  const tags = tagLineOf(node, metrics);
+  if (tags) {
+    const under = text(afterChevron + pinRoom(node), tagLineMiddle(height, metrics), tags.text);
+    under.setAttribute('class', 'tags');
+    // The size it was measured at; an export reads it back as it reads the colours.
+    under.style.fontSize = `calc(var(--vscode-editor-font-size) * ${TAG_SCALE})`;
+    line.push(under);
+  }
+  return line;
 }
 
 /** A pushpin: it marks a pinned node, and takes no click of its own. */
-function pin(x: number, height: number): SVGPathElement {
-  const y = height / 2 - PIN / 2;
+function pin(x: number, middle: number): SVGPathElement {
+  const y = middle - PIN / 2;
   const path = document.createElementNS(SVG_NS, 'path');
   path.setAttribute(
     'd',
@@ -449,10 +466,10 @@ function pin(x: number, height: number): SVGPathElement {
  * The fold chevron an editor shows: pointing right on a closed region op
  * (a click opens it), down on an open one's box (a click closes it).
  */
-function chevron(region: 'closed' | 'open', height: number): SVGGElement {
+function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'region-toggle');
-  const top = height / 2 - CHEVRON / 2;
+  const top = middle - CHEVRON / 2;
   const hit = rect(PAD_X - 3, top - 3, CHEVRON + 6, CHEVRON + 6);
   hit.setAttribute('class', 'toggle-hit');
   const path = document.createElementNS(SVG_NS, 'path');
@@ -468,7 +485,7 @@ function chevron(region: 'closed' | 'open', height: number): SVGGElement {
   return g;
 }
 
-function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement {
+function drawNode(node: GraphNode, box: Box, loopVariable: boolean, metrics: Metrics): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
@@ -478,7 +495,7 @@ function drawNode(node: GraphNode, box: Box, loopVariable: boolean): SVGGElement
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  const line = lineOf(node, box.height, PAD_X + (loopVariable ? ROUND_PAD : 0));
+  const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }

@@ -65,6 +65,7 @@ import {
 import { type Selection, toggled } from '../../core/nav/selection';
 import { rebaseFocus, rebaseState } from '../../core/nav/rebase';
 import { loadState } from '../../core/nav/savedState';
+import { addTags, setTags } from '../../core/nav/tags';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import type { GraphOptions, Value } from '../../core/ssa/graph';
 import { GraphCache } from '../../core/ssa/graphCache';
@@ -78,6 +79,7 @@ import { GapFolds, scrollAnchor, scrollTo } from './gapFolds';
 import { HideLocations } from './hideLocations';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
+import { askTags } from './askTags';
 import { type HoverPosition, hoverPosition, type LevelsLink, navHover } from './navHover';
 import type { NodeAction, NodesAction, ViewAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
@@ -1085,6 +1087,22 @@ export class Navigation implements vscode.Disposable {
         return this.runAction(view, (v, t) => pinNode(v.graph, v.state, t), from);
       case 'unpin':
         return this.runAction(view, (v, t) => unpinNode(v.state, t), from);
+      case 'addTag':
+      case 'editTags': {
+        const node = visibleNodes(view.graph, view.state).get(key);
+        if (!node) return;
+        const label = nodeLabel(view.graph, node);
+        // What the node has now, to edit; the change itself reads the state it applies to.
+        const current = view.state.tags.get(key)?.tags ?? [];
+        const editing = command.kind === 'editTags';
+        const tags = await askTags(label, editing ? current : undefined);
+        if (tags === undefined) return;
+        return this.runAction(
+          view,
+          (v, t) => (editing ? setTags(v.state, t.node, tags) : addTags(v.state, t.node, tags)),
+          from,
+        );
+      }
       default:
         return this.runAction(view, actions[command.kind]!, from);
     }

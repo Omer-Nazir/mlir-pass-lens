@@ -46,6 +46,7 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .label { fill: var(--vscode-editor-foreground); }
 #graph .context { cursor: inherit; }
 #graph .context .label { fill: var(--vscode-descriptionForeground); }
+#graph .tags { fill: var(--vscode-descriptionForeground); }
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
 #graph .selected .node-tint { stroke-width: 2; }

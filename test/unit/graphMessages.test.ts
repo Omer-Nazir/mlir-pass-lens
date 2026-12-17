@@ -22,6 +22,7 @@ const MODEL: GraphModel = {
       traced: false,
       pinned: false,
       grouped: false,
+      tags: [],
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
@@ -80,6 +81,11 @@ describe('graph messages', () => {
     expect(show({ ...MODEL, boxes: undefined })).toBeUndefined();
     expect(show({ ...MODEL, boxes: [{ ...box, label: 3 }] })).toBeUndefined();
     expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], box: 4 }] })).toBeUndefined();
+    // A node's tags are the user's text: a list of strings, and nothing else.
+    const tagged = { ...MODEL, nodes: [{ ...MODEL.nodes[0]!, tags: ['check', 'bug 12'] }] };
+    expect(show(tagged)?.type).toBe('show');
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], tags: undefined }] })).toBeUndefined();
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], tags: ['a', 2] }] })).toBeUndefined();
   });
 
   it('accepts an edge that is a start, step or end of a loop', () => {
