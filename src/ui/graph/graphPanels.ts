@@ -65,6 +65,7 @@ export class GraphPanels implements vscode.Disposable {
         this.activePanel()?.stepHistory('redo'),
       ),
       navigation.onDidUpdateView((view) => this.panels.get(view)?.update()),
+      navigation.onDidReplaceView(({ from, to }) => this.follow(from, to)),
       navigation.onDidSelect((view) => this.panels.get(view)?.showSelection()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
       vscode.window.registerWebviewPanelSerializer(GRAPH_VIEW_TYPE, {
@@ -84,11 +85,24 @@ export class GraphPanels implements vscode.Disposable {
   }
 
   private add(view: NavView, where: GraphPlacement | vscode.WebviewPanel): void {
-    const onClosed = () => this.panels.delete(view);
-    this.panels.set(
+    const panel: GraphPanel = new GraphPanel(
       view,
-      new GraphPanel(view, this.navigation, this.colors, this.extensionUri, onClosed, where),
+      this.navigation,
+      this.colors,
+      this.extensionUri,
+      () => this.panels.delete(panel.view),
+      where,
     );
+    this.panels.set(view, panel);
+  }
+
+  /** A view took another's place: its graph goes on with the new one. */
+  private follow(from: NavView, to: NavView): void {
+    const panel = this.panels.get(from);
+    if (!panel) return;
+    this.panels.delete(from);
+    this.panels.set(to, panel);
+    panel.show(to);
   }
 
   /** A graph tab from before a window reload shows: draw its view again, or close it without one. */
@@ -111,7 +125,8 @@ export class GraphPanels implements vscode.Disposable {
     if (focused) this.open(focused.view, focused.hadFocus ? 'beside' : 'tab');
   }
 
-  private activePanel(): GraphPanel | undefined {
+  /** The graph that has the keyboard. */
+  activePanel(): GraphPanel | undefined {
     return [...this.panels.values()].find((p) => p.active);
   }
 

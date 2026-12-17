@@ -69,6 +69,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   Sub-Regions_ do so at any depth. Outside every box, _Collapse Regions_,
   _Expand Regions_ and their _All_ versions do so for the whole graph
   ([#71](https://github.com/omernazir-10xe/mlir-pass-lens/issues/71)).
+- _Previous Pass_ and _Next Pass_ (← →) in the graph's title bar. The graph
+  stays open and shows the pass stepped to, also after a step in the navigation
+  view, which closed it before. A whole graph stays whole
+  ([#93](https://github.com/omernazir-10xe/mlir-pass-lens/issues/93)).
 - _Show Only Focus_, in the right-click menu of the graph's empty space,
   collapses everything but the focus and pinned ops. A graph too large to
   draw offers it too
