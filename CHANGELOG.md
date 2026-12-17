@@ -163,6 +163,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   pixels away; so do a marked argument in a region's strip and a loop's start,
   step and end. An exported image shows the marks too
   ([#119](https://github.com/omernazir-10xe/mlir-pass-lens/issues/119)).
+- In the graph, only the values a loop carries to its next iteration are
+  dashed, and they end in an arrowhead where they meet the argument's line.
+  Operands into a region's arguments and values leaving a region as results
+  are solid
+  ([#118](https://github.com/omernazir-10xe/mlir-pass-lens/issues/118)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead

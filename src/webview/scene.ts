@@ -1,4 +1,5 @@
 import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
+import { arrowEnds } from './arrowEnds';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
@@ -110,10 +111,7 @@ export function drawScene(
       if (parts.head) heads.append(parts.head);
     }
   }
-  // A value bound to an argument used inside runs on through the strip: no arrowhead there.
-  const through = new Set(
-    [...layout.strips.values()].flat().flatMap((name) => (name.used ? [name.id] : [])),
-  );
+  const arrows = arrowEnds(layout);
   const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
   const edges = document.createElementNS(SVG_NS, 'g');
   const hits = document.createElementNS(SVG_NS, 'g');
@@ -129,7 +127,7 @@ export function drawScene(
       edges.append(edgePath(edge, index, part, kind, arrow));
       hits.append(hitPath(part, { edge: index }));
     };
-    const arrow = !edge.open && !through.has(edge.target);
+    const arrow = arrows[index]!;
     if (edge.leaves === undefined) line(own, edge.kind, arrow);
     else {
       // Past a region's ops: an ordinary line until it has the changes made there.
