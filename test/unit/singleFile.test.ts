@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { indexSingleFile } from '../../src/core/dump/singleFile';
+import { runSteps } from '../../src/core/steps';
 import { decodeRanges } from '../../src/core/dump/textRange';
 import { fixtureBytes } from './fixture';
 
 function load(name: string) {
   const bytes = fixtureBytes(`single/${name}`);
-  const index = indexSingleFile(bytes);
+  const index = runSteps(indexSingleFile(bytes));
   return {
     index,
     bodies: index.dumps.map((d) => decodeRanges(bytes, d.body)),
@@ -87,8 +88,8 @@ describe('indexSingleFile', () => {
 
   it('never throws on arbitrary bytes', () => {
     const junk = new Uint8Array(4096).map((_, i) => (i * 7919) % 256);
-    expect(() => indexSingleFile(junk)).not.toThrow();
-    expect(indexSingleFile(new Uint8Array()).dumps).toEqual([]);
+    expect(() => runSteps(indexSingleFile(junk))).not.toThrow();
+    expect(runSteps(indexSingleFile(new Uint8Array())).dumps).toEqual([]);
   });
 
   it('reports interleaving only when sibling scopes alternate', () => {

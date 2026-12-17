@@ -39,6 +39,9 @@ const HEADER_SCHEME = 'mlir-pass-lens-header';
 export class PassListProvider implements vscode.TreeDataProvider<PassListElement> {
   private readonly changed = new vscode.EventEmitter<PassListElement | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
+  private readonly listing = new vscode.EventEmitter<void>();
+  /** VS Code asked for the top rows, to show them. */
+  readonly onDidList = this.listing.event;
   private roots: PassListElement[] = [];
   private readonly parents = new Map<PassListElement, PassListElement>();
   hiddenCount = 0;
@@ -132,7 +135,10 @@ export class PassListProvider implements vscode.TreeDataProvider<PassListElement
   }
 
   getChildren(element?: PassListElement): PassListElement[] {
-    if (!element) return this.roots;
+    if (!element) {
+      this.listing.fire();
+      return this.roots;
+    }
     return element.kind === 'group' ? element.children : [];
   }
 

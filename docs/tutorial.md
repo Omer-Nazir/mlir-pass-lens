@@ -23,6 +23,8 @@ best dumps.
 Click the MLIR Pass Lens icon in the activity bar, then _Open Dump File…_.
 _Open Dump Folder…_ opens a folder written by `--mlir-print-ir-tree-dir`.
 You can also right-click a file in the Explorer, or use _Open Recent Dump…_.
+A large dump takes a few seconds: a bar moves at the top of the view until its
+passes are listed.
 
 ![The MLIR Pass Lens view with no dump loaded](images/open-dump.png)
 
