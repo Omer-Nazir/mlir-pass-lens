@@ -18,6 +18,7 @@ feature does is in [README.md](README.md) and [docs/tutorial.md](docs/tutorial.m
 | `src/ui/`                         | The VS Code side. Wired up in `src/extension.ts`.                                                                         |
 | `src/webview/`                    | The graph page: runs in a browser, so no `vscode` and no Node. Bundled on its own, as `dist/graph.js`.                    |
 | `test/unit/`, `test/integration/` | Vitest on code that doesn't need `vscode`, and on `package.json`; one suite in a real VS Code. Both use `test/fixtures/`. |
+| `test/webview/`                   | Vitest on the graph page's drawing and colours, in a DOM (jsdom), with its own tsconfig.                                  |
 
 ## How data flows
 
