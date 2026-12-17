@@ -18,16 +18,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   navigation view with no focus, the hover offers it as _Graph_. Without a
   focus before, the graph opens as a tab of its own, not beside the view
   ([#16](https://github.com/omernazir-10xe/mlir-pass-lens/issues/16)).
-- In the graph, double-clicking a node makes it the focus, and clicking the
-  selected focus switches between all its producers and consumers and only
-  the direct ones
-  ([#43](https://github.com/omernazir-10xe/mlir-pass-lens/issues/43)).
-- _Select_ in the navigation view's hover and right-click menu, or Space for
+- _Probe_ in the navigation view's hover and right-click menu, or Space for
   the op under the cursor: colours the op's direct producers and consumers
   without changing the focus, which keeps a green outline, or what is shown.
-  _Unselect_, or Space again, goes back. The view and its graph share the
-  selection
-  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
+  _Clear Probe_, or Space again, goes back. The view and its graph share the
+  probe
+  ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49),
+  [#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
 - _Clear Trace_ in the right-click menu of a traced node in the graph; a
   click on empty space clears the trace too
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
@@ -45,8 +42,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   inside it used the same value
   ([#55](https://github.com/omernazir-10xe/mlir-pass-lens/issues/55)).
 - In the graph, a loop's `start`, `step` and `end` are clickable: each stands
-  for the value it is set to, so it selects, focuses and opens the menu of that
-  value's node, and takes its colour. Hovering one says which value it is
+  for the value it is set to, so a click there does what it does on that value's
+  node, and it takes the node's colour. Hovering one says which value it is
   ([#81](https://github.com/omernazir-10xe/mlir-pass-lens/issues/81)).
 - _View as Graph_ works without a focus: it draws the ops of each function,
   with the regions in them closed. It is also in the title bar of a raw
@@ -127,8 +124,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
-  scrollbar still marks them. Selecting an op shows that op's colours
-  instead until it is unselected
+  scrollbar still marks them. Probing an op shows that op's colours instead
+  until the probe is cleared
   ([#49](https://github.com/omernazir-10xe/mlir-pass-lens/issues/49)).
 - A _Levels_ choice on the focus shows exactly that many levels that way:
   farther producers or consumers collapse. Before, it only expanded
@@ -170,11 +167,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   The `mlirPassLens.relatedBackground` and `mlirPassLens.relatedForeground`
   theme colours still set them
   ([#29](https://github.com/omernazir-10xe/mlir-pass-lens/issues/29)).
-- While the focus is selected, the graph has the navigation view's colours:
-  every producer, consumer and loop node of the focus, fading with its level,
-  where only the direct producers and consumers were coloured. Selecting
-  another node still colours only its direct ones, and the focus now keeps a
-  green outline meanwhile
+- The graph has the navigation view's colours: every producer, consumer and
+  loop node of the focus, fading with its level, where only the direct
+  producers and consumers were coloured. While another node is probed, only its
+  direct ones are, and the focus keeps a green outline
   ([#37](https://github.com/omernazir-10xe/mlir-pass-lens/issues/37)).
 - A node's tooltip in the graph starts with its navigation view badge and what
   it means: `▲2  Producer, 2 steps before the focus`
@@ -203,14 +199,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   isn't open. Before, the argument was a loose node. Arguments on a box have
   arrows that expand their producers and consumers
   ([#72](https://github.com/omernazir-10xe/mlir-pass-lens/issues/72)).
-- In the graph, a click on a node only shows its code. A double-click colors its
-  direct producers and consumers, as a click did, and a middle-click makes it the
-  focus, as a double-click did. Double-clicking the focus switches between its
-  direct producers and consumers and all of them. Empty space in the box of the
-  colored op no longer brings the focus's colors back
-  ([#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
-- _Select_ is called _Probe_, and _Unselect_ _Clear Probe_
-  ([#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
+- In the graph, a click on a node only shows its code. Before, it also colored
+  the node's direct producers and consumers: a double-click does that now. A
+  middle-click makes the node the focus. Double-clicking the focus switches
+  between its direct producers and consumers and all of them. Clicking empty
+  space brings the focus's colors back, but not inside the box of the colored op
+  ([#43](https://github.com/omernazir-10xe/mlir-pass-lens/issues/43),
+  [#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
 
 ### Fixed
 
@@ -247,7 +242,7 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   an earlier focus had shown through it. Before, those ops stayed
   ([#70](https://github.com/omernazir-10xe/mlir-pass-lens/issues/70)).
 - The right-click menu's _Open in Graph_, _Focus Here_, _Expand_, _Collapse_,
-  _Trace to Focus_, _Hide_, _Select_, _Open Region_ and _Open in New View_ did
+  _Trace to Focus_, _Hide_, _Open Region_ and _Open in New View_ did
   nothing; only their keys and hover links worked
   ([#64](https://github.com/omernazir-10xe/mlir-pass-lens/issues/64)).
 - _Trace to Focus_ connects an inner loop and the loop around it whichever is
