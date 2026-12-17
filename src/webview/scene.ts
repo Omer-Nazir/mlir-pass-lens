@@ -278,12 +278,12 @@ function drawSection(
 /** A junction's dot is this wide; it sits over its edges. */
 const JUNCTION_RADIUS = 3.5;
 
-/** A dot where edges part, or join into a loop's variable; coloured with them. */
 /** How an edge is drawn before it leaves the lines it shares: a memref's line past a region's ops is ordinary until it has the changes made there. */
 function kindBefore({ kind, leaves, branch }: PlacedEdge): EdgeKind {
   return leaves !== undefined && leaves >= branch ? 'use' : kind;
 }
 
+/** A dot where edges part, or join into a loop's variable; coloured with them. */
 function junctionDot(at: Point, edges: readonly number[], modified = false): SVGCircleElement {
   const dot = document.createElementNS(SVG_NS, 'circle');
   dot.setAttribute('cx', String(at.x));
