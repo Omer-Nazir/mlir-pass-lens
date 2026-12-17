@@ -7,7 +7,16 @@ import type {
 } from '../core/graph/graphModel';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
-import type { BoundName, Box, Layout, Point, RegionFrame, Section, StripName } from './layout';
+import type {
+  BoundName,
+  Box,
+  Layout,
+  PlacedEdge,
+  Point,
+  RegionFrame,
+  Section,
+  StripName,
+} from './layout';
 import {
   CHEVRON,
   chevronRoom,
@@ -132,7 +141,10 @@ export function drawScene(
   for (const { points, edges: of } of layout.trunks) {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', pathOf(points));
-    path.setAttribute('class', `edge edge-${trunkKind(of.map((i) => layout.edges[i]!.kind))}`);
+    path.setAttribute(
+      'class',
+      `edge edge-${trunkKind(of.map((i) => kindBefore(layout.edges[i]!)))}`,
+    );
     path.dataset['edges'] = of.join(' ');
     edges.append(path);
   }
@@ -265,6 +277,11 @@ function drawSection(
 
 /** A junction's dot is this wide; it sits over its edges. */
 const JUNCTION_RADIUS = 3.5;
+
+/** How an edge is drawn before it leaves the lines it shares: a memref's line past a region's ops is ordinary until it has the changes made there. */
+function kindBefore({ kind, leaves, branch }: PlacedEdge): EdgeKind {
+  return leaves !== undefined && leaves >= branch ? 'use' : kind;
+}
 
 /** A dot where edges part, or join into a loop's variable; coloured with them. */
 function junctionDot(at: Point, edges: readonly number[], modified = false): SVGCircleElement {

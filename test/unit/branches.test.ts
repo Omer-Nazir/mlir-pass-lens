@@ -65,4 +65,10 @@ describe('trunkKind', () => {
     expect(trunkKind(['binding', 'use'])).toBe('use');
     expect(trunkKind(['capture', 'binding'])).toBe('use');
   });
+
+  it('is drawn as the other lines where a change to a memref shares it', () => {
+    expect(trunkKind(['memory', 'next'])).toBe('next');
+    expect(trunkKind(['use', 'memory'])).toBe('use');
+    expect(trunkKind(['memory', 'memory'])).toBe('memory');
+  });
 });

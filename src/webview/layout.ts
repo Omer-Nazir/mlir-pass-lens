@@ -370,7 +370,8 @@ export async function layoutGraph(
   // A value leaves its node once, through a port of its own: ELK runs its edges together from
   // there. So does one a terminator passes two ways (out to the result, and back round the loop
   // or on into a while loop's body), named too, and a memref an op returns that was used under
-  // that name and another.
+  // that name and another. A change to a memref leaves with the memref's other lines, so that
+  // it can part from them at a dot instead of running along one of them.
   /** The port each edge leaves its node through; none for the only edge of a value without a name. */
   const portOf = new Map<number, string>();
   /** The ports on each node's bottom. */
@@ -388,9 +389,7 @@ export async function layoutGraph(
       frames.set(id, frameOf(size(node, false), of, nameSize));
       continue;
     }
-    for (const [value, all] of values) {
-      // A change to a memref is no result: it has a line of its own.
-      const list = all.filter((i) => edges[i]!.kind !== 'memory' || edges[i]!.as !== undefined);
+    for (const [value, list] of values) {
       const isPassed = list.length > 1 && edges[list[0]!]!.operand !== undefined;
       const isResult = isOneOfSeveral(id, value) && list.some((i) => edges[i]!.kind !== 'memory');
       if (list.length < 2 && !isResult) continue;
@@ -918,16 +917,22 @@ export async function layoutGraph(
   const sharing = new Map<string, Map<number, Point[]>>();
   edges.forEach((e, i) => {
     const start = startOf(i);
-    if (start === e.source || e.kind === 'memory' || splitOf.has(i)) return;
+    if (start === e.source || splitOf.has(i)) return;
     sharing.set(start, (sharing.get(start) ?? new Map<number, Point[]>()).set(i, lines[i]!.points));
   });
   for (const [start, uses] of sharing) {
     const value = branchesOf(uses);
     trunks.push(...value.trunks);
     for (const [i, line] of value.ends) lines[i] = line;
+    /** Whether a change to a memref leaves the others there. */
+    const changeParts = (at: Point, of: number[]) =>
+      of.some((i) => {
+        const { points, branch } = value.ends.get(i)!;
+        return edges[i]!.kind === 'memory' && isNear(points[branch]!, at);
+      });
     for (const { at, edges: of } of value.splits)
       if (!dots.some((dot) => dot.modified && isNear(dot.at, at)))
-        dots.push({ at, modified: false, edges: of });
+        dots.push({ at, modified: changeParts(at, of), edges: of });
     const name = names.get(start);
     if (name) labels.push({ ...name, edges: [...uses.keys()] });
   }

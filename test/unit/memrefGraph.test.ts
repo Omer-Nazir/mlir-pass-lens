@@ -1,14 +1,21 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
-import { expandRegions, hideNode, openRegion, wholeGraph } from '../../src/core/nav/actions';
+import {
+  expandRegions,
+  hideNode,
+  hideNodes,
+  openRegion,
+  wholeGraph,
+} from '../../src/core/nav/actions';
 import type { Node } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
-import type { SsaGraph } from '../../src/core/ssa/graph';
+import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { frameOf } from '../../src/webview/detours';
 import { type Layout, layoutGraph, type PlacedEdge, type Point } from '../../src/webview/layout';
 import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
+import { fixtureBytes } from './fixture';
 import { caseGraph, CASES, graphOf } from './memrefCases';
 
 const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
@@ -157,6 +164,44 @@ describe('drawing the lines for memrefs', () => {
         p.y <= Math.max(a.y, b.y) + 1.5
       );
     });
+  /** How far two lines run along each other, as they are drawn: each from where it leaves the lines it shares. */
+  const sharedRun = (a: PlacedEdge, b: PlacedEdge): number => {
+    const pieces = (e: PlacedEdge) =>
+      e.points
+        .slice(e.branch)
+        .slice(1)
+        .map((p, i) => [e.points[e.branch + i]!, p] as const);
+    let run = 0;
+    for (const [a0, a1] of pieces(a))
+      for (const [b0, b1] of pieces(b)) {
+        const vertical = Math.abs(a0.x - a1.x) < 0.5 && Math.abs(b0.x - b1.x) < 0.5;
+        const horizontal = Math.abs(a0.y - a1.y) < 0.5 && Math.abs(b0.y - b1.y) < 0.5;
+        if (vertical && Math.abs(a0.x - b0.x) < 1.5)
+          run += Math.max(
+            0,
+            Math.min(Math.max(a0.y, a1.y), Math.max(b0.y, b1.y)) -
+              Math.max(Math.min(a0.y, a1.y), Math.min(b0.y, b1.y)),
+          );
+        else if (horizontal && Math.abs(a0.y - b0.y) < 1.5)
+          run += Math.max(
+            0,
+            Math.min(Math.max(a0.x, a1.x), Math.max(b0.x, b1.x)) -
+              Math.max(Math.min(a0.x, a1.x), Math.min(b0.x, b1.x)),
+          );
+      }
+    return run;
+  };
+  /** The pairs of a change to a memref and a line of another kind drawn along each other. */
+  const overlapsOf = (layout: Layout): string[] =>
+    layout.edges.flatMap((m) =>
+      m.kind !== 'memory'
+        ? []
+        : layout.edges.flatMap((o) =>
+            o.kind === 'memory' || sharedRun(m, o) < 1
+              ? []
+              : [`${m.value} ${o.kind} ${sharedRun(m, o)}`],
+          ),
+    );
   async function drawn(number: number, state: (graph: SsaGraph) => NavState) {
     const graph = caseGraph(number);
     const model = graphModel(graph, state(graph));
@@ -196,6 +241,7 @@ describe('drawing the lines for memrefs', () => {
           expect(Math.hypot(start.x - out[1]!.x, start.y - out[1]!.y)).toBeLessThan(0.5);
         }
       }
+      expect(overlapsOf(layout)).toEqual([]);
       // A change under another name runs sideways into the line of the name used.
       for (const edge of layout.edges.filter((e) => e.kind === 'memory' && e.as)) {
         const [before, end] = edge.points.slice(-2);
@@ -263,6 +309,27 @@ describe('drawing the lines for memrefs', () => {
       expect(link.points[0]).toEqual(dot.at);
       expect(isOn(dot.at, edge(2, 6, 'use').points)).toBe(true);
     }
+  });
+
+  it('draws a change once with the lines it starts with, and leaves them at a dot of its own', async () => {
+    const graph = buildGraph(new TextDecoder().decode(fixtureBytes('nav/memory.mlir')));
+    const shown = open(graph);
+    // Hiding what made the memref leaves its copy with a change and no line in.
+    const copied = hideNodes(graph, shown, [opAt(graph, 3), opAt(graph, 5)]);
+    for (const state of [shown, copied]) {
+      const layout = await layOut(graphModel(graph, state));
+      expect(overlapsOf(layout)).toEqual([]);
+      const changes = layout.edges.flatMap((e, i) => (e.kind === 'memory' ? [i] : []));
+      for (const trunk of layout.trunks.filter((t) => t.edges.some((i) => changes.includes(i)))) {
+        const end = trunk.points.slice(-1)[0]!;
+        expect(layout.dots).toContainEqual(expect.objectContaining({ at: end, modified: true }));
+      }
+    }
+    // Into the loop, and out of the write: each pair of lines shares a trunk.
+    const layout = await layOut(graphModel(graph, copied));
+    const kinds = layout.trunks.map((t) => t.edges.map((i) => layout.edges[i]!.kind).sort());
+    expect(kinds).toContainEqual(['leave', 'memory']);
+    expect(kinds).toContainEqual(['memory', 'next']);
   });
 
   it('brings two uses of a value into a loop as one line', async () => {
