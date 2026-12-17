@@ -448,7 +448,7 @@ describe('layoutGraph', () => {
     const box = layout.boxes.get(id('%r = scf.for'))!;
     // From the yield carrying it back.
     const carried = layout.edges.find((e) => e.target === id('%acc') && e.value === '%next')!;
-    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'binding' });
+    expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'carry' });
     const ys = carried.points.map((p) => p.y);
     // Out through the box's bottom, round, and in at the argument's port on its top.
     expect(Math.max(...ys)).toBeGreaterThanOrEqual(box.y + box.height);
@@ -519,10 +519,10 @@ describe('layoutGraph', () => {
     const last = (e: { points: { x: number; y: number }[] }) => e.points[e.points.length - 1]!;
     // The condition passes %arg1 down into do, and its other edge leaves the loop.
     const into = edge('scf.condition', '%arg2');
-    expect(into).toMatchObject({ kind: 'binding', value: '%arg1' });
+    expect(into).toMatchObject({ kind: 'carry', value: '%arg1' });
     expect(last(into).y).toBeCloseTo(after!.y, 0);
     // The yield carries %next back into before, out of do's bottom and round.
-    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'binding', value: '%next' });
+    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'carry', value: '%next' });
     expect(last(edge('scf.yield', '%arg1')).y).toBeCloseTo(before!.y, 0);
     // The exit ends where the line to the result's user starts.
     const exit = edge('scf.condition', '%res = scf.while');
@@ -607,7 +607,7 @@ describe('layoutGraph', () => {
     expect(passed.map((l) => l.text)).toEqual(['%next', '%s']);
     for (const { text, box, edges: indices } of passed) {
       const edges = indices.map((i) => layout.edges[i]!);
-      expect(edges.map((e) => e.kind).sort()).toEqual(['binding', 'exit']);
+      expect(edges.map((e) => e.kind).sort()).toEqual(['carry', 'exit']);
       // They leave the yield's bottom together, from the one point, and pass the dot.
       const start = edges[0]!.points[0]!;
       const dot = layout.dots.find((d) => d.edges.join() === indices.join())!;

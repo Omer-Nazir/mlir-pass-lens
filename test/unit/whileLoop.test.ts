@@ -154,15 +154,18 @@ describe('scf.while', () => {
     expect(edges.filter((e) => e.source === yieldKey)).toEqual([]);
   });
 
-  it('draws the carried values into both regions’ arguments as binding edges', () => {
+  it('draws the start value as a binding and the carried values as carry edges', () => {
     const graph = buildGraph(WHILE.join('\n'));
     let state = initialState(graph, focusAt(graph, 6, 5)!); // %next
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
-    const edges = graphModel(graph, state).edges.filter((e) => e.kind === 'binding');
+    const edges = graphModel(graph, state).edges;
     const into = (name: string) =>
-      edges.filter((e) => e.target === nodeKey(arg(graph, name))).map((e) => e.value);
-    expect(into('%arg1')).toEqual(['%init', '%next']);
-    expect(into('%arg2')).toEqual(['%arg1']);
+      edges.filter((e) => e.target === nodeKey(arg(graph, name))).map((e) => [e.kind, e.value]);
+    expect(into('%arg1')).toEqual([
+      ['binding', '%init'],
+      ['carry', '%next'],
+    ]);
+    expect(into('%arg2')).toEqual([['carry', '%arg1']]);
   });
 
   it('draws the edge into the do region from the condition when it is shown', () => {
@@ -192,7 +195,7 @@ describe('scf.while', () => {
     const into = graphModel(graph, state).edges.filter(
       (e) => e.target === arg1 && e.value === '%next',
     );
-    expect(into).toMatchObject([{ source: nodeKey(opAt(graph, 7)), kind: 'binding' }]);
+    expect(into).toMatchObject([{ source: nodeKey(opAt(graph, 7)), kind: 'carry' }]);
   });
 
   it('marks the condition’s two edges as passing the one operand', () => {
@@ -211,7 +214,7 @@ describe('scf.while', () => {
       .map((e) => [e.kind, e.operand])
       .sort();
     expect(passed).toEqual([
-      ['binding', '%arg1'],
+      ['carry', '%arg1'],
       ['exit', '%arg1'],
     ]);
     // Plain uses pass nothing on.

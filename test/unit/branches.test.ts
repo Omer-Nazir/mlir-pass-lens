@@ -61,9 +61,15 @@ describe('branchesOf', () => {
 describe('trunkKind', () => {
   it('is dashed or dotted only when every branch is', () => {
     expect(trunkKind(['capture', 'capture'])).toBe('capture');
-    expect(trunkKind(['exit', 'binding'])).toBe('exit');
+    expect(trunkKind(['carry', 'carry'])).toBe('carry');
+    expect(trunkKind(['exit', 'binding'])).toBe('use');
     expect(trunkKind(['binding', 'use'])).toBe('use');
     expect(trunkKind(['capture', 'binding'])).toBe('use');
+  });
+
+  it('is solid for an exit that shares its line with a carried value', () => {
+    expect(trunkKind(['exit', 'carry'])).toBe('use');
+    expect(trunkKind(['carry', 'exit'])).toBe('use');
   });
 
   it('is drawn as the other lines where a change to a memref shares it', () => {
