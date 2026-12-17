@@ -22,9 +22,21 @@ const MODEL: GraphModel = {
       types: [{ name: '%0', type: 'f32' }],
       line: 1,
       parent: undefined,
+      box: undefined,
       section: undefined,
       sections: undefined,
       modifies: [],
+    },
+  ],
+  boxes: [
+    {
+      id: 'op:0',
+      label: 'func.func',
+      summary: 'func.func @f(%a: f32)',
+      types: [],
+      box: undefined,
+      section: undefined,
+      sections: undefined,
     },
   ],
   edges: [
@@ -37,6 +49,7 @@ const MODEL: GraphModel = {
       bound: undefined,
       as: undefined,
       section: undefined,
+      loop: undefined,
     },
   ],
 };
@@ -54,6 +67,15 @@ describe('graph messages', () => {
       JSON.stringify({ type: 'show', model: MODEL, selection: SELECTION }),
     );
     expect(parseToWebview(json)?.type).toBe('show');
+  });
+
+  it('drops a model whose boxes or their place in others are malformed', () => {
+    const show = (model: unknown) => parseToWebview({ type: 'show', model, selection: SELECTION });
+    const [box] = MODEL.boxes;
+    expect(show({ ...MODEL, boxes: [{ ...box, box: 'op:4', section: 1 }] })).toBeDefined();
+    expect(show({ ...MODEL, boxes: undefined })).toBeUndefined();
+    expect(show({ ...MODEL, boxes: [{ ...box, label: 3 }] })).toBeUndefined();
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], box: 4 }] })).toBeUndefined();
   });
 
   it('accepts an edge that is a start, step or end of a loop', () => {
@@ -119,13 +141,15 @@ describe('graph messages', () => {
 
   it('accepts ready, node clicks, draw anyway and the SVG from the webview and nothing else', () => {
     expect(parseFromWebview({ type: 'ready' })).toEqual({ type: 'ready' });
-    expect(parseFromWebview({ type: 'select', id: 'op:3', direct: false })).toEqual({
-      type: 'select',
-      id: 'op:3',
-      direct: false,
-    });
-    expect(parseFromWebview({ type: 'select', id: 3, direct: false })).toBeUndefined();
-    expect(parseFromWebview({ type: 'select', id: 'op:3' })).toBeUndefined();
+    const click = { type: 'showCode', id: 'op:3' };
+    expect(parseFromWebview(click)).toEqual(click);
+    expect(parseFromWebview({ type: 'showCode', id: 3 })).toBeUndefined();
+    const probe = { type: 'probe', selection: SELECTION };
+    expect(parseFromWebview(probe)).toEqual(probe);
+    // Without a focus, a cleared probe leaves the colours about no node.
+    expect(parseFromWebview({ type: 'probe', selection: { direct: false } })).toBeDefined();
+    expect(parseFromWebview({ type: 'probe', selection: { id: 'op:3' } })).toBeUndefined();
+    expect(parseFromWebview({ type: 'probe' })).toBeUndefined();
     const pin = { type: 'act', id: 'op:3', action: 'pin' };
     expect(parseFromWebview(pin)).toEqual(pin);
     const unfocus = { type: 'view', action: 'unfocus' };
@@ -193,6 +217,20 @@ describe('graph messages', () => {
     ]) {
       expect(parseFromWebview(bad)).toBeUndefined();
     }
+  });
+
+  it('accepts an action on several nodes, and nothing malformed', () => {
+    for (const action of ['hide', 'pin', 'unpin']) {
+      const message = { type: 'actOnAll', ids: ['op:3', 'arg:1'], action };
+      expect(parseFromWebview(message)).toEqual(message);
+    }
+    for (const bad of [
+      { type: 'actOnAll', ids: ['op:3'], action: 'focusHere' },
+      { type: 'actOnAll', ids: ['op:3', 4], action: 'hide' },
+      { type: 'actOnAll', ids: 'op:3', action: 'hide' },
+      { type: 'actOnAll', action: 'hide' },
+    ])
+      expect(parseFromWebview(bad)).toBeUndefined();
   });
 
   it('accepts code to show or none, and nothing malformed', () => {

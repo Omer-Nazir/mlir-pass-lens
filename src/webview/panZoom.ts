@@ -19,18 +19,24 @@ interface Point {
 /** Drag to pan and wheel to zoom an SVG layer. */
 export class PanZoom {
   private view: View = { x: 0, y: 0, scale: 1 };
-  private drag: { pointer: number; x: number; y: number; moved: boolean } | undefined;
+  private drag:
+    { pointer: number; button: number; x: number; y: number; moved: boolean } | undefined;
 
-  /** `onTap`: a press and release that didn't drag, at its client position. */
+  /** `onTap`: a press and release of the left or middle button that didn't drag. */
   constructor(
     private readonly svg: SVGSVGElement,
     private readonly layer: SVGGElement,
-    onTap: (x: number, y: number) => void,
+    onTap: (e: PointerEvent) => void,
   ) {
     svg.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      this.drag = { pointer: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      if (e.button !== 0 && e.button !== 1) return;
+      const { button, pointerId: pointer, clientX: x, clientY: y } = e;
+      this.drag = { pointer, button, x, y, moved: false };
       svg.setPointerCapture(e.pointerId);
+    });
+    // A middle press would start the browser's autoscroll.
+    svg.addEventListener('mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
     });
     svg.addEventListener('pointermove', (e) => {
       const drag = this.drag;
@@ -40,6 +46,8 @@ export class PanZoom {
       // A hand never holds still: a few pixels of travel are still a click.
       if (!drag.moved && Math.hypot(dx, dy) < TAP_SLOP) return;
       drag.moved = true;
+      // Only the left button pans.
+      if (drag.button !== 0) return;
       svg.classList.add('dragging');
       this.set(panBy(this.view, dx, dy));
       this.drag = { ...drag, x: e.clientX, y: e.clientY };
@@ -49,7 +57,7 @@ export class PanZoom {
       if (drag?.pointer !== e.pointerId) return;
       this.drag = undefined;
       svg.classList.remove('dragging');
-      if (tap && !drag.moved) onTap(e.clientX, e.clientY);
+      if (tap && !drag.moved && e.button === drag.button) onTap(e);
     };
     svg.addEventListener('pointerup', (e) => end(e, true));
     svg.addEventListener('pointercancel', (e) => end(e, false));
@@ -103,7 +111,7 @@ export class PanZoom {
   }
 
   get dragging(): boolean {
-    return this.drag?.moved ?? false;
+    return this.drag?.button === 0 && this.drag.moved;
   }
 
   private set(view: View): void {

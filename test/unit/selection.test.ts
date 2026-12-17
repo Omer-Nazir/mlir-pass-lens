@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Tint } from '../../src/core/nav/nodeTint';
-import { clicked, neighbourhood } from '../../src/core/nav/selection';
+import { graphModel } from '../../src/core/graph/graphModel';
+import { focusOfTarget, openRegion, wholeGraph } from '../../src/core/nav/actions';
+import { type Node, nodeKey } from '../../src/core/nav/dataflow';
+import { initialState } from '../../src/core/nav/navState';
+import { isProbe, neighbourhood, probed } from '../../src/core/nav/selection';
+import { buildGraph } from '../../src/core/ssa/graph';
+import { fixtureBytes } from './fixture';
 
 const EDGES = [
   { source: 'a', target: 'b' },
@@ -87,6 +93,13 @@ describe('neighbourhood', () => {
     expect(focus).toBe('c');
   });
 
+  it('marks what feeds an open region also where it is drawn only to what uses it inside', () => {
+    const drawn = [{ source: 'a', target: 'inner' }, ...EDGES.slice(1)];
+    const { marks, edges } = neighbourhood(NODES, EDGES, { id: 'b', direct: false }, drawn);
+    expect([...marks.keys()].sort()).toEqual(['a', 'b', 'c', 'x']);
+    expect([...edges].sort()).toEqual([1, 3]);
+  });
+
   it('keeps a node on both sides of a selected node a producer', () => {
     const { marks } = neighbourhood(NODES, [...EDGES, { source: 'c', target: 'b' }], {
       id: 'b',
@@ -128,23 +141,52 @@ describe('neighbourhood', () => {
   });
 });
 
-describe('clicked', () => {
-  it('switches the selected focus between all and only the direct ones', () => {
-    const all = { id: 'c', direct: false };
-    const direct = clicked(all, 'c', 'c');
+describe('probed', () => {
+  const all = { id: 'c', direct: false };
+
+  it('switches the focus between only its direct ones and all', () => {
+    const direct = probed(all, 'c', 'c');
     expect(direct).toEqual({ id: 'c', direct: true });
-    expect(clicked(direct, 'c', 'c')).toEqual(all);
+    expect(probed(direct, 'c', 'c')).toEqual(all);
+    // From another probed node too.
+    expect(probed({ id: 'b', direct: false }, 'c', 'c')).toEqual(direct);
   });
 
-  it('selects another node, and then the focus with all again', () => {
-    const other = clicked({ id: 'c', direct: true }, 'b', 'c');
+  it('probes another node, and keeps it probed when asked again', () => {
+    const other = probed({ id: 'c', direct: true }, 'b', 'c');
     expect(other).toEqual({ id: 'b', direct: false });
-    expect(clicked(other, 'b', 'c')).toEqual(other);
-    expect(clicked(other, 'c', 'c')).toEqual({ id: 'c', direct: false });
+    expect(probed(other, 'b', 'c')).toEqual(other);
+    expect(probed({ id: undefined, direct: false }, 'b', undefined)).toEqual(other);
   });
 
-  it('selects the focus with all on a click on empty space', () => {
-    expect(clicked({ id: 'c', direct: true }, undefined, 'c')).toEqual({ id: 'c', direct: false });
-    expect(clicked({ id: 'b', direct: false }, undefined, undefined).id).toBeUndefined();
+  it('is a probe unless the colours are the focus’s own', () => {
+    expect(isProbe(all, 'c')).toBe(false);
+    expect(isProbe({ id: undefined, direct: false }, undefined)).toBe(false);
+    expect(isProbe({ id: 'c', direct: true }, 'c')).toBe(true);
+    expect(isProbe({ id: 'b', direct: false }, 'c')).toBe(true);
+    expect(isProbe({ id: 'b', direct: false }, undefined)).toBe(true);
+  });
+
+  it('colours what feeds a loop and what it feeds, with the focus outlined', () => {
+    const graph = buildGraph(fixtureBytes('nav/loop.mlir').toString());
+    const node = (name: string): Node => ({
+      kind: 'op',
+      op: graph.structure.ops.find((o) => graph.info[o.id]!.results.some((r) => r.name === name))!,
+    });
+    const out = node('%out');
+    const target = (n: Node) => ({ node: n, value: undefined, operand: undefined });
+    const whole = wholeGraph(graph, initialState(graph, focusOfTarget(graph, target(out))));
+    const { nodes, edges } = graphModel(graph, openRegion(graph, whole, target(node('%r#0'))));
+    const focus = nodeKey(out);
+    const probe = probed({ id: focus, direct: false }, nodeKey(node('%r#0')), focus);
+    const hood = neighbourhood(nodes, edges, probe);
+    const roleOf = (name: string) => hood.marks.get(nodeKey(node(name)))?.role;
+    expect(['%r#0', '%zero', '%out', '%res'].map(roleOf)).toEqual([
+      'selected',
+      'producer',
+      'consumer',
+      undefined,
+    ]);
+    expect(hood.focus).toBe(focus);
   });
 });

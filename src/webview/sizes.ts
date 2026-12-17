@@ -1,4 +1,4 @@
-import type { GraphNode } from '../core/graph/graphModel';
+import type { ContextBox, GraphNode } from '../core/graph/graphModel';
 import type { BoundName, RegionFrame, Section, StripName } from './layout';
 
 /** Text metrics of the editor font, which node boxes are sized in. */
@@ -20,24 +20,27 @@ const PIN_GAP = 4;
 /** Room between an argument's line and its name, and between names placed one after another. */
 export const NAME_GAP = 5;
 
+/** What a node's line shows; a box that is no node has only its label. */
+export type NodeLine = Pick<GraphNode, 'label'> & Partial<Pick<GraphNode, 'region' | 'pinned'>>;
+
 /** Room for the chevron before a region op's label. */
-export function chevronRoom(node: GraphNode): number {
+export function chevronRoom(node: NodeLine): number {
   return node.region ? CHEVRON + CHEVRON_GAP : 0;
 }
 
 /** Room for the pin before a pinned node's label. */
-export function pinRoom(node: GraphNode): number {
+export function pinRoom(node: NodeLine): number {
   return node.pinned ? PIN + PIN_GAP : 0;
 }
 
 /** The width of a node's one line: region chevron, pin and label. */
-function lineWidth(node: GraphNode, metrics: Metrics): number {
+function lineWidth(node: NodeLine, metrics: Metrics): number {
   return chevronRoom(node) + pinRoom(node) + metrics.measure(node.label);
 }
 
 /** A node's box; a loop's variable has round ends, and room for them. */
 export function nodeSize(
-  node: GraphNode,
+  node: NodeLine,
   metrics: Metrics,
   loopVariable = false,
 ): { width: number; height: number } {
@@ -56,7 +59,7 @@ export function nodeSize(
  * name it has none.
  */
 export function regionFrame(
-  node: GraphNode | Section,
+  node: GraphNode | ContextBox | Section,
   metrics: Metrics,
   names: readonly string[] = [],
   loose: readonly string[] = [],
@@ -104,7 +107,7 @@ export function nameStarts(
 
 /** A region box's header: its node's line; a section's: its name, if it has one. */
 export function headerSize(
-  node: GraphNode | Section,
+  node: GraphNode | ContextBox | Section,
   metrics: Metrics,
 ): { width: number; height: number } {
   if (!('owner' in node)) return nodeSize(node, metrics);
@@ -121,13 +124,13 @@ function stripHeight(metrics: Metrics): number {
 
 /** Where a region's (or section's) strip is: under its header. */
 export function stripOf(
-  node: GraphNode | Section,
+  node: GraphNode | ContextBox | Section,
   metrics: Metrics,
 ): Pick<RegionFrame, 'header' | 'strip'> {
   return { header: headerSize(node, metrics).height, strip: stripHeight(metrics) };
 }
 
-/** The room a junction's value name takes beside its line. */
+/** The room a value's name takes beside its line. */
 export function junctionNameSize(
   name: string,
   metrics: Metrics,

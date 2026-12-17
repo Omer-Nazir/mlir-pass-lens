@@ -106,17 +106,27 @@ function exitPoints(graph: SsaGraph, node: Node): Point[] {
  * focus to reach things from, only with what is in it. The focus can't be hidden.
  */
 export function hideNode(graph: SsaGraph, state: NavState, target: Target): NavState {
-  const key = nodeKey(target.node);
-  const isFocus = state.focus !== undefined && key === nodeKey(state.focus.node);
-  if (isEmpty(state) || isFocus || state.hidden.has(key)) return state;
-  const from = rooted(graph, state, target.node);
+  return hideNodes(graph, state, [target.node]);
+}
+
+/** Hide, on several nodes in one change. The focus among them is skipped. */
+export function hideNodes(graph: SsaGraph, state: NavState, nodes: readonly Node[]): NavState {
+  const focus = state.focus && nodeKey(state.focus.node);
+  const hiding = new Map(
+    nodes
+      .map((node) => [nodeKey(node), node] as const)
+      .filter(([key]) => key !== focus && !state.hidden.has(key)),
+  );
+  const [first] = hiding.values();
+  if (isEmpty(state) || !first) return state;
+  const from = rooted(graph, state, first);
   const hidden: NavState = {
     ...from,
-    hidden: new Map([...from.hidden, [key, target.node]]),
-    pinned: new Map([...from.pinned].filter(([k]) => k !== key)),
+    hidden: new Map([...from.hidden, ...hiding]),
+    pinned: new Map([...from.pinned].filter(([key]) => !hiding.has(key))),
   };
   if (state.focus) return hidden;
-  const within = insideOf(key);
+  const within = insideOf(hiding);
   return connect(
     graph,
     hidden,
@@ -133,9 +143,9 @@ function shownBut(
   return new Map([...visibleNodes(graph, unpinAll(state))].filter(([, node]) => keep(node)));
 }
 
-/** Whether a node is in a region of the op with this key. */
-function insideOf(key: string): (node: Node) => boolean {
-  return (node) => enclosingOps(node).some((op) => nodeKey({ kind: 'op', op }) === key);
+/** Whether a node is in a region of an op with one of these keys. */
+function insideOf(keys: { has(key: string): boolean }): (node: Node) => boolean {
+  return (node) => enclosingOps(node).some((op) => keys.has(nodeKey({ kind: 'op', op })));
 }
 
 /**
@@ -152,16 +162,29 @@ function rooted(graph: SsaGraph, state: NavState, node: Node): NavState {
 
 /** Pin: the node stays shown, whatever happens to the focus, levels, regions and expansions. */
 export function pinNode(graph: SsaGraph, state: NavState, target: Target): NavState {
-  const key = nodeKey(target.node);
-  if (state.pinned.has(key) || !visibleNodes(graph, state).has(key)) return state;
-  return { ...state, pinned: new Map([...state.pinned, [key, target.node]]) };
+  return pinNodes(graph, state, [target.node]);
+}
+
+/** Pin, on several nodes in one change. */
+export function pinNodes(graph: SsaGraph, state: NavState, nodes: readonly Node[]): NavState {
+  const shown = visibleNodes(graph, state);
+  const pinning = nodes
+    .map((node) => [nodeKey(node), node] as const)
+    .filter(([key]) => !state.pinned.has(key) && shown.has(key));
+  if (pinning.length === 0) return state;
+  return { ...state, pinned: new Map([...state.pinned, ...pinning]) };
 }
 
 /** Unpin: the node goes, unless something else shows it. */
 export function unpinNode(state: NavState, target: Target): NavState {
-  const key = nodeKey(target.node);
-  if (!state.pinned.has(key)) return state;
-  return { ...state, pinned: new Map([...state.pinned].filter(([k]) => k !== key)) };
+  return unpinNodes(state, [target.node]);
+}
+
+/** Unpin, on several nodes in one change. */
+export function unpinNodes(state: NavState, nodes: readonly Node[]): NavState {
+  const unpinning = new Set(nodes.map(nodeKey));
+  const pinned = new Map([...state.pinned].filter(([key]) => !unpinning.has(key)));
+  return pinned.size === state.pinned.size ? state : { ...state, pinned };
 }
 
 export function unpinAll(state: NavState): NavState {
@@ -257,7 +280,7 @@ export function collapseRegions(
 ): NavState {
   let closing: (op: Op) => boolean;
   if (within) {
-    const inside = insideOf(nodeKey(within));
+    const inside = insideOf(new Set([nodeKey(within)]));
     closing = (op) =>
       depth === 'all'
         ? inside({ kind: 'op', op })

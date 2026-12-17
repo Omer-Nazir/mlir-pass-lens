@@ -43,6 +43,9 @@ flag does.
 - Use _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass Lens view,
   the Command Palette, or the Explorer's right-click menu.
 - _Open Recent Dump…_ lists the last ten dumps.
+- Several dumps can be open at once, files and folders alike. With more than one,
+  each has its own header, with _Reload_ and _Close Dump_.
+- A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
 ### Pass list
@@ -57,7 +60,7 @@ flag does.
 ### Compare passes
 
 - _Diff with Previous_, _Diff Before / After_, or _Compare Selected_ for any
-  two passes.
+  two passes, also from two dumps.
 - A title-bar button hides `loc(...)`, so renumbered locations don't show up
   as changes.
 
@@ -71,7 +74,7 @@ flag does.
 - _Hide Locations_ (title bar) hides every `loc(...)` and folds the `#loc` lines,
   in all navigation views. An op's hover then shows its location. The text is
   still there, so copy and search include it.
-- Hover a value for more actions: Focus, Trace, Hide, Select.
+- Hover a value for more actions: Focus, Trace, Hide, Probe.
 - The scrollbar marks where the focus, producers and consumers are.
 
 ### Trace
@@ -105,7 +108,7 @@ flag does.
 - _View as Graph_ draws the navigation view as a data-flow graph beside it.
   _Open in Graph_ (right-click) does the same for the op under the cursor.
 - With no focus, or from a plain `.mlir` file, _View as Graph_ draws each
-  function's ops, with the loops and other regions in it closed. Double-click
+  function's ops, with the loops and other regions in it closed. Middle-click
   an op to focus it.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
   focus, collapse or close regions.
@@ -117,13 +120,21 @@ flag does.
   space) leaves just the focus.
 - _Unfocus_ (right-click) drops the focus and keeps what is shown.
 - The graph keeps up with the view, including undo.
-- Click a node to select it, double-click to focus it, right-click for more.
-  Without the navigation view beside it, the node's code shows below the
+- Click a node to see its code: the navigation view goes to it. Double-click to
+  _Probe_ it, which colors what feeds it and what it feeds, middle-click to focus
+  it, right-click for more.
+- Ctrl+click (Cmd+click on macOS) marks several nodes; right-click one of them to
+  hide or pin them all at once.
+- Without the navigation view beside it, the node's code shows below the
   graph, colored as the editor colors MLIR when an MLIR language extension
   (such as LLVM's) is installed.
+- One line leaves an op for each of its results, named if it has several, and
+  branches to its uses at dots.
 - Click › on an op to open its region inside the graph.
   An open `scf.for` shows how its start, step and end set the loop variable;
-  click one to select the value it is set to.
+  click one for the value it is set to.
+- A shown region argument sits on the box of its region's op, which shows where
+  it belongs, even when that op isn't in the view.
 - Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
   (right-click empty space) bring you back.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
@@ -166,7 +177,7 @@ On macOS, use Cmd for undo and redo.
 | Alt+Shift+Up / Down | Collapse producers / consumers |
 | Enter               | Make this op the focus         |
 | Alt+Enter           | Open in a new view             |
-| Space               | Select or unselect the op      |
+| Space               | Probe the op, or clear it      |
 | F12 or Ctrl+click   | Go to definition               |
 | Ctrl+Z / Ctrl+Y     | Undo / redo                    |
 

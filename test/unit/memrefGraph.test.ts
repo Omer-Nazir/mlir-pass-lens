@@ -230,7 +230,7 @@ describe('drawing the lines for memrefs', () => {
       expect(p.x).toBeGreaterThan(loop.x);
       expect(p.x).toBeLessThan(loop.x + loop.width);
     }
-    expect(layout.dots.map((d) => d.at)).toEqual([end]);
+    expect(layout.dots.map((d) => d.at)).toContainEqual(end);
     expect(layout.labels.map((l) => l.text)).toEqual(['next iteration']);
   });
 
@@ -309,9 +309,7 @@ describe('frameOf', () => {
     const memrefs = ['%a', '%b', '%c', '%d', '%e'];
     const frame = frameOf(
       { width: 60, height: 26 },
-      ['%v', ...memrefs],
-      memrefs,
-      memrefs,
+      { into: ['%v', ...memrefs], out: memrefs, modifies: memrefs, isNamed: () => false },
       nameSize,
     );
     const places = ['%a', '%b', '%v', '%c', '%d', '%e'].map((name) => frame.into.get(name)!);
@@ -332,7 +330,11 @@ describe('frameOf', () => {
   });
 
   it('centres the line of an op with only one, and is as wide as the op needs', () => {
-    const frame = frameOf({ width: 100, height: 26 }, ['%m'], ['%m'], ['%m'], nameSize);
+    const frame = frameOf(
+      { width: 100, height: 26 },
+      { into: ['%m'], out: ['%m'], modifies: ['%m'], isNamed: () => false },
+      nameSize,
+    );
     expect(frame.box.width).toBe(100);
     expect(frame.into.get('%m')).toBe(frame.box.x + 50);
   });

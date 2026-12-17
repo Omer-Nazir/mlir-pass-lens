@@ -18,11 +18,12 @@ import {
 } from '../nav/dataflow';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
-import { type SubRegionWay, subRegionWays } from '../nav/regions';
+import { enclosingOps, type SubRegionWay, subRegionWays } from '../nav/regions';
 import { valueType } from '../nav/valueType';
 import { isInside } from '../ssa/buffers';
 import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
+import { hasNextIteration } from '../ssa/memory';
 import { regionExit, whileLoop } from '../ssa/regionExit';
 import { shortOpName } from './shortOpName';
 import type { Op, Region } from '../ssa/structure';
@@ -63,7 +64,9 @@ export interface GraphNode {
   line: number;
   /** The nearest enclosing region op that is also visible. */
   parent: string | undefined;
-  /** Which of the parent's regions it is in, when the parent has several. */
+  /** The innermost box it is drawn in: the parent's, or a nearer one of the model's `boxes`. */
+  box: string | undefined;
+  /** Which of that box's regions it is in, when its op has several. */
   section: number | undefined;
   /**
    * A region op with several regions: a name for each (`before`, `do`;
@@ -76,6 +79,16 @@ export interface GraphNode {
    */
   modifies: string[];
 }
+
+/**
+ * A region op the view doesn't show, drawn as a box because an argument of its
+ * region is shown: it says whose argument that is, and which of the shown ops
+ * are in there with it. It is no node: nothing can be done to it.
+ */
+export type ContextBox = Pick<
+  GraphNode,
+  'id' | 'label' | 'summary' | 'types' | 'box' | 'section' | 'sections'
+>;
 
 /**
  * `use`: an operand. `binding`: a region argument standing for an operand
@@ -125,10 +138,14 @@ export interface GraphEdge {
   as: string | undefined;
   /** For a memref going past a region's ops out of it: which of the target's regions. */
   section: number | undefined;
+  /** For `next`: the loop it goes round to the top of, when that is drawn as a box. */
+  loop: string | undefined;
 }
 
 export interface GraphModel {
   nodes: GraphNode[];
+  /** Boxes around some of the nodes, of ops that are not among them; outer ones first. */
+  boxes: ContextBox[];
   edges: GraphEdge[];
 }
 
@@ -148,11 +165,16 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     (op) => visible.has(keyOf(op)),
   );
 
-  const { edges, modifies } = flowOf(graph, visible, ordered);
+  const around = contextOps(visible);
+  const boxed = new Map([...visible, ...around]);
+  const placed = (node: Node): Pick<GraphNode, 'box' | 'section'> => {
+    const box = enclosingVisible(boxed, node);
+    return { box, section: box === undefined ? undefined : sectionIn(boxed.get(box)!, node) };
+  };
+  const { edges, modifies } = flowOf(graph, visible, ordered, around);
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
-    const parent = enclosingVisible(visible, node);
     const ways: BadgeWay[] = nothingToExpand
       ? []
       : [
@@ -180,14 +202,35 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       summary: summary(graph, node),
       types: definedTyped(graph, node),
       line: nodeLine(node),
-      parent,
-      section: parent === undefined ? undefined : sectionIn(visible.get(parent)!, node),
+      parent: enclosingVisible(visible, node),
+      ...placed(node),
       sections: node.kind === 'op' ? regionNames(graph, node.op) : undefined,
       modifies: modifies.get(id) ?? [],
     };
   });
 
-  return { nodes, edges };
+  const boxes = inOrder(around).map((node): ContextBox => ({
+    id: nodeKey(node),
+    label: label(graph, node),
+    summary: summary(graph, node),
+    types: definedTyped(graph, node),
+    ...placed(node),
+    sections: regionNames(graph, node.op),
+  }));
+  return { nodes, boxes, edges };
+}
+
+type OpNode = Extract<Node, { kind: 'op' }>;
+
+/** The ops of the regions whose arguments are shown, that are not shown themselves. */
+function contextOps(visible: ReadonlyMap<string, Node>): Map<string, OpNode> {
+  const ops = new Map<string, OpNode>();
+  for (const node of visible.values()) {
+    const op = node.kind === 'argument' ? node.value.region.owner : undefined;
+    const owner: OpNode | undefined = op && { kind: 'op', op };
+    if (owner && !visible.has(nodeKey(owner))) ops.set(nodeKey(owner), owner);
+  }
+  return ops;
 }
 
 /** The data flow between the nodes a view shows, as its graph draws it. */
@@ -195,13 +238,17 @@ export function dataFlowEdges(graph: SsaGraph, visible: ReadonlyMap<string, Node
   return flowOf(graph, visible, inOrder(visible)).edges;
 }
 
-/** The edges, and the memrefs each op modifies that have a line in and a line on from it. */
+/**
+ * The edges, and the memrefs each op modifies that have a line in and a line on from it.
+ * `around` are the ops drawn as boxes though they are not shown.
+ */
 function flowOf(
   graph: SsaGraph,
   visible: ReadonlyMap<string, Node>,
   ordered: readonly Node[],
+  around: ReadonlyMap<string, Node> = new Map(),
 ): { edges: GraphEdge[]; modifies: Map<string, string[]> } {
-  const edges = edgesOf(graph, visible, ordered);
+  const edges = edgesOf(graph, visible, ordered, around);
   const modifies = new Map<string, string[]>();
   if (!graph.memory) return { edges, modifies };
   // A region op drawn around its ops: the ones in it show what it modifies.
@@ -236,6 +283,7 @@ function edgesOf(
   graph: SsaGraph,
   visible: ReadonlyMap<string, Node>,
   ordered: readonly Node[],
+  around: ReadonlyMap<string, Node>,
 ): GraphEdge[] {
   const edges: GraphEdge[] = [];
   const seen = new Set<string>();
@@ -244,7 +292,12 @@ function edgesOf(
     target: string,
     kind: EdgeKind,
     value: Value,
-    { operand, as, section }: { operand?: Value; as?: Value; section?: number } = {},
+    {
+      operand,
+      as,
+      section,
+      loop,
+    }: { operand?: Value; as?: Value; section?: number; loop?: string } = {},
   ): void => {
     // One edge per value and user: `%a` used twice by one op is one arrow.
     const way = kind === 'leave' ? `:${kind}:${section ?? ''}` : '';
@@ -260,13 +313,22 @@ function edgesOf(
       bound: undefined,
       as: as === value ? undefined : as?.name,
       section,
+      loop,
     });
   };
+  /** The innermost loop drawn around both ops: what one of them leaves for the other goes round it. */
+  const loopAround = (from: Node, user: Op): string | undefined =>
+    enclosingOps(from)
+      .filter((op) => hasNextIteration(op) && isInside(user.block.region, op))
+      .map((op) => nodeKey({ kind: 'op', op }))
+      .find((key) => visible.has(key) || around.has(key));
   /** From where `user` gets a value: for a memref, the op that last modified it. */
   const add = (value: Value, user: Op, target: string, kind: EdgeKind): void => {
     for (const { node, way, as } of sourcesOf(graph, user, value))
       if (way === 'line') link(nodeKey(node), target, kind, value);
-      else link(nodeKey(node), target, way === 'next' ? 'next' : 'memory', value, { as });
+      else if (way === 'next')
+        link(nodeKey(node), target, way, value, { as, loop: loopAround(node, user) });
+      else link(nodeKey(node), target, 'memory', value, { as });
   };
   /** The memrefs the ops in an op's regions modify, out of them; and those a `linalg` body's yield writes. */
   const leaveRegions = (op: Op, id: string): void => {
@@ -328,6 +390,7 @@ function edgesOf(
           bound: { role, variable },
           as: undefined,
           section: undefined,
+          loop: undefined,
         });
         // It has its arrow: none as a plain operand or capture.
         seen.add(`${source}>${id}:${value.id}`);
@@ -371,7 +434,7 @@ function loopBounds(
 }
 
 /** Source order. */
-function inOrder(visible: ReadonlyMap<string, Node>): Node[] {
+function inOrder<T extends Node>(visible: ReadonlyMap<string, T>): T[] {
   return [...visible.values()].sort((a, b) => nodeLine(a) - nodeLine(b) || order(a, b));
 }
 

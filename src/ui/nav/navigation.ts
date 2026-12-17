@@ -17,6 +17,7 @@ import {
   focusOnly,
   focusOfTarget,
   hideNode,
+  hideNodes,
   openRegion,
   closeRegion,
   collapseRegions,
@@ -34,12 +35,21 @@ import {
   showLevels,
   wholeGraph,
   pinNode,
+  pinNodes,
   pinsAlone,
   unfocus,
   unpinAll,
   unpinNode,
+  unpinNodes,
 } from '../../core/nav/actions';
-import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
+import {
+  definedValues,
+  type Node,
+  nodeKey,
+  nodeLabel,
+  nodeLine,
+  nodeOpName,
+} from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
 import type { FocusMatch } from '../../core/nav/matchFocus';
@@ -58,7 +68,7 @@ import { loadState } from '../../core/nav/savedState';
 import { shownDocLine, sourceAt } from '../../core/nav/render';
 import type { GraphOptions, Value } from '../../core/ssa/graph';
 import { GraphCache } from '../../core/ssa/graphCache';
-import { dumpOfUri, DUMP_SCHEME } from '../dumpDocuments';
+import { dumpOfUri, DUMP_SCHEME, restoredSource } from '../dumpDocuments';
 import { errorText, type Session } from '../session';
 import { setContext } from '../contextKeys';
 import { readSetting } from '../settings';
@@ -69,7 +79,7 @@ import { HideLocations } from './hideLocations';
 import { clickable, NavDecorations } from './navDecorations';
 import { askLevels } from './askLevels';
 import { type HoverPosition, hoverPosition, type LevelsLink, navHover } from './navHover';
-import type { NodeAction, ViewAction } from '../../core/graph/graphMessages';
+import type { NodeAction, NodesAction, ViewAction } from '../../core/graph/graphMessages';
 import { NAV_SCHEME, NavDocumentProvider, viewNumber } from './navDocuments';
 import { type NavSource, NavView } from './navView';
 import { SavedViews } from './savedViews';
@@ -117,6 +127,13 @@ const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
   expandAllRegions: (v) => expandRegions(v.graph, v.state, 'all'),
   unfocus: (v) => unfocus(v.graph, v.state),
   unpinAll: (v) => unpinAll(v.state),
+};
+
+/** The actions on several nodes at once, from the graph's menu of marked nodes. */
+const nodesActions: Record<NodesAction, (view: NavView, nodes: readonly Node[]) => NavState> = {
+  hide: (v, nodes) => hideNodes(v.graph, v.state, nodes),
+  pin: (v, nodes) => pinNodes(v.graph, v.state, nodes),
+  unpin: (v, nodes) => unpinNodes(v.state, nodes),
 };
 
 /** What the graph does to one of its nodes: its badge, its Levels menu, or another menu action. */
@@ -174,7 +191,7 @@ export class Navigation implements vscode.Disposable {
   readonly onDidReplaceView = this.replaced.event;
 
   private readonly selected = new vscode.EventEmitter<NavView>();
-  /** Another op was selected in a view, from the view itself. */
+  /** Another op was probed in a view, from the view itself. */
   readonly onDidSelect = this.selected.event;
 
   constructor(
@@ -269,9 +286,10 @@ export class Navigation implements vscode.Disposable {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.traceToFocus(from));
       }),
+      // Probe was called Select: the id stays, as keys may be bound to it.
       command('mlirPassLens.toggleSelect', (from) => {
         const view = this.viewAt(from);
-        if (view) return this.fromHover(from, () => this.toggleSelect(view, from));
+        if (view) return this.fromHover(from, () => this.toggleProbe(view, from));
       }),
       command('mlirPassLens.nextConnection', (from) => {
         const view = this.viewAt(from);
@@ -350,11 +368,11 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Select / Unselect: the op (or argument) at `from`, else at the cursor: the
+   * Probe / Clear Probe: the op (or argument) at `from`, else at the cursor: the
    * one the line shows, also when the cursor is on an operand. On no op, the
-   * selection goes.
+   * probe goes.
    */
-  private toggleSelect(view: NavView, from?: HoverPosition): Promise<void> {
+  private toggleProbe(view: NavView, from?: HoverPosition): Promise<void> {
     return this.enqueue(view, () => {
       const target = this.targetIn(view, from);
       const { focus } = view.state;
@@ -375,8 +393,8 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
-  /** A node was selected in a view's graph, which shows it already. */
-  select(view: NavView, selection: Selection): Promise<void> {
+  /** A node was probed in a view's graph, which shows it already, or its probe cleared. */
+  probe(view: NavView, selection: Selection): Promise<void> {
     return this.enqueue(view, () => {
       this.applySelection(view, selection);
       return Promise.resolve();
@@ -597,8 +615,8 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Open as Dump File applies to a file with dump headers that isn't the
-   * loaded source. Checked when the editor changes, not per cursor move:
+   * Open as Dump File applies to a file with dump headers that isn't open in
+   * the pass list. Checked when the editor changes, not per cursor move:
    * reading a large document is costly.
    */
   private updateDumpContext(editor: vscode.TextEditor | undefined): void {
@@ -606,7 +624,7 @@ export class Navigation implements vscode.Disposable {
     const isOtherDump =
       doc !== undefined &&
       doc.uri.scheme === 'file' &&
-      doc.uri.fsPath !== this.session.source?.path &&
+      !this.session.sources.some((s) => s.source.path === doc.uri.fsPath) &&
       doc.getText().includes(DUMP_HEADER_PREFIX);
     void setContext('mlirPassLens.editorIsOtherDump', isOtherDump);
   }
@@ -935,10 +953,8 @@ export class Navigation implements vscode.Disposable {
     const source = vscode.Uri.parse(saved.source);
     let text: string;
     try {
-      if (source.scheme === DUMP_SCHEME) {
-        await this.session.restored;
-        if (!dumpOfUri(this.session, source)) return undefined;
-      }
+      if (source.scheme === DUMP_SCHEME && !(await restoredSource(this.session, source)))
+        return undefined;
       text = (await vscode.workspace.openTextDocument(source)).getText();
     } catch {
       // The file is gone: the tab says the view is closed.
@@ -960,6 +976,14 @@ export class Navigation implements vscode.Disposable {
     view.folds.expectRestored(view.foldedGaps);
     this.documents.add(view);
     return view;
+  }
+
+  /** The document a view was made from, also of a view not made again yet after a window reload. */
+  sourceOf(uri: vscode.Uri): vscode.Uri | undefined {
+    const view = this.documents.get(uri);
+    if (view) return view.source.uri;
+    const saved = this.saved.get(uri);
+    return saved && vscode.Uri.parse(saved.source);
   }
 
   /** Forgets the views no tab or document shows any more, the ones not made again yet too. */
@@ -1064,6 +1088,18 @@ export class Navigation implements vscode.Disposable {
       default:
         return this.runAction(view, actions[command.kind]!, from);
     }
+  }
+
+  /**
+   * Runs an action on several of a view's nodes (by node key) as one change, so
+   * one undo takes it back. Nodes the view no longer shows are ignored.
+   */
+  nodesCommand(view: NavView, keys: readonly string[], action: NodesAction): Promise<void> {
+    return this.run(view, () => {
+      const shown = visibleNodes(view.graph, view.state);
+      const nodes = keys.flatMap((key) => shown.get(key) ?? []);
+      return { state: nodesActions[action](view, nodes) };
+    });
   }
 
   /** Runs an action on a view as a whole, from its graph's menus. */
@@ -1341,8 +1377,8 @@ export class Navigation implements vscode.Disposable {
   /** The pass argument of the dump, or the file name (the tab title). */
   private sourceLabel(doc: vscode.TextDocument, lines: readonly string[], start: number): string {
     if (doc.uri.scheme === DUMP_SCHEME) {
-      const dump = dumpOfUri(this.session, doc.uri);
-      if (dump) return dump.header.passArg;
+      const found = dumpOfUri(this.session, doc.uri);
+      if (found) return found.dump.header.passArg;
     }
     if (start > 0) {
       const header = parseHeader(lines[start - 1]!);

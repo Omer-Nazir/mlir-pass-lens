@@ -83,7 +83,7 @@ export class NavView {
     return this.selected;
   }
 
-  /** Selects a node; the focus with everything is no selection. Changes only the colours. */
+  /** Probes a node; the focus with everything is no probe. Changes only the colours. */
   select(selection: Selection | undefined): void {
     const { focus } = this.state;
     const isDefault =

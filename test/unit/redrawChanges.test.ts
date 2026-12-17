@@ -12,7 +12,9 @@ const edge = (source: string, target: string): PlacedEdge => ({
   bound: undefined,
   as: undefined,
   section: undefined,
+  loop: undefined,
   points: [],
+  branch: 0,
   open: false,
   leaves: undefined,
 });
@@ -24,7 +26,7 @@ const layout = (boxes: Record<string, Box>, edges: PlacedEdge[] = []): Layout =>
   edges,
   strips: new Map(),
   sections: new Map(),
-  junctions: [],
+  trunks: [],
   bounds: [],
   joins: [],
   detours: [],

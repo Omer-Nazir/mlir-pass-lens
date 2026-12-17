@@ -97,6 +97,11 @@ const CALL = /(?:^|\.)call(?:_indirect)?$/;
 /** Loops whose iterations run one after the other: `scf.forall` and `scf.parallel` have no next one. */
 const LOOP = /(?:^|\.)(?:for|while)$/;
 
+/** Whether what an iteration of an op leaves in memory is what its next one starts with. */
+export function hasNextIteration(op: Op): boolean {
+  return LOOP.test(op.name);
+}
+
 /** A change an op makes to a buffer. Compared by identity. */
 interface Change {
   op: Op;
@@ -267,7 +272,7 @@ class FlowBuilder {
 
   private visitRegions(op: Op, state: State, inLoop: boolean): void {
     const { buffers, graph } = this;
-    const isLoop = LOOP.test(op.name);
+    const isLoop = hasNextIteration(op);
     // A while loop's second region follows its first; any others are alternatives.
     const inTurn = isLoop && op.regions.length > 1;
     const bodies: State[] = [];
