@@ -158,6 +158,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- A node marked with Ctrl+click in the graph gets a solid outline against its
+  border, rounded at the corners as the box is, in place of a dashed one a few
+  pixels away; so do a marked argument in a region's strip and a loop's start,
+  step and end. An exported image shows the marks too
+  ([#119](https://github.com/omernazir-10xe/mlir-pass-lens/issues/119)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead
