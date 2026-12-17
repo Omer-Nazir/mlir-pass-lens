@@ -62,11 +62,6 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .edge-memory.linked, #graph .detour.linked { stroke-width: 3.2; }
 #graph .detour { pointer-events: none; }
 #graph .arrow-head.modified { fill: var(--vscode-mlirPassLens-modifiedLine); }
-#graph .edge.picked, #graph .detour.picked { stroke: var(--vscode-focusBorder); stroke-width: 2.6; }
-#graph .edge-memory.picked, #graph .detour.picked { stroke-width: 3.4; }
-/* Over a modified memref's dot too. */
-#graph .arrow-head.picked, #graph circle.junction.picked { fill: var(--vscode-focusBorder); }
-#graph .junction-name.picked { fill: var(--vscode-editor-foreground); }
 #graph .edge-hit { fill: none; stroke: transparent; stroke-width: 12px; vector-effect: non-scaling-stroke; pointer-events: stroke; }
 #tooltip { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
   background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
@@ -138,8 +133,12 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #code-panel.wrap .line { --hang: min(calc((var(--indent) + 4) * 1ch), 40vw); display: block; padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
 #code-panel .aliases { border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground)); color: var(--vscode-descriptionForeground); }
 #code-panel .more { padding: 0 12px 6px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
-/* Of the page, not of the drawn graph: an export leaves it out. */
+/* Of the page, not of the drawn graph: an export leaves them out. */
 .marked .tint:not(.head-tint), .marked .arg-hit { outline: 2px dashed var(--vscode-focusBorder); outline-offset: 3px; }
+svg#graph .edge.picked, svg#graph .detour.picked { stroke: var(--vscode-focusBorder); stroke-width: 2.6; }
+svg#graph .edge-memory.picked, svg#graph .detour.picked { stroke-width: 3.4; }
+svg#graph .arrow-head.picked, svg#graph .junction.picked { fill: var(--vscode-focusBorder); }
+svg#graph .junction-name.picked { fill: var(--vscode-editor-foreground); }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status.error { color: var(--vscode-errorForeground); }
 `;
