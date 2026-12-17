@@ -126,8 +126,9 @@ flag does.
   _Probe_ it, which colors what feeds it and what it feeds, middle-click to focus
   it, right-click for more.
 - Double-click a line to see what it links: it and its ends stand out and the
-  rest fades. Hover it for a box that names its producer, value and consumers.
-  Escape or a click on empty space brings the colors back.
+  rest fades. Double-click more lines to add them, or a picked one again to let
+  it go. Hover a picked line for a box that names its producer, value and
+  consumers. Escape or a click on empty space brings the colors back.
 - Ctrl+click (Cmd+click on macOS) marks several nodes; right-click one of them to
   hide or pin them all at once.
 - Without the navigation view beside it, the node's code shows below the

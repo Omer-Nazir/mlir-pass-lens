@@ -7,7 +7,14 @@ import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { layoutGraph } from '../../src/webview/layout';
 import { lineDetails } from '../../src/webview/lineDetails';
-import { lineName, lineOfName, pickLine } from '../../src/webview/pickedLine';
+import {
+  lineName,
+  lineOfName,
+  pickLine,
+  pickOn,
+  togglePick,
+  unionOf,
+} from '../../src/webview/pickedLine';
 import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
 
@@ -137,5 +144,48 @@ describe('a double-clicked line', () => {
     const { layout } = await drawn(graph, whole(graph));
     expect(pickLine(layout, { edge: layout.edges.length })).toBeUndefined();
     expect(pickLine(layout, { trunk: layout.trunks.length })).toBeUndefined();
+  });
+});
+
+describe('several double-clicked lines', () => {
+  it('adds each new line, and lets go of a picked one double-clicked again', async () => {
+    const graph = fixture('nav/loop.mlir');
+    const { layout, edge } = await drawn(graph, whole(graph));
+    const first = edge('%r:2 = scf.for', '%out = arith.addf', '%r#0');
+    const second = edge('%r:2 = scf.for', '%out = arith.addf', '%r#1');
+    const one = togglePick(layout, [], { edge: first });
+    const two = togglePick(layout, one, { edge: second });
+    expect(two.map((p) => p.ref)).toEqual([{ edge: first }, { edge: second }]);
+    expect([...unionOf(two)!.edges].sort()).toEqual([first, second].sort());
+    // The one left is the same pick, so what its box says is kept.
+    const left = togglePick(layout, two, { edge: first });
+    expect(left).toEqual([two[1]]);
+    expect(left[0]).toBe(two[1]);
+    expect(unionOf(togglePick(layout, left, { edge: second }))).toBeUndefined();
+  });
+
+  it('changes nothing for a line the layout lacks', async () => {
+    const graph = fixture('nav/loop.mlir');
+    const { layout, edge } = await drawn(graph, whole(graph));
+    const picks = togglePick(layout, [], {
+      edge: edge('%r:2 = scf.for', '%out = arith.addf', '%r#0'),
+    });
+    expect(togglePick(layout, picks, { edge: layout.edges.length })).toEqual(picks);
+  });
+
+  it('gives the box of the line under the pointer, or of the first picked line it is part of', async () => {
+    const graph = fixture('nav/loop.mlir');
+    const { layout, edge } = await drawn(graph, loopOpen(graph));
+    const back = edge('scf.yield', '%acc');
+    const out = edge('scf.yield', '%r:2 = scf.for', '%r#0');
+    const trunk = layout.trunks.findIndex(
+      (t) => [...t.edges].sort().join() === [back, out].sort().join(),
+    );
+    const picks = togglePick(layout, togglePick(layout, [], { edge: back }), { edge: out });
+    expect(pickOn(layout, picks, { edge: out })).toBe(picks[1]);
+    // The part both branches share: the branch double-clicked first.
+    expect(pickOn(layout, picks, { trunk })).toBe(picks[0]);
+    const other = layout.edges.findIndex((_, i) => i !== back && i !== out);
+    expect(pickOn(layout, picks, { edge: other })).toBeUndefined();
   });
 });

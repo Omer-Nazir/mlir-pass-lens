@@ -24,7 +24,15 @@ import { paint } from './paint';
 import { LineBox } from './lineBox';
 import { type DetailRow, lineDetails } from './lineDetails';
 import { paintLine } from './paintLine';
-import { type LineRef, lineOfName, type PickedLine, pickLine } from './pickedLine';
+import {
+  type LinePick,
+  type LineRef,
+  lineOfName,
+  type PickedLine,
+  pickOn,
+  togglePick,
+  unionOf,
+} from './pickedLine';
 import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
 import { inRegionOf, regionAt } from './regionAt';
@@ -116,7 +124,7 @@ const panZoom = new PanZoom(svg, layer, (e) => {
     return;
   }
   if (!node) {
-    // It lets go of a line a double-click picked, and does nothing else.
+    // It lets go of the lines double-clicks picked, and does nothing else.
     if (picked) return unpick();
     clearMarks();
     // Looking around in the probed op's own box keeps its colours.
@@ -169,10 +177,12 @@ document.addEventListener('dblclick', (e) => {
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
-/** The line double-clicked last, until its box is closed: it stands out, and the rest fades. */
+/** The lines double-clicked, in order, until they are let go: they stand out, and the rest fades. */
+let picks: LinePick[] = [];
+/** All of them as one, as the drawing is coloured. */
 let picked: PickedLine | undefined;
-/** What the picked line links, for its box. */
-let pickedRows: readonly DetailRow[] = [];
+/** What each picked line links, for its box: worked out when the pointer first comes onto it. */
+const pickRows = new WeakMap<LinePick, readonly DetailRow[]>();
 /** What the colours are about: the focus until another node is probed, here or in the navigation view. */
 let selection: Selection = { id: undefined, direct: false };
 
@@ -202,7 +212,7 @@ function paintMarks(): void {
     part.classList.toggle('marked', marks.has(part.dataset['id'] ?? part.dataset['node'] ?? ''));
 }
 
-/** Colours the drawing by the selection, then shows the picked line over that, in an export too. */
+/** Colours the drawing by the selection, then shows the picked lines over that, in an export too. */
 function paintAs(kind: ThemeKind): void {
   if (!shown) return;
   const { model, layout } = shown;
@@ -210,14 +220,19 @@ function paintAs(kind: ThemeKind): void {
   paintLine(layer, picked);
 }
 
-/** Makes a line and its ends stand out and the rest fade. The view, its focus, selection and trace stay as they are. */
+/**
+ * Makes a line and its ends stand out with those already picked, and the rest
+ * fade; a picked line lets go instead. The view, its focus, selection and
+ * trace stay as they are.
+ */
 function pick(line: LineRef): void {
   if (!shown) return;
   const before = picked;
-  picked = pickLine(shown.layout, line);
+  picks = togglePick(shown.layout, picks, line);
+  picked = unionOf(picks);
   if (!picked) return unpickFrom(before);
-  pickedRows = lineDetails(shown.model, shown.layout, picked.edges);
-  // Over the selection's colours as they are; another line's arrowheads need them painted afresh.
+  lineBox.hide();
+  // Over the selection's colours as they are; a line let go needs them painted afresh.
   if (before) paintAs(theme());
   else paintLine(layer, picked);
 }
@@ -229,9 +244,10 @@ function unpickFrom(line: PickedLine | undefined): void {
   paintAs(theme());
 }
 
-/** Lets go of a picked line: back to the colours of the selection. */
+/** Lets go of every picked line: back to the colours of the selection. */
 function unpick(): void {
   const before = picked;
+  picks = [];
   picked = undefined;
   unpickFrom(before);
 }
@@ -393,12 +409,13 @@ function lineAt(target: EventTarget | null): LineRef | undefined {
   return element instanceof SVGElement ? lineOfName(element.dataset['line']) : undefined;
 }
 
-/** Whether a drawn line is part of the picked line: it, or a part it shares with it. */
-function onPicked(line: LineRef | undefined): boolean {
-  const edges = picked?.edges;
-  if (!line || !edges || !shown) return false;
-  const own = 'edge' in line ? [line.edge] : (shown.layout.trunks[line.trunk]?.edges ?? []);
-  return own.some((i) => edges.has(i));
+/** What the picked line under the pointer links, if a drawn line there is part of one. */
+function rowsOn(line: LineRef | undefined): readonly DetailRow[] | undefined {
+  const on = line && shown && pickOn(shown.layout, picks, line);
+  if (!on || !shown) return undefined;
+  const rows = pickRows.get(on) ?? lineDetails(shown.model, shown.layout, on.line.edges);
+  pickRows.set(on, rows);
+  return rows;
 }
 
 /** The loop's start, step or end an element names, if any. */
@@ -447,10 +464,11 @@ function boxAt(e: MouseEvent): string | undefined {
 
 svg.addEventListener('pointermove', (e) => {
   markInside(boxAt(e));
-  // On the picked line, its box says what it links; off it, the box goes.
-  if (!panZoom.dragging && !menu.open && onPicked(lineAt(e.target))) {
+  // On a picked line, its box says what it links; off them, the box goes.
+  const rows = panZoom.dragging || menu.open ? undefined : rowsOn(lineAt(e.target));
+  if (rows) {
     tooltip.hide();
-    return lineBox.show(pickedRows, e.clientX, e.clientY);
+    return lineBox.show(rows, e.clientX, e.clientY);
   }
   lineBox.hide();
   const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
@@ -501,6 +519,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   } else if (message?.type === 'tooLarge') {
     // What was drawn no longer matches the view: show the warning instead.
     latest++;
+    picks = [];
     picked = undefined;
     lineBox.hide();
     shown = undefined;

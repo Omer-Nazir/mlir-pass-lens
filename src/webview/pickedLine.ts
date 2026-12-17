@@ -44,3 +44,51 @@ export function pickLine(
   }
   return { edges: new Set(indices), ends };
 }
+
+/** A double-clicked line and what it stands for. */
+export interface LinePick {
+  ref: LineRef;
+  line: PickedLine;
+}
+
+/**
+ * The picked lines after a double-click on `ref`: a picked line lets go,
+ * any other joins them. A line the layout lacks changes nothing.
+ */
+export function togglePick(
+  layout: Pick<Layout, 'edges' | 'trunks'>,
+  picks: readonly LinePick[],
+  ref: LineRef,
+): LinePick[] {
+  const name = lineName(ref);
+  if (picks.some((p) => lineName(p.ref) === name))
+    return picks.filter((p) => lineName(p.ref) !== name);
+  const line = pickLine(layout, ref);
+  return line ? [...picks, { ref, line }] : [...picks];
+}
+
+/** The picked lines as one, to colour the drawing by; nothing when none is picked. */
+export function unionOf(picks: readonly LinePick[]): PickedLine | undefined {
+  if (picks.length === 0) return undefined;
+  return {
+    edges: new Set(picks.flatMap((p) => [...p.line.edges])),
+    ends: new Set(picks.flatMap((p) => [...p.line.ends])),
+  };
+}
+
+/**
+ * The picked line a drawn line is part of: the one it is, else the first
+ * picked that has one of its edges. Nothing off them all.
+ */
+export function pickOn(
+  layout: Pick<Layout, 'trunks'>,
+  picks: readonly LinePick[],
+  ref: LineRef,
+): LinePick | undefined {
+  const name = lineName(ref);
+  const own = 'edge' in ref ? [ref.edge] : (layout.trunks[ref.trunk]?.edges ?? []);
+  return (
+    picks.find((p) => lineName(p.ref) === name) ??
+    picks.find((p) => own.some((i) => p.line.edges.has(i)))
+  );
+}

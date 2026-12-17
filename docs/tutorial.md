@@ -163,8 +163,8 @@ In the graph:
   and its direct consumers orange, in the navigation view too. The focus keeps a
   green outline. It stays probed while you click other nodes.
 - Click empty space to clear the probe, which also clears a trace. Empty space
-  in the probed op's own box does nothing, so you can look around in it. While a
-  line is picked, the click only lets go of it.
+  in the probed op's own box does nothing, so you can look around in it. While
+  lines are picked, the click only lets go of them.
 - Double-click the focus to see only its direct producers and consumers, and
   again for all of them.
 - Middle-click a node to make it the focus.
@@ -175,12 +175,14 @@ In the graph:
 - Double-click a line to see what it links: it and the nodes at its two ends
   stand out and everything else fades. On a line that splits, the part before
   the dot picks every branch, and a branch picks itself and the part back to
-  the producer. While the pointer is on the picked line, a box beside it names
-  the producer, the value and each consumer; a line into an open region names
-  the argument, the op inside or the loop's `start`, `step` or `end` it ends
-  at. The line stays picked until you click empty space, press Escape or
-  double-click another line; nothing else changes, and an export shows it
-  picked, without the box. A plain click on a line does nothing.
+  the producer. Double-click another line to pick it too, and a picked line
+  again to let go of it alone. While the pointer is on a picked line, a box
+  beside it names the producer, the value and each consumer; a line into an
+  open region names the argument, the op inside or the loop's `start`, `step`
+  or `end` it ends at. On a part two picked lines share, the box is for the one
+  picked first. The lines stay picked until you click empty space or press
+  Escape; nothing else changes, and an export shows them picked, without the
+  box. A plain click on a line does nothing.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
