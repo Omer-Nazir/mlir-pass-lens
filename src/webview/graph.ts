@@ -20,7 +20,8 @@ import { clickKind, Marks } from './marks';
 import { type CenterOn, markedEntries, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
-import { type LineRef, lineOfName } from './pickedLine';
+import { paintLine } from './paintLine';
+import { type LineRef, lineOfName, type PickedLine, pickLine } from './pickedLine';
 import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
 import { inRegionOf, regionAt } from './regionAt';
@@ -60,6 +61,7 @@ defs.append(
   arrowMarker('arrow', 'arrow-head'),
   arrowMarker('arrow-linked', 'arrow-head linked'),
   arrowMarker('arrow-modified', 'arrow-head modified'),
+  arrowMarker('arrow-picked', 'arrow-head picked'),
 );
 const layer = document.createElementNS(SVG_NS, 'g');
 svg.append(defs, layer);
@@ -88,6 +90,7 @@ const panZoom = new PanZoom(svg, layer, (e) => {
   const node = nodeAt(target);
   const focus = focusOf(shown?.model);
   tapped = undefined;
+  lineTapped = undefined;
   const click = e.button === 0 ? clickKind(e, MAC) : 'plain';
   if (click === 'menu') return;
   if (click === 'mark') {
@@ -102,8 +105,14 @@ const panZoom = new PanZoom(svg, layer, (e) => {
     return;
   }
   // A line is no empty space: a double-click on it shows what it links.
-  if (!node && lineAt(target)) return;
+  const line = node ? undefined : lineAt(target);
+  if (line) {
+    lineTapped = { line, x: e.clientX, y: e.clientY };
+    return;
+  }
   if (!node) {
+    // It closes what a double-click on a line opened, and does nothing else.
+    if (picked) return unpick();
     clearMarks();
     // Looking around in the probed op's own box keeps its colours.
     const at = pointAt(e);
@@ -138,10 +147,16 @@ const panZoom = new PanZoom(svg, layer, (e) => {
 const marks = new Marks();
 /** The last click, if it was on a node itself and not on its arrows or chevron. */
 let tapped: { id: string; x: number; y: number } | undefined;
+/** The last click, if it was on a line. */
+let lineTapped: { line: LineRef; x: number; y: number } | undefined;
 /** The node last clicked or right-clicked: without a focus, it stays where it is when the graph changes. */
 let acted: string | undefined;
 // On the document: the first click may open the code panel over the node, so the second lands on that.
 document.addEventListener('dblclick', (e) => {
+  const onLine = lineTapped;
+  lineTapped = undefined;
+  if (onLine && Math.hypot(e.clientX - onLine.x, e.clientY - onLine.y) <= DOUBLE_CLICK_SLOP)
+    return pick(onLine.line);
   const tap = tapped;
   tapped = undefined;
   if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
@@ -149,6 +164,8 @@ document.addEventListener('dblclick', (e) => {
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
+/** The line double-clicked last, until its box is closed: it stands out, and the rest fades. */
+let picked: PickedLine | undefined;
 /** What the colours are about: the focus until another node is probed, here or in the navigation view. */
 let selection: Selection = { id: undefined, direct: false };
 
@@ -178,10 +195,26 @@ function paintMarks(): void {
     part.classList.toggle('marked', marks.has(part.dataset['id'] ?? part.dataset['node'] ?? ''));
 }
 
-function paintAs(kind: ThemeKind): void {
+/** Colours the drawing by the selection, then shows the picked line over that; an export leaves it out. */
+function paintAs(kind: ThemeKind, withLine = true): void {
   if (!shown) return;
   const { model, layout } = shown;
   paint(layer, neighbourhood(model.nodes, model.edges, selection, layout.edges), kind);
+  paintLine(layer, withLine ? picked : undefined);
+}
+
+/** Shows what a line links. The view, its focus, selection and trace stay as they are. */
+function pick(line: LineRef): void {
+  if (!shown) return;
+  picked = pickLine(shown.layout, line);
+  paintAs(theme());
+}
+
+/** Back to the colours of the selection. */
+function unpick(): void {
+  if (!picked) return;
+  picked = undefined;
+  paintAs(theme());
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
@@ -296,7 +329,7 @@ async function show(model: GraphModel): Promise<void> {
 function svgText(layout: Layout, background: ExportBackground): string {
   const { kind, colors } = exportColors(background, theme());
   for (const [name, value] of Object.entries(colors)) svg.style.setProperty(name, value);
-  paintAs(kind);
+  paintAs(kind, false);
   try {
     return exportSvg(svg, layer, layout, background === 'transparent');
   } finally {
@@ -421,9 +454,10 @@ svg.addEventListener('pointerleave', () => {
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
   const message = parseToWebview(event.data);
   if (message?.type === 'show') {
-    // The menu and tooltip were for the old drawing.
+    // The menu, tooltip and picked line were for the old drawing.
     menu.hide();
     tooltip.hide();
+    unpick();
     selection = message.selection;
     drawing = show(message.model);
   } else if (message?.type === 'selection') {
@@ -431,6 +465,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   } else if (message?.type === 'tooLarge') {
     // What was drawn no longer matches the view: show the warning instead.
     latest++;
+    picked = undefined;
     shown = undefined;
     layer.replaceChildren();
     marks.clear();
@@ -457,5 +492,9 @@ new MutationObserver(() => {
   paintMarks();
   select(selection);
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') unpick();
+});
 
 api.postMessage({ type: 'ready' });
