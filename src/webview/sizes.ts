@@ -20,8 +20,17 @@ const PIN_GAP = 4;
 /** Room between an argument's line and its name, and between names placed one after another. */
 export const NAME_GAP = 5;
 
-/** What a node's line shows; a box that is no node has only its label. */
-export type NodeLine = Pick<GraphNode, 'label'> & Partial<Pick<GraphNode, 'region' | 'pinned'>>;
+/** The tag line's font size, against the editor's. */
+export const TAG_SCALE = 0.85;
+/** A tag longer than this many characters is cut, and ends in an ellipsis. */
+const TAG_LENGTH = 16;
+/** The tag line has room for at least this many characters, however short the label. */
+const TAG_ROOM = 24;
+const TAG_SEPARATOR = ' · ';
+
+/** What a node's lines show; a box that is no node has only its label. */
+export type NodeLine = Pick<GraphNode, 'label'> &
+  Partial<Pick<GraphNode, 'region' | 'pinned' | 'tags'>>;
 
 /** Room for the chevron before a region op's label. */
 export function chevronRoom(node: NodeLine): number {
@@ -33,9 +42,13 @@ export function pinRoom(node: NodeLine): number {
   return node.pinned ? PIN + PIN_GAP : 0;
 }
 
-/** The width of a node's one line: region chevron, pin and label. */
+/**
+ * The width of a node's lines: region chevron, pin and label, and under the
+ * label its tags.
+ */
 function lineWidth(node: NodeLine, metrics: Metrics): number {
-  return chevronRoom(node) + pinRoom(node) + metrics.measure(node.label);
+  const text = Math.max(metrics.measure(node.label), tagLineOf(node, metrics)?.width ?? 0);
+  return chevronRoom(node) + pinRoom(node) + text;
 }
 
 /** A node's box; a loop's variable has round ends, and room for them. */
@@ -44,10 +57,68 @@ export function nodeSize(
   metrics: Metrics,
   loopVariable = false,
 ): { width: number; height: number } {
+  const tagged = (node.tags?.length ?? 0) > 0;
   return {
     width: Math.ceil(lineWidth(node, metrics) + 2 * (PAD_X + (loopVariable ? ROUND_PAD : 0))),
-    height: Math.ceil(metrics.lineHeight + 2 * PAD_Y),
+    height: Math.ceil(metrics.lineHeight + 2 * PAD_Y + (tagged ? tagLineHeight(metrics) : 0)),
   };
+}
+
+/** The middle of a node's first line, the label's, in a node or header `height` tall. */
+export function labelMiddle(node: NodeLine, height: number, metrics: Metrics): number {
+  return node.tags?.length ? (metrics.lineHeight + 2 * PAD_Y) / 2 : height / 2;
+}
+
+/** The middle of a tagged node's second line, its tags', in a node or header `height` tall. */
+export function tagLineMiddle(height: number, metrics: Metrics): number {
+  return height - PAD_Y - tagLineHeight(metrics) / 2;
+}
+
+function tagLineHeight(metrics: Metrics): number {
+  return Math.ceil(metrics.lineHeight * TAG_SCALE);
+}
+
+/**
+ * A tagged node's second line, under its label: what it says, and how wide it
+ * is in the tag line's smaller font. Undefined for a node without tags.
+ */
+export function tagLineOf(
+  node: NodeLine,
+  metrics: Metrics,
+): { text: string; width: number } | undefined {
+  if (!node.tags?.length) return undefined;
+  const small = (text: string): number => metrics.measure(text) * TAG_SCALE;
+  const room = Math.max(metrics.measure(node.label), small('0'.repeat(TAG_ROOM)));
+  const text = tagLine(node.tags, room, small);
+  return { text, width: small(text) };
+}
+
+/**
+ * Tags separated by middots, as many as fit in `room`, then how many more
+ * there are (`check · bug 12 · +1`). The first always shows. A long tag is cut
+ * and ends in an ellipsis.
+ */
+export function tagLine(
+  tags: readonly string[],
+  room: number,
+  measure: (text: string) => number,
+): string {
+  const shown: string[] = [];
+  for (const [i, tag] of tags.entries()) {
+    const left = tags.length - i - 1;
+    const line = [...shown, shortTag(tag), ...(left > 0 ? [`+${left}`] : [])];
+    if (shown.length > 0 && measure(line.join(TAG_SEPARATOR)) > room)
+      return [...shown, `+${tags.length - i}`].join(TAG_SEPARATOR);
+    shown.push(shortTag(tag));
+  }
+  return shown.join(TAG_SEPARATOR);
+}
+
+/** A tag cut to its first characters, ending in an ellipsis, when it is longer than they are. */
+function shortTag(tag: string): string {
+  // By code point, so a character outside the BMP is never cut in half.
+  const characters = [...tag];
+  return characters.length > TAG_LENGTH ? `${characters.slice(0, TAG_LENGTH - 1).join('')}…` : tag;
 }
 
 /**

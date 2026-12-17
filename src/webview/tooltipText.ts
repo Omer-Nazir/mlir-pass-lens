@@ -6,13 +6,22 @@ import type { BoundName } from './layout';
 const GROUPED = 'One of the ops the focus became in this pass';
 
 /**
- * A node's tooltip: where it stands to the focus, whether it is in the focus's group or pinned, its full summary, then each
- * value's type on a line of its own.
+ * A node's tooltip: where it stands to the focus, whether it is in the focus's group or pinned,
+ * every one of its tags in full (its tag line may cut some, or leave them out), its full
+ * summary, then each value's type on a line of its own.
  */
 export function tooltipText(
-  node: Pick<GraphNode, 'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned' | 'grouped'>,
+  node: Pick<
+    GraphNode,
+    'summary' | 'types' | 'tint' | 'loopLevels' | 'pinned' | 'grouped' | 'tags'
+  >,
 ): string {
-  const first = [standing(node), node.grouped ? GROUPED : '', node.pinned ? 'Pinned' : '']
+  const first = [
+    standing(node),
+    node.grouped ? GROUPED : '',
+    node.pinned ? 'Pinned' : '',
+    node.tags.length > 0 ? `Tags: ${node.tags.join(' · ')}` : '',
+  ]
     .filter(Boolean)
     .join('\n');
   return [first, aboutOp(node)].filter(Boolean).join('\n\n');
