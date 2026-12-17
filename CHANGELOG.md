@@ -178,6 +178,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   the taller of the two. The lines carried between them run in the loop's
   box, up through the gap and down into the other's top, and through neither
   section ([#120](https://github.com/omernazir-10xe/mlir-pass-lens/issues/120)).
+- In the graph, the line an open `scf.for` carries to its next iteration stays
+  inside the loop's box. It goes up inside and meets the argument's line at a
+  dot under the strip, before that line branches to its uses, instead of
+  leaving through the box's bottom and coming back in at its top
+  ([#130](https://github.com/omernazir-10xe/mlir-pass-lens/issues/130)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead

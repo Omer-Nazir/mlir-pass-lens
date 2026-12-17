@@ -18,6 +18,6 @@ function endsInArrow(
   { kind, target, open }: Pick<PlacedEdge, 'kind' | 'target' | 'open'>,
   through: ReadonlySet<string>,
 ): boolean {
-  if (open) return false;
-  return kind === 'carry' || !through.has(target);
+  if (kind === 'carry') return true;
+  return !open && !through.has(target);
 }

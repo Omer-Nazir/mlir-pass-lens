@@ -410,7 +410,7 @@ describe('layoutGraph', () => {
     expect(box.width).toBeGreaterThanOrEqual(300);
   });
 
-  it('draws a loop-carried value out of the loop box and back in at its argument', async () => {
+  it('draws a loop-carried value up inside the loop box to its argument’s line', async () => {
     const graph = buildGraph(
       [
         'func.func @f(%init: f32, %x: f32, %lb: index, %ub: index, %s: index) -> f32 {', // 0
@@ -449,10 +449,15 @@ describe('layoutGraph', () => {
     // From the yield carrying it back.
     const carried = layout.edges.find((e) => e.target === id('%acc') && e.value === '%next')!;
     expect(carried).toMatchObject({ source: id('scf.yield'), kind: 'carry' });
-    const ys = carried.points.map((p) => p.y);
-    // Out through the box's bottom, round, and in at the argument's port on its top.
-    expect(Math.max(...ys)).toBeGreaterThanOrEqual(box.y + box.height);
-    expect(ys[ys.length - 1]).toBeCloseTo(box.y, 0);
+    // Round inside the box, up to the argument's line under the strip.
+    for (const p of carried.points) {
+      expect(p.x).toBeGreaterThanOrEqual(box.x);
+      expect(p.x).toBeLessThanOrEqual(box.x + box.width);
+      expect(p.y).toBeGreaterThanOrEqual(box.y + 24 + 20);
+      expect(p.y).toBeLessThan(box.y + box.height);
+    }
+    const use = layout.edges.find((e) => e.source === id('%acc'))!;
+    expect(onPath(use.points, carried.points.at(-1)!)).toBe(true);
   });
 
   it('lays out an open scf.while in two sections side by side, before left of do', async () => {
@@ -835,7 +840,8 @@ describe('layoutGraph', () => {
       expect(bounds.map((b) => b.role).sort()).toEqual(['end', 'start', 'step']);
       const xs = [...bounds.map((b) => b.x), layout.strips.get(id(label))![0]!.x!];
       xs.sort((a, b) => a - b);
-      xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThanOrEqual(60));
+      // ELK spaces them by the gap, give or take rounding.
+      xs.slice(1).forEach((x, i) => expect(x - xs[i]!).toBeGreaterThan(60 - 1e-6));
       // They end at one point on the variable's top, meeting at the dot above it.
       const join = layout.joins.find((j) => j.variable === id(name))!;
       expect(join.edges).toEqual(bounds.map((b) => b.edge));
