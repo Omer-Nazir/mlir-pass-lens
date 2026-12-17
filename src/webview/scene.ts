@@ -2,6 +2,7 @@ import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
+import { groupOutlineOf, markOutlineOf, type Rounded } from './outlines';
 import { lineName, type LineRef } from './pickedLine';
 import type {
   BoundName,
@@ -233,7 +234,7 @@ function drawRegion(
   base.setAttribute('class', 'node-base frame');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint region-tint frame');
-  if (isNode && node.grouped) body.append(groupOutline(box));
+  if (isNode) body.append(...outlines(node, { ...box, x: 0, y: 0, rx: CORNER }));
   body.append(base, tint);
   if (strip > 0) {
     const band = rect(1, header, box.width - 2, strip);
@@ -359,10 +360,17 @@ function stripNames(
 ): SVGElement[] {
   const y = box.y + frame.header + frame.strip / 2;
   const starts = nameStarts(names, bounds, box.x, metrics);
-  const hitArea = (x: number, width: number): SVGRectElement => {
-    const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
+  // A marked name's outline goes around this area, under the name.
+  const hitArea = (x: number, width: number): SVGRectElement[] => {
+    const area = {
+      x: x - 2,
+      y: y - frame.strip / 2 + 1,
+      width: width + 4,
+      height: frame.strip - 2,
+    };
+    const hit = rect(area.x, area.y, area.width, area.height);
     hit.setAttribute('class', 'arg-hit');
-    return hit;
+    return [markOutline(markOutlineOf({ ...area, rx: CORNER }, undefined)), hit];
   };
   const roles = bounds.map((b) => {
     const x = b.x + NAME_GAP;
@@ -371,7 +379,7 @@ function stripNames(
     g.setAttribute('class', 'bound');
     g.dataset['node'] = b.node;
     g.dataset['edge'] = String(b.edge);
-    g.append(hitArea(x, metrics.measure(b.role)), edgeName(x, y, b.role, [b.edge]));
+    g.append(...hitArea(x, metrics.measure(b.role)), edgeName(x, y, b.role, [b.edge]));
     return g;
   });
   const args = names.map((n, i) => {
@@ -387,7 +395,7 @@ function stripNames(
     arrows.setAttribute('transform', `translate(0 ${box.y + frame.header})`);
     // No larger than they are: they lie over the box's header and what is under the strip.
     arrows.append(...wayArrows(node, x + width / 2, frame.strip, 1));
-    g.append(hitArea(x, width), label, arrows);
+    g.append(...hitArea(x, width), label, arrows);
     return g;
   });
   return [...roles, ...args];
@@ -508,10 +516,9 @@ function drawNode(
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
   const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));
-  if (loopVariable) {
-    for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
-  }
-  if (node.grouped) g.append(groupOutline(box));
+  const corner = loopVariable ? box.height / 2 : CORNER;
+  for (const shape of [base, tint]) shape.setAttribute('rx', String(corner));
+  g.append(...outlines(node, { ...box, x: 0, y: 0, rx: corner }));
   g.append(base, tint, ...(cells ? ticks(cells, box) : []));
   g.append(...line, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
@@ -563,22 +570,33 @@ export function arrowOf(kind: string, linked: boolean): string {
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
 }
 
-/** How far outside a node the middle of its group's outline is, and where the outline ends. */
-const OUTLINE_GAP = 1.5;
+/** Where a line into a node with a group outline ends: on the outline, short of the box. */
 const OUTLINE_END = 3;
 
-/** An outline around a node, against its border: one of the ops the focus was followed to from another pass. */
-function groupOutline(box: Box): SVGRectElement {
-  const outline = rect(
-    -OUTLINE_GAP,
-    -OUTLINE_GAP,
-    box.width + 2 * OUTLINE_GAP,
-    box.height + 2 * OUTLINE_GAP,
-  );
-  // Round the same corner as the border inside it.
-  outline.setAttribute('rx', String(CORNER + OUTLINE_GAP));
+/**
+ * The outlines around a node's box: its group's, if it is one of the ops the
+ * focus was followed to from another pass, and its mark's, shown only while
+ * it is marked. The mark's goes outside the group's, so both show.
+ */
+function outlines(node: GraphNode, box: Rounded): SVGRectElement[] {
+  if (!node.grouped) return [markOutline(markOutlineOf(box, undefined))];
+  const group = groupOutlineOf({ ...box, rx: CORNER });
+  const outline = shaped(group);
   outline.setAttribute('class', 'group-outline');
+  return [markOutline(markOutlineOf(box, group)), outline];
+}
+
+/** A mark's outline, hidden until its node is marked. */
+function markOutline(shape: Rounded): SVGRectElement {
+  const outline = shaped(shape);
+  outline.setAttribute('class', 'mark-outline');
   return outline;
+}
+
+function shaped(shape: Rounded): SVGRectElement {
+  const r = rect(shape.x, shape.y, shape.width, shape.height);
+  r.setAttribute('rx', String(shape.rx));
+  return r;
 }
 
 /** A line's points with its end moved back to the outline of the node it leads to, which would cover its arrowhead. */

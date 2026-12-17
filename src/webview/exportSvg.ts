@@ -76,6 +76,8 @@ function resolved(original: Element): Element {
     // Expand arrows are controls, shown on hover, and a line's wider hit area is unseen: not part of the picture.
     if (child instanceof Element && ['way', 'edge-hit'].some((c) => child.classList.contains(c)))
       continue;
+    // Not drawn on screen either, as the outline of a node that isn't marked.
+    if (child instanceof Element && getComputedStyle(child).display === 'none') continue;
     if (child instanceof Element) clone.append(resolved(child));
     else if (child.nodeType === Node.TEXT_NODE) clone.append(child.textContent ?? '');
   }
