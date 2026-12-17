@@ -92,8 +92,9 @@ flag does.
 - Ops are matched by `loc(...)` when the dump has locations, otherwise by name
   and order.
 - When a pass made several ops of the focus, all of them are shown, marked with
-  a green dot in the margin and a bold green border in the graph. The focus is
-  the one whose result is used by the rest of the IR.
+  a white bar in the editor and a white outline in the graph (black in light
+  themes). The other ops turn grey. The focus is the one whose result is used
+  by the rest of the IR.
 
 ### Graph
 

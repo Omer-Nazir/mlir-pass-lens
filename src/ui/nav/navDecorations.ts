@@ -98,12 +98,6 @@ class TintTypes implements vscode.Disposable {
   }
 }
 
-/** A filled circle as a margin icon. */
-function dot(color: string): vscode.Uri {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" fill="${color}"/></svg>`;
-  return vscode.Uri.parse(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
-}
-
 /** The decoration types of navigation views. None of them is clickable (argument labels are inlay hints). */
 export class NavDecorations implements vscode.Disposable {
   // The scrollbar shows where the focus, its producers and consumers sit in the dump.
@@ -143,14 +137,11 @@ export class NavDecorations implements vscode.Disposable {
     overviewRulerColor: new vscode.ThemeColor('mlirPassLens.focusForeground'),
     overviewRulerLane: vscode.OverviewRulerLane.Center,
   });
-  /** A dot in the margin: the ops the focus was followed to from another pass, whatever their roles. */
+  /** The ops the focus was followed to from another pass, in the scrollbar; their bar is in the badge slot. */
   private readonly group = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
-    overviewRulerColor: new vscode.ThemeColor('mlirPassLens.groupBorder'),
+    overviewRulerColor: new vscode.ThemeColor('mlirPassLens.groupMark'),
     overviewRulerLane: vscode.OverviewRulerLane.Right,
-    // An icon can't use a theme colour: these are the defaults of the one above.
-    dark: { gutterIconPath: dot('#238636') },
-    light: { gutterIconPath: dot('#116329') },
   });
   private readonly useSiteName = vscode.window.createTextEditorDecorationType({
     textDecoration: 'underline',
@@ -210,14 +201,20 @@ export class NavDecorations implements vscode.Disposable {
     for (const [line, badge] of column) {
       if (line >= doc.lineCount) continue;
       const op = styles.badges.get(line);
-      const css = op === badge && clickable(op) ? 'cursor: pointer' : chainEndBar(badge);
+      const inGroup = styles.group.has(line);
+      const css = [
+        op === badge && clickable(op) ? 'cursor: pointer' : chainEndBar(badge),
+        inGroup && GROUP_BAR,
+      ]
+        .filter(Boolean)
+        .join('; ');
       badges.push({
         range: whole(line),
         renderOptions: tinted(colored(badge), (_, color) => ({
           before: {
             contentText: badgeText(badge),
             color: badge.dull && !badge.outlined ? neutral : color,
-            width,
+            ...(inGroup ? barredSlot(width) : { width }),
             fontWeight: 'bold',
             // The only way to give decoration text a pointer or a bar: CSS after `none;`.
             ...(css && { textDecoration: `none; ${css}` }),
@@ -225,8 +222,18 @@ export class NavDecorations implements vscode.Disposable {
         })),
       });
     }
+    // The bar runs on past lines without a badge: an op's further lines, and its regions.
+    for (const line of styles.group) {
+      if (column.has(line) || line >= doc.lineCount) continue;
+      const before = {
+        contentText: BLANK,
+        ...barredSlot(width),
+        textDecoration: `none; ${GROUP_BAR}`,
+      };
+      badges.push({ range: whole(line), renderOptions: { before } });
+    }
     editor.setDecorations(this.badge, badges);
-    this.blanks.set(editor, width, new Set(column.keys()));
+    this.blanks.set(editor, width, new Set([...column.keys(), ...styles.group]));
     // Each argument line's arguments, badge and name, grey: one piece of
     // text, as VS Code orders decorations at one position as it likes.
     const argumentsOn = new Map<number, (typeof styles.argumentBadges)[number][]>();
@@ -329,6 +336,21 @@ export function clickable(badge: ChainTint): boolean {
   return hasLevel(badge.role) && !badge.chainEnd && !badge.beyond;
 }
 
+/** A no-break space: VS Code draws no decoration for empty text. */
+const BLANK = '\u00a0';
+
+/** Room between the group's bar and the text. */
+const BAR_GAP = 4;
+
+/** The group's bar, at the end of the badge slot. In CSS, as a decoration's border has no single side. */
+const GROUP_BAR =
+  'box-sizing: border-box; border-right: 2px solid var(--vscode-mlirPassLens-groupMark)';
+
+/** The badge slot with the bar in it, as wide as the others. */
+function barredSlot(width: string): { width: string; margin: string } {
+  return { width: `calc(${width} - ${BAR_GAP}px)`, margin: `0 ${BAR_GAP}px 0 0` };
+}
+
 /** Lines per blank-slot decoration type: an update sets again only the chunks it changes. */
 const CHUNK = 1024;
 
@@ -377,9 +399,8 @@ class BlankSlots implements vscode.Disposable {
   private type(key: string, width: string): vscode.TextEditorDecorationType {
     let type = this.types.get(key);
     if (!type) {
-      // A no-break space: VS Code draws no decoration for empty text.
       type = vscode.window.createTextEditorDecorationType({
-        before: { contentText: '\u00a0', width },
+        before: { contentText: BLANK, width },
       });
       this.types.set(key, type);
     }

@@ -93,12 +93,13 @@ export function directMarks(
 /**
  * What the selection colours in the graph. With the focus selected, every
  * node as the navigation view tints it: its producers, consumers and loop
- * nodes at their levels, or while there is a trace, only those on it. With any
+ * nodes at their levels, or only those on the trace while there is one, else only
+ * those in the group the focus is in, if it is in one. With any
  * other, or the focus's direct ones asked for, only the nodes its drawn edges
  * come from and go to. The edges are the selected node's own either way.
  */
 export function neighbourhood(
-  nodes: readonly Pick<GraphNode, 'id' | 'focus' | 'tint' | 'traced'>[],
+  nodes: readonly Pick<GraphNode, 'id' | 'focus' | 'tint' | 'traced' | 'grouped' | 'parent'>[],
   edges: readonly EdgeEnds[],
   { id: selected, direct }: Selection,
 ): Neighbourhood {
@@ -109,13 +110,25 @@ export function neighbourhood(
   if (direct) return { ...own, focus: undefined, path: undefined };
   const traced = new Set(nodes.filter((n) => n.traced).map((n) => n.id));
   const path = traced.size > 0 ? traced : undefined;
+  const group = path ? undefined : groupOf(nodes);
   const marks = new Map<string, Mark>();
   for (const { id, tint } of nodes) {
-    if (path && !path.has(id)) continue;
+    if ((path && !path.has(id)) || (group && !group.has(id))) continue;
     const { role, level, steps } = tint;
     if (role === 'producer' || role === 'consumer' || role === 'loop')
       marks.set(id, { role, level, ...(steps && { steps }) });
   }
   marks.set(selected, { role: 'selected' });
   return { marks, edges: own.edges, focus: undefined, path };
+}
+
+/** The nodes in the group, and those shown in their regions; undefined without a group. */
+function groupOf(
+  nodes: readonly Pick<GraphNode, 'id' | 'grouped' | 'parent'>[],
+): Set<string> | undefined {
+  const group = new Set(nodes.filter((n) => n.grouped).map((n) => n.id));
+  if (group.size === 0) return undefined;
+  // Nodes come in source order, so a region op before what is in it.
+  for (const { id, parent } of nodes) if (parent !== undefined && group.has(parent)) group.add(id);
+  return group;
 }
