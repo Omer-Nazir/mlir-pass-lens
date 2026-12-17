@@ -100,6 +100,11 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .edge-memory.picked, #graph .detour.picked { stroke-width: 3.4; }
 #graph .arrow-head.picked, #graph .junction.picked { fill: var(--vscode-focusBorder); }
 #graph .junction-name.picked { fill: var(--vscode-editor-foreground); }
+/* The box a double-clicked line opens, drawn into an export as the page shows it. */
+#graph .line-box-frame { fill: var(--vscode-editorHoverWidget-background); stroke: var(--vscode-editorHoverWidget-border); stroke-width: 1; }
+#graph .line-box-text { fill: var(--vscode-editorHoverWidget-foreground); }
+#graph .line-box-text.value, #graph .line-box-text.note { fill: var(--vscode-descriptionForeground); }
+#graph .line-box-text.note { font-style: italic; }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .head-tint { stroke: none !important; }
 #graph .header { fill: transparent; }
