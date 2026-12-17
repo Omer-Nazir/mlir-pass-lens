@@ -3,7 +3,7 @@ import { graphModel } from '../../src/core/graph/graphModel';
 import { expandLevels, openRegion, traceOptions } from '../../src/core/nav/actions';
 import {
   carriedInto,
-  carriedValue,
+  carriedFrom,
   computeLevels,
   computeRoles,
   consumerNeighbours,
@@ -43,7 +43,7 @@ describe('loop-carried values', () => {
   it('leads an iter_args argument to its initial value and to what scf.yield carries back', () => {
     const graph = buildGraph(LOOP.join('\n'));
     const acc = valueNamed(graph, '%acc');
-    expect(carriedValue(graph, acc)?.name).toBe('%next');
+    expect(carriedFrom(graph, acc)?.value.name).toBe('%next');
     expect(names(graph, producerNeighbours(graph, { kind: 'argument', value: acc }))).toEqual([
       '%init',
       '%next',
@@ -116,7 +116,7 @@ describe('loop-carried values', () => {
         '}',
       ].join('\n'),
     );
-    expect(carriedValue(outside, valueNamed(outside, '%acc'))?.name).toBe('%c');
+    expect(carriedFrom(outside, valueNamed(outside, '%acc'))?.value.name).toBe('%c');
     expect(carriedInto(outside, valueNamed(outside, '%c'))).toEqual([]);
   });
 
@@ -129,8 +129,8 @@ describe('loop-carried values', () => {
         '}', // 3
       ].join('\n'),
     );
-    expect(carriedValue(graph, valueNamed(graph, '%a'))?.name).toBe('%b');
-    expect(carriedValue(graph, valueNamed(graph, '%b'))?.name).toBe('%s');
+    expect(carriedFrom(graph, valueNamed(graph, '%a'))?.value.name).toBe('%b');
+    expect(carriedFrom(graph, valueNamed(graph, '%b'))?.value.name).toBe('%s');
   });
 
   it('carries nothing back for an argument yielded unchanged, or other bindings', () => {
@@ -150,12 +150,12 @@ describe('loop-carried values', () => {
       ].join('\n'),
     );
     const acc = valueNamed(graph, '%acc');
-    expect(carriedValue(graph, acc)).toBeUndefined();
+    expect(carriedFrom(graph, acc)).toBeUndefined();
     expect(names(graph, producerNeighbours(graph, { kind: 'argument', value: acc }))).toEqual([
       '%init',
     ]);
-    expect(carriedValue(graph, valueNamed(graph, '%o'))).toBeUndefined();
-    expect(carriedValue(graph, valueNamed(graph, '%i'))).toBeUndefined();
+    expect(carriedFrom(graph, valueNamed(graph, '%o'))).toBeUndefined();
+    expect(carriedFrom(graph, valueNamed(graph, '%i'))).toBeUndefined();
   });
 
   it('draws the carried value into the argument as a binding edge', () => {

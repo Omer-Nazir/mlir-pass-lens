@@ -144,9 +144,22 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - A node's tooltip in the graph starts with its navigation view badge and what
   it means: `▲2  Producer, 2 steps before the focus`
   ([#39](https://github.com/omernazir-10xe/mlir-pass-lens/issues/39)).
+- An op that modifies a memref is its producer from there on. Levels follow the
+  chain: after `memref.store`, a load's producer is the store, and the
+  `memref.alloc` is one level further. Before, the load had both at level 1
+  and missed any store before the last
+  ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- _Expand This Operand_ on a memref also shows the op that last modified it
+  ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 
 ### Fixed
 
+- Data through memory is followed where it was missed: out of a loop or
+  `scf.if` and round to the next iteration, into each branch from before the
+  `scf.if`, through `arith.select` and two subspans of one binding, and out of
+  a `linalg` body. `iree_codegen.store_to_buffer`, `affine.store`, calls and
+  unknown ops without results count as modifying their memrefs
+  ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 - The navigation view no longer scrolls by itself a moment after _Show All IR_
   ([#97](https://github.com/omernazir-10xe/mlir-pass-lens/issues/97)).
 - _Next Pass_ and _Previous Pass_ show every op a pass made of the focus, not

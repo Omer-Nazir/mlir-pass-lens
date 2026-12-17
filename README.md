@@ -130,8 +130,12 @@ flag does.
 ### Data through memory
 
 After bufferization, data also flows through memref buffers. Navigation
-follows it: an op that reads a buffer has the last op that wrote it as a
-producer. The graph draws these edges dash-dotted. Turn this off with
+follows it: an op that modifies a memref is its producer from there on, until
+another op modifies it. Views, loop arguments and bindings that name the same
+buffer count as one memref, and a loop or an `scf.if` modifies what the ops in
+it do. Some of it is assumed, as the text doesn't say: a call, or an unknown op
+without results, modifies every memref it is given, and two function arguments
+are never the same buffer. Turn this off with
 `mlirPassLens.navigation.memoryFlow`.
 
 ## Keys

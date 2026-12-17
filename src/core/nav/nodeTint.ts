@@ -1,21 +1,25 @@
+import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
 import {
-  boundValue,
   carrierLevel,
   carrierOf,
   computeLevels,
   computeRoles,
   consumerNeighbours,
+  memoryExit,
+  memoryReaders,
   type Node,
   nodeKey,
-  nodeOfValue,
   pointOwner,
   pointTargets,
   producerNeighbours,
   type Role,
   roleOf,
+  sourcesOf,
+  usedValues,
+  type ValueSource,
 } from './dataflow';
 import { type NavState, visibleNodes } from './navState';
 import { enclosingOps } from './regions';
@@ -164,57 +168,81 @@ function directChild(site: Op, owner: Op): Op | undefined {
 
 /**
  * Where a consumer (or loop) region receives the data: the arguments bound
- * to values coming from the focus's side, and the body ops naming such
+ * to values coming from the focus's side, and the body ops using such
  * values captured.
  */
 function entries(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] {
   const info = graph.info[op.id]!;
-  const incoming = new Set<Value>(
-    [...info.operands, ...info.captures].filter((value): value is Value => {
-      if (!value) return false;
-      const { role } = tintOf(nodeOfValue(value));
-      return role === 'focus' || role === 'consumer' || role === 'loop';
-    }),
+  const fromFocus = (source: ValueSource): boolean => {
+    const { role } = tintOf(source.node);
+    return role === 'focus' || role === 'consumer' || role === 'loop';
+  };
+  const incoming = new Set(
+    usedValues(graph, op).filter((value) => sourcesOf(graph, op, value).some(fromFocus)),
   );
+  const operands = new Set(info.operands);
   const starts: Node[] = [];
   for (const region of op.regions) {
     for (const block of region.blocks) {
       for (const value of graph.blockArguments.get(block) ?? []) {
         const bound = boundValue(graph, value);
-        if (bound && incoming.has(bound)) starts.push({ kind: 'argument', value });
+        if (bound && operands.has(bound) && incoming.has(bound))
+          starts.push({ kind: 'argument', value });
       }
     }
   }
   for (const value of incoming) {
     for (const use of value.uses) {
-      if (use.op !== op || !use.captured) continue;
-      const child = directChild(use.site, op);
-      if (child) starts.push({ kind: 'op', op: child });
+      const child = use.captured ? directChild(use.site, op) : undefined;
+      // A memref modified first in the region comes from there, not from outside.
+      if (
+        child &&
+        sourcesOf(graph, child, value).some((s) => !isWithin(s.node, op) && fromFocus(s))
+      )
+        starts.push({ kind: 'op', op: child });
     }
   }
   return unique(starts);
 }
 
+function isWithin(node: Node, op: Op): boolean {
+  return enclosingOps(node).includes(op);
+}
+
 /**
  * Where a producer (or loop) region's result leaves: the body ops leading to the
  * results its consumers toward the focus use, or to any result when none
- * of them does.
+ * of them does. A memref modified in the region leaves it as a result does.
  */
 function exits(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] {
+  const toFocus = (node: Node): boolean => {
+    const { role } = tintOf(node);
+    return role === 'focus' || role === 'producer' || role === 'loop';
+  };
+  const resultUsed = (value: Value): boolean =>
+    value.uses.some((use) => toFocus({ kind: 'op', op: use.op }));
+  const readers = memoryReaders(graph, op).filter((r) => toFocus({ kind: 'op', op: r.op }));
+  /** Read under this name, or under another one it is linked into. */
+  const memrefUsed = (name: Value): boolean =>
+    readers.some((reader) =>
+      sourcesOf(graph, reader.op, reader.value).some(
+        ({ node, way, as }) =>
+          node.kind === 'op' && node.op === op && (way === 'line' ? reader.value : as) === name,
+      ),
+    );
   const all = op.regions.flatMap((region) =>
     region.blocks.flatMap((block) =>
       block.ops.flatMap((inner) => {
         const exit = regionExit(graph, inner);
-        return exit?.owner === op ? [{ inner, results: exit.results }] : [];
+        const left = memoryExit(graph, inner);
+        const used =
+          (exit?.owner === op && exit.results.some(resultUsed)) ||
+          (left?.owner === op && left.names.some(memrefUsed));
+        return exit?.owner === op || left?.owner === op ? [{ inner, used }] : [];
       }),
     ),
   );
-  const towardFocus = (value: Value) =>
-    value.uses.some((use) => {
-      const { role } = tintOf({ kind: 'op', op: use.op });
-      return role === 'focus' || role === 'producer' || role === 'loop';
-    });
-  const used = all.filter((exit) => exit.results.some(towardFocus));
+  const used = all.filter((exit) => exit.used);
   return (used.length > 0 ? used : all).map(({ inner }): Node => ({ kind: 'op', op: inner }));
 }
 

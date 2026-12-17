@@ -1,22 +1,24 @@
 import { stripLocations } from '../dump/locations';
 import { type BadgeWay, canOpenRegion, isExpanded } from '../nav/actions';
 import {
-  boundValue,
   carriedFrom,
   consumerPoints,
   loopLevels,
   type Node,
   nodeKey,
-  memoryWriters,
+  memoryExit,
   nodeLine,
   nodeOfValue,
   nodeOpName,
   producerPoints,
+  sourcesOf,
+  usedValues,
 } from '../nav/dataflow';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
 import { type SubRegionWay, subRegionWays } from '../nav/regions';
 import { valueType } from '../nav/valueType';
+import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit, whileLoop } from '../ssa/regionExit';
 import { shortOpName } from './shortOpName';
@@ -74,8 +76,10 @@ export interface GraphNode {
  * by `scf.condition` into an `scf.while`'s `do` region; drawn from that
  * terminator when it is shown). `capture`: a value
  * used inside an op's region but defined outside it. `exit`: a terminator
- * handing a value out of its region to the owner's result. `memory`: an op
- * reading a buffer another op wrote before it (`value` names the buffer).
+ * handing a value out of its region to the owner's result, or an op modifying a
+ * memref that is used after the region. `memory`: an op using a memref that
+ * another op last modified under another name, or in a loop's iteration before
+ * (`value` is the name used).
  */
 export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'memory';
 
@@ -201,20 +205,24 @@ function edgesOf(
       bound: undefined,
     });
   };
-  const add = (from: Value, target: string, kind: EdgeKind): void =>
-    link(nodeKey(nodeOfValue(from)), target, kind, from);
+  /** From where `user` gets a value: for a memref, the op that last modified it. */
+  const add = (value: Value, user: Op, target: string, kind: EdgeKind): void => {
+    for (const { node, way } of sourcesOf(graph, user, value))
+      link(nodeKey(node), target, way === 'line' ? kind : 'memory', value);
+  };
   for (const node of ordered) {
     const id = nodeKey(node);
     if (node.kind === 'argument') {
       const bound = boundValue(graph, node.value);
-      if (bound) add(bound, id, 'binding');
+      const binding = node.value.def.kind === 'argument' ? node.value.def.binding : undefined;
+      if (bound && binding) add(bound, binding.op, id, 'binding');
       const carried = carriedFrom(graph, node.value);
       if (carried) {
         // Drawn from the terminator passing it, when shown: the yield carrying it back
         // round the loop, the condition passing it on into a while loop's body.
         const from = nodeKey({ kind: 'op', op: carried.terminator });
         if (visible.has(from)) link(from, id, 'binding', carried.value, carried.value);
-        else add(carried.value, id, 'binding');
+        else add(carried.value, carried.terminator, id, 'binding');
       }
       continue;
     }
@@ -236,11 +244,12 @@ function edgesOf(
         // It has its arrow: none as a plain operand or capture.
         seen.add(`${source}>${id}:${value.id}`);
       }
-    for (const value of info.operands) if (value) add(value, id, 'use');
-    // A value that is also a plain operand already has its arrow.
-    for (const value of info.captures) add(value, id, 'capture');
-    for (const dep of memoryWriters(graph, node.op))
-      link(nodeKey({ kind: 'op', op: dep.op }), id, 'memory', dep.buffer);
+    const operands = new Set(info.operands);
+    for (const value of usedValues(graph, node.op))
+      add(value, node.op, id, operands.has(value) ? 'use' : 'capture');
+    const left = memoryExit(graph, node.op);
+    for (const name of left?.names ?? [])
+      link(id, nodeKey({ kind: 'op', op: left!.owner }), 'exit', name);
     const exit = regionExit(graph, node.op);
     // Named after the result it becomes, one arrow per result.
     exit?.results.forEach((result, i) =>
