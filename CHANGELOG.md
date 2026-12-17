@@ -112,6 +112,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   right-click menu of a marked one hides, pins or unpins them all in one step:
   _Hide 3 Nodes_
   ([#74](https://github.com/omernazir-10xe/mlir-pass-lens/issues/74)).
+- _Center on Focus_ and _Center on Graph_, in the right-click menu of the graph's
+  empty space, bring back the focus or the whole graph after panning or zooming
+  ([#68](https://github.com/omernazir-10xe/mlir-pass-lens/issues/68)).
 
 ### Changed
 

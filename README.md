@@ -135,7 +135,8 @@ flag does.
   click one for the value it is set to.
 - A shown region argument sits on the box of its region's op, which shows where
   it belongs, even when that op isn't in the view.
-- Drag to move around, scroll to zoom.
+- Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
+  (right-click empty space) bring you back.
 - _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
 
 ### Data through memory

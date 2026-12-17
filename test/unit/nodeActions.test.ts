@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseFromWebview } from '../../src/core/graph/graphMessages';
 import type { GraphNode } from '../../src/core/graph/graphModel';
 import { markedEntries, menuEntries, viewEntries } from '../../src/webview/nodeActions';
 
@@ -74,13 +75,30 @@ describe('node actions', () => {
 
   it('offers what applies to the view on empty space', () => {
     const on = (...nodes: GraphNode[]) => viewEntries(nodes).map((e) => e.label);
-    expect(on(NODE)).toEqual(['Show Whole Graph']);
+    expect(on(NODE)).toEqual(['Show Whole Graph', 'Center on Graph']);
     expect(on(NODE, { ...NODE, focus: true })).toEqual([
       'Show Whole Graph',
       'Show Only Focus',
       'Unfocus',
+      'Center on Focus',
+      'Center on Graph',
     ]);
-    expect(on({ ...NODE, pinned: true })).toEqual(['Show Whole Graph', 'Unpin All']);
+    expect(on({ ...NODE, pinned: true })).toEqual([
+      'Show Whole Graph',
+      'Unpin All',
+      'Center on Graph',
+    ]);
+  });
+
+  it('centers without a message to the view', () => {
+    const entries = viewEntries([{ ...NODE, focus: true }]).slice(-2);
+    expect(entries.map((e) => e.kind === 'action' && e.message)).toEqual([
+      { type: 'center', on: 'focus' },
+      { type: 'center', on: 'graph' },
+    ]);
+    // The page's own: the extension would ignore it.
+    for (const e of entries)
+      expect(e.kind === 'action' && parseFromWebview(e.message)).toBeUndefined();
   });
 
   it('offers to collapse and expand what is in a region op, on its node and in its box', () => {
@@ -97,7 +115,7 @@ describe('node actions', () => {
     ];
     expect(labels(every).slice(-4)).toEqual(names);
     const inBox = viewEntries([every], every.id);
-    expect(inBox.map((e) => e.label)).toEqual([...names, 'Show Whole Graph']);
+    expect(inBox.map((e) => e.label)).toEqual([...names, 'Show Whole Graph', 'Center on Graph']);
     expect(inBox.slice(0, 4).map((e) => e.kind === 'action' && e.message)).toEqual(
       [
         'collapseSubRegions',
@@ -110,6 +128,7 @@ describe('node actions', () => {
     expect(labels(some).slice(-1)).toEqual(['Expand All Sub-Regions']);
     expect(viewEntries([{ ...every, subRegions: [] }], every.id).map((e) => e.label)).toEqual([
       'Show Whole Graph',
+      'Center on Graph',
     ]);
   });
 
@@ -117,7 +136,7 @@ describe('node actions', () => {
     const on = (...nodes: Partial<GraphNode>[]) =>
       viewEntries(nodes.map((n) => ({ ...NODE, ...n })))
         .map((e) => e.label)
-        .slice(0, -1);
+        .slice(0, -2);
     expect(on({ region: 'open' })).toEqual(['Collapse Regions', 'Collapse All Regions']);
     expect(on({ region: 'closed' })).toEqual(['Expand Regions', 'Expand All Regions']);
     // One level is the ops in no box.

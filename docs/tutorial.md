@@ -202,6 +202,9 @@ In the graph:
 - _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
   producer and consumer colours.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
+- Lost after panning? Right-click empty space: _Center on Focus_ moves the focus
+  to the middle and keeps the zoom, _Center on Graph_ fits the whole graph in the
+  window. A graph too large for that goes to its top, at normal size.
 - The _Export Graph_ button in the graph's title bar saves the whole graph as
   SVG or PNG, or copies it as PNG: transparent, light or dark.
 
