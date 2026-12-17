@@ -130,8 +130,9 @@ flag does.
   (such as LLVM's) is installed. Region arguments have the navigation view's
   hints there (`%in: f32 ← %3`), and _Wrap_ wraps long lines.
 - An op that wraps another by name is labelled by that name:
-  `%1 = torch.operator "onnx.Relu"(%0)` shows as `%1 = "onnx.Relu"`. Add your own
-  such ops with `mlirPassLens.graph.quotedNameOps`.
+  `%1 = torch.operator "onnx.Relu"(%0)` shows as `%1 = "onnx.Relu"`.
+  `mlirPassLens.graph.quotedNameOps` lists these ops: add your own, or set one
+  to `null` to label it by its own name again.
 - One line leaves an op for each of its results, named if it has several, and
   branches to its uses at dots.
 - Click › on an op to open its region inside the graph.

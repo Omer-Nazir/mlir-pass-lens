@@ -297,7 +297,7 @@ export class GraphPanel implements vscode.Disposable {
       const hasFocus = this.view.state.focus !== undefined;
       this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT, hasFocus });
     } else {
-      const quotedOps = quotedNameOps(readSetting<unknown>(QUOTED_NAME_OPS, {}));
+      const quotedOps = quotedNameOps(readSetting<unknown>(QUOTED_NAME_OPS, undefined));
       const model = graphModel(this.view.graph, this.view.state, quotedOps);
       this.send({ type: 'show', model, selection: this.selection() });
     }

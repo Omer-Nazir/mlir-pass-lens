@@ -1187,7 +1187,7 @@ const openDumpFile = (path: string) =>
 const closeDump = (open: OpenSource) =>
   vscode.commands.executeCommand('mlirPassLens.closeDump', { kind: 'header', open });
 
-/** Adding an op to `graph.quotedNameOps` relabels it in an open graph. */
+/** Adding an op to `graph.quotedNameOps`, or setting it to null, relabels it in an open graph. */
 async function checkQuotedNameSetting(): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), 'mlir-pass-lens-quoted-'));
   const file = join(dir, 'wrap.mlir');
@@ -1197,7 +1197,8 @@ async function checkQuotedNameSetting(): Promise<void> {
     [
       'func.func @f(%a: f32) -> f32 {',
       '  %0 = my.wrap "inner"(%a) : (f32) -> f32',
-      '  return %0 : f32',
+      '  %1 = torch.operator "onnx.Relu"(%0) : (f32) -> f32',
+      '  return %1 : f32',
       '}',
     ].join('\n'),
   );
@@ -1208,13 +1209,13 @@ async function checkQuotedNameSetting(): Promise<void> {
   window.showSaveDialog = async () => vscode.Uri.file(svgFile);
   const config = vscode.workspace.getConfiguration('mlirPassLens');
   // The graph is laid out again after the setting changes: export until the drawing shows it.
-  const drawn = async (label: string) => {
+  const drawn = async (...labels: string[]) => {
     for (let waited = 0; ; waited += 200) {
       await vscode.commands.executeCommand('workbench.action.focusRightGroup');
       await vscode.commands.executeCommand('mlirPassLens.saveGraphSvgDark');
       const svg = (await readFile(svgFile, 'utf8')).replace(/&quot;/g, '"');
-      if (svg.includes(label)) return;
-      assert.ok(waited < 10_000, `the graph shows ${label}: ${svg.slice(0, 200)}`);
+      if (labels.every((label) => svg.includes(label))) return;
+      assert.ok(waited < 10_000, `the graph shows ${labels.join(', ')}: ${svg.slice(0, 200)}`);
       await settle(200);
     }
   };
@@ -1225,13 +1226,20 @@ async function checkQuotedNameSetting(): Promise<void> {
     await settle();
     await vscode.commands.executeCommand('mlirPassLens.viewAsGraph');
     await settle();
-    await drawn('%0 = my.wrap');
+    await drawn('%0 = my.wrap', '%1 = "onnx.Relu"');
     await config.update(
       'graph.quotedNameOps',
       { 'my.wrap': 'callee' },
       vscode.ConfigurationTarget.Global,
     );
-    await drawn('%0 = "inner"');
+    await drawn('%0 = "inner"', '%1 = "onnx.Relu"');
+    // The user's value replaces the last one: my.wrap is no longer added.
+    await config.update(
+      'graph.quotedNameOps',
+      { 'torch.operator': null },
+      vscode.ConfigurationTarget.Global,
+    );
+    await drawn('%0 = my.wrap', '%1 = torch.operator');
   } finally {
     window.showSaveDialog = showSaveDialog;
     await config.update('graph.quotedNameOps', undefined, vscode.ConfigurationTarget.Global);

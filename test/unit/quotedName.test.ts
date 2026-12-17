@@ -83,7 +83,10 @@ describe('quotedName', () => {
   });
 
   it('reads an op added to the list', () => {
-    const ops = quotedNameOps({ 'my.wrap': 'callee' });
+    const ops = quotedNameOps({
+      ...Object.fromEntries(BUILT_IN_QUOTED_NAME_OPS),
+      'my.wrap': 'callee',
+    });
     expect(
       names(
         body(
@@ -155,18 +158,35 @@ describe('quotedName', () => {
 });
 
 describe('quotedNameOps', () => {
-  it('adds ops to the built-in ones, and replaces their attribute', () => {
-    const ops = quotedNameOps({ 'my.wrap': 'callee', 'torch.operator': 'op_name' });
+  /** The setting as read: the built-in ops, with the user's merged over them. */
+  const merged = (user: Record<string, unknown>) => ({
+    ...Object.fromEntries(BUILT_IN_QUOTED_NAME_OPS),
+    ...user,
+  });
+
+  it('reads ops added to the built-in ones, and their attribute replaced', () => {
+    const ops = quotedNameOps(merged({ 'my.wrap': 'callee', 'torch.operator': 'op_name' }));
     expect(ops.get('my.wrap')).toBe('callee');
     expect(ops.get('torch.operator')).toBe('op_name');
     expect(ops.get('emitc.call_opaque')).toBe('callee');
   });
 
-  it('ignores entries that are not attribute names', () => {
-    for (const extra of [undefined, null, 'x', [], [['my.wrap', 'callee']]]) {
-      expect(quotedNameOps(extra)).toEqual(BUILT_IN_QUOTED_NAME_OPS);
-    }
+  it('leaves out an op set to null', () => {
+    const ops = quotedNameOps(merged({ 'torch.operator': null }));
+    expect(ops.has('torch.operator')).toBe(false);
+    expect(ops.size).toBe(BUILT_IN_QUOTED_NAME_OPS.size - 1);
+    const text = new TextDecoder().decode(fixtureBytes('nav/quoted.mlir'));
+    expect(names(text, ops).every((name) => name === undefined)).toBe(true);
+  });
+
+  it('leaves out entries that are not attribute names', () => {
     const ops = quotedNameOps({ a: 1, b: '', c: 'x = "y"', d: { e: 'f' }, g: 'ok' });
-    expect([...ops.keys()].filter((k) => !BUILT_IN_QUOTED_NAME_OPS.has(k))).toEqual(['g']);
+    expect([...ops]).toEqual([['g', 'ok']]);
+  });
+
+  it('gives the built-in ops for a setting that is not a list of ops', () => {
+    for (const setting of [undefined, null, 'x', [], [['my.wrap', 'callee']]]) {
+      expect(quotedNameOps(setting)).toEqual(BUILT_IN_QUOTED_NAME_OPS);
+    }
   });
 });

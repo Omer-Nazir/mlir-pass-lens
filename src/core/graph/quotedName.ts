@@ -14,11 +14,16 @@ export const BUILT_IN_QUOTED_NAME_OPS: QuotedNameOps = new Map([
   ['pdl_interp.create_operation', 'name'],
 ]);
 
-/** The built-in ops with the user's over them; entries whose attribute isn't a name are left out. */
-export function quotedNameOps(extra: unknown): QuotedNameOps {
-  const ops = new Map(BUILT_IN_QUOTED_NAME_OPS);
-  if (!isRecord(extra)) return ops;
-  for (const [op, attribute] of Object.entries(extra)) {
+/**
+ * The ops of the setting, which has the built-in ones as its default and the
+ * user's merged over them: an op set to `null`, or to anything but an
+ * attribute name, is left out. A setting that isn't a list of ops gives the
+ * built-in ones.
+ */
+export function quotedNameOps(setting: unknown): QuotedNameOps {
+  if (!isRecord(setting)) return BUILT_IN_QUOTED_NAME_OPS;
+  const ops = new Map<string, string>();
+  for (const [op, attribute] of Object.entries(setting)) {
     if (typeof attribute === 'string' && /^[A-Za-z_][\w$.-]*$/.test(attribute)) {
       ops.set(op, attribute);
     }

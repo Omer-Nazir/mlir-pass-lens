@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BUILT_IN_QUOTED_NAME_OPS } from '../../src/core/graph/quotedName';
 
 interface Contribution {
   command: string;
@@ -271,7 +272,7 @@ describe('settings', () => {
       'mlirPassLens.navigation.hideLocations': false,
       'mlirPassLens.trace.skipTrivialSources': true,
       'mlirPassLens.diff.stripLocations': true,
-      'mlirPassLens.graph.quotedNameOps': {},
+      'mlirPassLens.graph.quotedNameOps': Object.fromEntries(BUILT_IN_QUOTED_NAME_OPS),
     });
     for (const p of Object.values(properties)) expect(p.description).toBeTruthy();
   });
