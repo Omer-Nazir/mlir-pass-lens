@@ -105,12 +105,14 @@ export class FollowPass implements vscode.Disposable {
     const { uri } = view.source;
     if (uri.scheme === DUMP_SCHEME) {
       // A dump opened from the pass list: the list's entries, as it skips them.
-      const dump = dumpOfUri(this.session, uri);
-      const entries = this.session.entries;
+      const found = dumpOfUri(this.session, uri);
+      if (!found) return undefined;
+      const { open, dump } = found;
+      const { entries } = open;
       const from = entries.findIndex(
         (e) => e.primary === dump || e.after === dump || e.before === dump,
       );
-      if (!dump || from < 0) return undefined;
+      if (from < 0) return undefined;
       const showUnchanged = readSetting('showUnchangedPasses', false);
       const stepAt = (i: number): PassStep => {
         const e = entries[i]!;
@@ -122,10 +124,10 @@ export class FollowPass implements vscode.Disposable {
       const index = neighbourPass(entries.length, stepAt, from, direction);
       const entry = index === undefined ? undefined : entries[index];
       if (!entry) return undefined;
-      const text = await dumpText(this.session, entry.primary, {});
+      const text = await dumpText(open, entry.primary, {});
       if (text === undefined) return undefined;
       const source = {
-        uri: dumpUri(this.session, entry.primary),
+        uri: dumpUri(open, entry.primary),
         startLine: 0,
         label: entryTitle(entry),
       };
