@@ -271,6 +271,7 @@ describe('settings', () => {
       'mlirPassLens.navigation.hideLocations': false,
       'mlirPassLens.trace.skipTrivialSources': true,
       'mlirPassLens.diff.stripLocations': true,
+      'mlirPassLens.graph.quotedNameOps': {},
     });
     for (const p of Object.values(properties)) expect(p.description).toBeTruthy();
   });

@@ -1319,6 +1319,14 @@
           "type": "boolean",
           "default": true,
           "description": "Exclude constants and function arguments as common sources."
+        },
+        "mlirPassLens.graph.quotedNameOps": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Ops that wrap another by name, which the graph labels by that name (%1 = \"onnx.Relu\" for %1 = torch.operator \"onnx.Relu\"(%0)), each with the attribute holding the name in the generic form. Built in: torch.operator (name), emitc.call_opaque (callee), llvm.call_intrinsic (intrin), pdl.operation (opName), pdl_interp.create_operation (name). An entry for a built-in op replaces its attribute."
         }
       }
     },

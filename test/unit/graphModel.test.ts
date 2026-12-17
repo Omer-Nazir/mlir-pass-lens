@@ -285,4 +285,39 @@ describe('graphModel', () => {
       ['%st', 'step', '%i'],
     ]);
   });
+
+  describe('an op that wraps another by name', () => {
+    const QUOTED = new TextDecoder().decode(fixtureBytes('nav/quoted.mlir')).split('\n');
+
+    it('is labelled by the name it wraps, cut as op names are', () => {
+      const { graph, state } = setup(QUOTED, 6, 3); // %5
+      const model = graphModel(graph, all(graph, state, 'producers'));
+      expect(model.nodes.map((n) => n.label)).toEqual([
+        '%x',
+        '%s',
+        '%z',
+        '%0 = "onnx.DequantizeLinear"',
+        '%1 = "onnx.Relu"',
+        '%2 = "onnx.Relu"',
+        '%3 = "…DynamicQuantizeLinear"',
+        '%5 = "onnx.QuantizeLinear"',
+        'func.return',
+      ]);
+      expect(node(model, '%1 = "onnx.Relu"').summary).toMatch(
+        /^%1 = torch\.operator "onnx\.Relu"\(%0\)/,
+      );
+    });
+
+    it('keeps its label when the string is a value, or the op is not listed', () => {
+      const { graph, state } = setup(QUOTED, 5, 3); // %4 = torch.constant.str "none"
+      expect(graphModel(graph, state).nodes.map((n) => n.label)).toEqual([
+        '%4 = torch.constant.str',
+      ]);
+      // %1 and its consumers: %2 in the generic form, %3 in the usual one.
+      const unlisted = setup(QUOTED, 3, 3);
+      expect(
+        graphModel(unlisted.graph, unlisted.state, new Map()).nodes.map((n) => n.label),
+      ).toEqual(['%1 = torch.operator', '%2 = torch.operator', '%3 = torch.operator']);
+    });
+  });
 });

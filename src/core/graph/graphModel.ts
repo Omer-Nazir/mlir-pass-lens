@@ -25,7 +25,8 @@ import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { hasNextIteration } from '../ssa/memory';
 import { regionExit, whileLoop } from '../ssa/regionExit';
-import { shortOpName } from './shortOpName';
+import { BUILT_IN_QUOTED_NAME_OPS, type QuotedNameOps, quotedName } from './quotedName';
+import { OP_NAME_LIMIT, shortOpName } from './shortOpName';
 import type { Op, Region } from '../ssa/structure';
 
 /** A value a node defines, with its type as printed (for the tooltip). */
@@ -149,8 +150,15 @@ export interface GraphModel {
   edges: GraphEdge[];
 }
 
-/** The nodes a navigation view shows, in source order, and the data flow between them. */
-export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
+/**
+ * The nodes a navigation view shows, in source order, and the data flow
+ * between them. `quotedOps` are labelled by the name they wrap.
+ */
+export function graphModel(
+  graph: SsaGraph,
+  state: NavState,
+  quotedOps: QuotedNameOps = BUILT_IN_QUOTED_NAME_OPS,
+): GraphModel {
   const visible = visibleNodes(graph, state);
   const traced = traceOf(graph, state)?.nodes;
   const focusKey = state.focus && nodeKey(state.focus.node);
@@ -184,7 +192,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     return {
       id,
       kind: node.kind,
-      label: label(graph, node),
+      label: label(graph, node, quotedOps),
       ways,
       expanded: ways.filter((way) => isExpanded(state, node, way)),
       region: state.opened.has(id)
@@ -211,7 +219,7 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
 
   const boxes = inOrder(around).map((node): ContextBox => ({
     id: nodeKey(node),
-    label: label(graph, node),
+    label: label(graph, node, quotedOps),
     summary: summary(graph, node),
     types: definedTyped(graph, node),
     ...placed(node),
@@ -445,12 +453,20 @@ function order(a: Node, b: Node): number {
   return id(a) - id(b);
 }
 
-/** `%0 = arith.addf`, `%5:2 = scf.for`, `func.return`; an argument's own name. */
-function label(graph: SsaGraph, node: Node): string {
+/**
+ * `%0 = arith.addf`, `%5:2 = scf.for`, `func.return`, `%1 = "onnx.Relu"` for
+ * an op wrapping another by name; an argument's own name.
+ */
+function label(graph: SsaGraph, node: Node, quotedOps: QuotedNameOps): string {
   if (node.kind === 'argument') return node.value.name;
   const results = graph.info[node.op.id]!.header.results;
   const names = results.map((r) => (r.count > 1 ? `${r.name}:${r.count}` : r.name)).join(', ');
-  const name = shortOpName(node.op.name);
+  const quoted = quotedName(graph.structure.scanned, node.op, quotedOps);
+  // The quotes count towards the limit, so a quoted name is as wide as any other.
+  const name =
+    quoted === undefined
+      ? shortOpName(node.op.name)
+      : `"${shortOpName(quoted, OP_NAME_LIMIT - 2)}"`;
   return names ? `${names} = ${name}` : name;
 }
 
