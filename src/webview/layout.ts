@@ -393,7 +393,12 @@ export async function layoutGraph(
       .filter(isNamed);
   /** Open ops with `ins` and `outs`: the groups of their strip, and where each argument's line is in it. */
   const stripRows = new Map<string, { row: CellRow; at: Map<string, number> }>();
-  const stripNodeHeight = cellsOf.stripHeight;
+  /**
+   * ELK keeps a whole layer's gap under a strip node, where a box's other strips have only
+   * its padding: the node is that much shorter than the strip, so the ops under it sit as
+   * high as in any other box.
+   */
+  const stripNodeHeight = Math.max(1, cellsOf.stripHeight - (LAYER_GAP - REGION_PAD));
   for (const id of regions) {
     if (!opOf(id)?.operandGroups) continue;
     const args = namedIn(id);

@@ -231,6 +231,21 @@ describe('the ins and outs of an op', () => {
     expect([...open.layout.boxes.keys()].some((k) => k.endsWith(':strip'))).toBe(false);
   });
 
+  it('puts the ops under an open strip as high as in any other box', async () => {
+    const graph = read('generic.mlir');
+    const { model, layout, id } = await drawn(graph, opened(graph, 2));
+    const generic = id('%y = linalg.generic');
+    const box = layout.boxes.get(generic)!;
+    const { header, strip } = stripOf(
+      model.nodes.find((n) => n.id === generic)!,
+      metrics,
+    );
+    const inside = model.nodes.filter((n) => n.box === generic && layout.boxes.has(n.id));
+    const top = Math.min(...inside.map((n) => layout.boxes.get(n.id)!.y));
+    // The box's padding under its strip, as in a box without ins and outs.
+    expect(top - (box.y + header + strip)).toBe(12);
+  });
+
   it('gives a value in both groups a line to each argument of an open op', async () => {
     const graph = read('named.mlir');
     const { layout, id, end } = await drawn(graph, opened(graph, 5));
