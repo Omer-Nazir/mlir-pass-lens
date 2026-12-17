@@ -1384,6 +1384,16 @@
         }
       },
       {
+        "id": "mlirPassLens.modifiedLine",
+        "description": "Graph: dotted lines showing that an op modifies a memref.",
+        "defaults": {
+          "dark": "#c4905f",
+          "light": "#b07a45",
+          "highContrast": "#c4905f",
+          "highContrastLight": "#b07a45"
+        }
+      },
+      {
         "id": "mlirPassLens.traceOutline",
         "description": "Navigation view: traced ops in the scrollbar.",
         "defaults": {

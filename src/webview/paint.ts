@@ -1,5 +1,6 @@
 import { FOCUS_FOREGROUND, nodeColors, type ThemeKind } from './nodeColors';
 import type { Neighbourhood } from '../core/nav/selection';
+import { arrowOf } from './scene';
 
 /**
  * Colours a drawn graph by the selection: the selected node, the nodes it
@@ -53,7 +54,7 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     edge.classList.toggle('faded', faded);
   }
   // A junction and its value's name light up, or fade, with their edges.
-  for (const part of layer.querySelectorAll<SVGElement>('.junction, .junction-name')) {
+  for (const part of layer.querySelectorAll<SVGElement>('.junction, .junction-name, .detour')) {
     const indices = (part.dataset['edges'] ?? '').split(' ').map(Number);
     part.classList.toggle(
       'linked',
@@ -70,6 +71,11 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     edge.classList.toggle('linked', linked);
     // A line running on through a strip has no arrowhead there.
     if (edge.dataset['through'] === undefined)
-      edge.setAttribute('marker-end', linked ? 'url(#arrow-linked)' : 'url(#arrow)');
+      edge.setAttribute('marker-end', arrowOf(kindOf(edge), linked));
   }
+}
+
+/** An edge's kind, from its class. */
+function kindOf(edge: SVGPathElement): string {
+  return /\bedge-(\w+)/.exec(edge.getAttribute('class') ?? '')?.[1] ?? '';
 }

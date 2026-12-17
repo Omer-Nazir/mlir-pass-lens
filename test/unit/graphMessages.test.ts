@@ -24,6 +24,7 @@ const MODEL: GraphModel = {
       parent: undefined,
       section: undefined,
       sections: undefined,
+      modifies: [],
     },
   ],
   edges: [
@@ -34,6 +35,8 @@ const MODEL: GraphModel = {
       value: '%a',
       operand: undefined,
       bound: undefined,
+      as: undefined,
+      section: undefined,
     },
   ],
 };

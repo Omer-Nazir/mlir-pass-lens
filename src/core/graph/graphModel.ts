@@ -10,7 +10,9 @@ import {
   nodeLine,
   nodeOfValue,
   nodeOpName,
+  modifiedInPlace,
   producerPoints,
+  regionEnds,
   sourcesOf,
   usedValues,
 } from '../nav/dataflow';
@@ -18,6 +20,7 @@ import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
 import { type SubRegionWay, subRegionWays } from '../nav/regions';
 import { valueType } from '../nav/valueType';
+import { isInside } from '../ssa/buffers';
 import { boundValue } from '../ssa/carried';
 import type { SsaGraph, Value } from '../ssa/graph';
 import { regionExit, whileLoop } from '../ssa/regionExit';
@@ -67,6 +70,11 @@ export interface GraphNode {
    * `then`, `else`; `case 2`), empty where the text gives none.
    */
   sections: string[] | undefined;
+  /**
+   * The memrefs it modifies without returning them, by name: their lines go
+   * on below it. Only those with a line in and a line on from here.
+   */
+  modifies: string[];
 }
 
 /**
@@ -76,12 +84,14 @@ export interface GraphNode {
  * by `scf.condition` into an `scf.while`'s `do` region; drawn from that
  * terminator when it is shown). `capture`: a value
  * used inside an op's region but defined outside it. `exit`: a terminator
- * handing a value out of its region to the owner's result, or an op modifying a
- * memref that is used after the region. `memory`: an op using a memref that
- * another op last modified under another name, or in a loop's iteration before
- * (`value` is the name used).
+ * handing a value out of its region to the owner's result. `leave`: a memref
+ * modified in a region going out of it, to be used after: from the op that
+ * modified it, or past the region's ops from before it. `memory`: a change to a
+ * memref that the line of the name used doesn't show: made under another name
+ * (`as`), or by an op the memref has no line into. `next`: what a loop's
+ * iteration leaves in a memref for an op in the next one.
  */
-export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'memory';
+export type EdgeKind = 'use' | 'binding' | 'capture' | 'exit' | 'leave' | 'memory' | 'next';
 
 /** What an operand of an `scf.for` sets about the loop. */
 export type BoundRole = 'start' | 'step' | 'end';
@@ -111,6 +121,10 @@ export interface GraphEdge {
    * the loop, whose operand it is; a value that is two of them has an edge for each.
    */
   bound: LoopBound | undefined;
+  /** For a memref last modified under another name than the one used (`value`): that name. */
+  as: string | undefined;
+  /** For a memref going past a region's ops out of it: which of the target's regions. */
+  section: number | undefined;
 }
 
 export interface GraphModel {
@@ -133,6 +147,8 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
     (op) => state.opened.has(keyOf(op)),
     (op) => visible.has(keyOf(op)),
   );
+
+  const { edges, modifies } = flowOf(graph, visible, ordered);
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
@@ -167,16 +183,54 @@ export function graphModel(graph: SsaGraph, state: NavState): GraphModel {
       parent,
       section: parent === undefined ? undefined : sectionIn(visible.get(parent)!, node),
       sections: node.kind === 'op' ? regionNames(graph, node.op) : undefined,
+      modifies: modifies.get(id) ?? [],
     };
   });
 
-  return { nodes, edges: edgesOf(graph, visible, ordered) };
+  return { nodes, edges };
 }
 
 /** The data flow between the nodes a view shows, as its graph draws it. */
 export function dataFlowEdges(graph: SsaGraph, visible: ReadonlyMap<string, Node>): GraphEdge[] {
-  return edgesOf(graph, visible, inOrder(visible));
+  return flowOf(graph, visible, inOrder(visible)).edges;
 }
+
+/** The edges, and the memrefs each op modifies that have a line in and a line on from it. */
+function flowOf(
+  graph: SsaGraph,
+  visible: ReadonlyMap<string, Node>,
+  ordered: readonly Node[],
+): { edges: GraphEdge[]; modifies: Map<string, string[]> } {
+  const edges = edgesOf(graph, visible, ordered);
+  const modifies = new Map<string, string[]>();
+  if (!graph.memory) return { edges, modifies };
+  // A region op drawn around its ops: the ones in it show what it modifies.
+  const boxes = new Set(ordered.map((node) => enclosingVisible(visible, node)));
+  const into = new Set(
+    edges.flatMap((e) => (NOT_INTO.includes(e.kind) ? [] : [`${e.target} ${e.value}`])),
+  );
+  const on = new Set(edges.map((e) => `${e.source} ${e.as ?? e.value}`));
+  const inPlace = new Map<string, Set<string>>();
+  for (const node of ordered) {
+    const id = nodeKey(node);
+    if (node.kind !== 'op' || boxes.has(id)) continue;
+    const names = new Set([...modifiedInPlace(graph, node.op)].map((value) => value.name));
+    if (names.size === 0) continue;
+    inPlace.set(id, names);
+    const drawn = [...names].filter((name) => into.has(`${id} ${name}`) && on.has(`${id} ${name}`));
+    if (drawn.length > 0) modifies.set(id, drawn);
+  }
+  for (const edge of edges) {
+    // Without a line in, there is none to go on: the change is all there is to draw.
+    if (!['use', 'binding', 'capture'].includes(edge.kind)) continue;
+    if (inPlace.get(edge.source)?.has(edge.value) && !into.has(`${edge.source} ${edge.value}`))
+      edge.kind = 'memory';
+  }
+  return { edges, modifies };
+}
+
+/** Edges that don't bring a value to the op they lead to. */
+const NOT_INTO: readonly EdgeKind[] = ['exit', 'leave', 'next'];
 
 function edgesOf(
   graph: SsaGraph,
@@ -190,10 +244,11 @@ function edgesOf(
     target: string,
     kind: EdgeKind,
     value: Value,
-    operand?: Value,
+    { operand, as, section }: { operand?: Value; as?: Value; section?: number } = {},
   ): void => {
     // One edge per value and user: `%a` used twice by one op is one arrow.
-    const key = `${source}>${target}:${value.id}`;
+    const way = kind === 'leave' ? `:${kind}:${section ?? ''}` : '';
+    const key = `${source}>${target}:${value.id}${way}`;
     if (!visible.has(source) || !visible.has(target) || seen.has(key)) return;
     seen.add(key);
     edges.push({
@@ -203,12 +258,43 @@ function edgesOf(
       value: value.name,
       operand: operand?.name,
       bound: undefined,
+      as: as === value ? undefined : as?.name,
+      section,
     });
   };
   /** From where `user` gets a value: for a memref, the op that last modified it. */
   const add = (value: Value, user: Op, target: string, kind: EdgeKind): void => {
-    for (const { node, way } of sourcesOf(graph, user, value))
-      link(nodeKey(node), target, way === 'line' ? kind : 'memory', value);
+    for (const { node, way, as } of sourcesOf(graph, user, value))
+      if (way === 'line') link(nodeKey(node), target, kind, value);
+      else link(nodeKey(node), target, way === 'next' ? 'next' : 'memory', value, { as });
+  };
+  /** The memrefs the ops in an op's regions modify, out of them; and those a `linalg` body's yield writes. */
+  const leaveRegions = (op: Op, id: string): void => {
+    for (const { name, region, sources } of regionEnds(graph, op)) {
+      const [inside, before] = partition(
+        sources,
+        (s) => s.op !== undefined && isInside(s.op.block.region, op),
+      );
+      let linked = false;
+      for (const { op: from, way, as } of inside) {
+        const source = nodeKey({ kind: 'op', op: from! });
+        link(source, id, way === 'link' ? 'memory' : 'leave', name, { as });
+        linked ||= way === 'link' && visible.has(source);
+      }
+      // What a view changed in the region joins the line of the memref, which goes on past it.
+      if (linked)
+        for (const s of before)
+          link(nodeKey(s.op ? { kind: 'op', op: s.op } : nodeOfValue(name)), id, 'leave', name, {
+            section: region,
+          });
+    }
+    const written = memoryExit(graph, op);
+    const ended = written && regionEnds(graph, written.owner).map((end) => end.name);
+    written?.names.forEach((name, i) => {
+      if (ended?.includes(name)) return;
+      const operand = graph.info[op.id]!.operands[i];
+      link(id, nodeKey({ kind: 'op', op: written.owner }), 'leave', name, { operand });
+    });
   };
   for (const node of ordered) {
     const id = nodeKey(node);
@@ -221,7 +307,7 @@ function edgesOf(
         // Drawn from the terminator passing it, when shown: the yield carrying it back
         // round the loop, the condition passing it on into a while loop's body.
         const from = nodeKey({ kind: 'op', op: carried.terminator });
-        if (visible.has(from)) link(from, id, 'binding', carried.value, carried.value);
+        if (visible.has(from)) link(from, id, 'binding', carried.value, { operand: carried.value });
         else add(carried.value, carried.terminator, id, 'binding');
       }
       continue;
@@ -240,6 +326,8 @@ function edgesOf(
           value: value.name,
           operand: undefined,
           bound: { role, variable },
+          as: undefined,
+          section: undefined,
         });
         // It has its arrow: none as a plain operand or capture.
         seen.add(`${source}>${id}:${value.id}`);
@@ -247,16 +335,18 @@ function edgesOf(
     const operands = new Set(info.operands);
     for (const value of usedValues(graph, node.op))
       add(value, node.op, id, operands.has(value) ? 'use' : 'capture');
-    const left = memoryExit(graph, node.op);
-    for (const name of left?.names ?? [])
-      link(id, nodeKey({ kind: 'op', op: left!.owner }), 'exit', name);
+    leaveRegions(node.op, id);
     const exit = regionExit(graph, node.op);
     // Named after the result it becomes, one arrow per result.
     exit?.results.forEach((result, i) =>
-      link(id, nodeKey(nodeOfValue(result)), 'exit', result, exit.operands?.[i]),
+      link(id, nodeKey(nodeOfValue(result)), 'exit', result, { operand: exit.operands?.[i] }),
     );
   }
   return edges;
+}
+
+function partition<T>(list: readonly T[], test: (item: T) => boolean): [T[], T[]] {
+  return [list.filter(test), list.filter((item) => !test(item))];
 }
 
 /** The order of an `scf.for`'s first operands: `%lb to %ub step %step`. */
@@ -323,7 +413,7 @@ function definedTyped(graph: SsaGraph, node: Node): TypedName[] {
   return values.map((value) => ({ name: value.name, type: valueType(graph, value) }));
 }
 
-function enclosingVisible(visible: Map<string, Node>, node: Node): string | undefined {
+function enclosingVisible(visible: ReadonlyMap<string, Node>, node: Node): string | undefined {
   let owner: Op | undefined =
     node.kind === 'op' ? node.op.block.region.owner : node.value.region.owner;
   for (; owner; owner = owner.block.region.owner) {

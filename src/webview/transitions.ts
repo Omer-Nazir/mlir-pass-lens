@@ -34,7 +34,7 @@ export function animate(layer: SVGGElement, layout: Layout, change: Changes): vo
       element.animate([{ opacity: 0 }, {}], timing);
     }
   }
-  const edges = layer.querySelectorAll<SVGElement>('.edge, .junction, .junction-name');
+  const edges = layer.querySelectorAll<SVGElement>('.edge, .junction, .junction-name, .detour');
   if (change.moved.size > 0) {
     // Hidden until the nodes are nearly in place.
     const late = [{ opacity: 0 }, { opacity: 0, offset: 0.6 }, {}];

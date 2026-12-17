@@ -141,6 +141,16 @@ The hover on a memref says which op last modified it, with a link to its line.
 When that op used another name for it, the line also ends in a label such as
 `← %m as %s at line 12`.
 
+In the graph:
+
+- Two dotted orange lines show that an op modifies a memref: one leaves the op,
+  the other goes round it. The memref's line goes on where they join.
+- A dotted orange line into the side of another line is a change made under
+  another name for the same buffer.
+- A dashed line out of the bottom of an open region is a memref modified in it.
+  One back to the top of a loop, marked _next iteration_, is what the loop
+  reads from the iteration before.
+
 Turn this off with `mlirPassLens.navigation.memoryFlow`.
 
 ## Keys

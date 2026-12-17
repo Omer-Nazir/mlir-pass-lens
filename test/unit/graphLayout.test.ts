@@ -62,6 +62,8 @@ describe('layoutGraph', () => {
           value: '%0',
           operand: undefined,
           bound: undefined,
+          as: undefined,
+          section: undefined,
         },
       ],
     };

@@ -109,6 +109,11 @@ export function regionEnds(graph: SsaGraph, op: Op): RegionEnd[] {
   return graph.memory ? (memoryFlow(graph).ends.get(op) ?? []) : [];
 }
 
+/** The memrefs an op modifies without returning them, unless the graph leaves memory out. */
+export function modifiedInPlace(graph: SsaGraph, op: Op): ReadonlySet<Value> {
+  return (graph.memory ? memoryFlow(graph).modifies.get(op) : undefined) ?? new Set();
+}
+
 export function pointKey(point: Point): string {
   switch (point.kind) {
     case 'producers':
