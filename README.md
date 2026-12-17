@@ -135,8 +135,13 @@ another op modifies it. Views, loop arguments and bindings that name the same
 buffer count as one memref, and a loop or an `scf.if` modifies what the ops in
 it do. Some of it is assumed, as the text doesn't say: a call, or an unknown op
 without results, modifies every memref it is given, and two function arguments
-are never the same buffer. Turn this off with
-`mlirPassLens.navigation.memoryFlow`.
+are never the same buffer.
+
+The hover on a memref says which op last modified it, with a link to its line.
+When that op used another name for it, the line also ends in a label such as
+`← %m as %s at line 12`.
+
+Turn this off with `mlirPassLens.navigation.memoryFlow`.
 
 ## Keys
 

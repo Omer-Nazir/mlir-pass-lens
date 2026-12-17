@@ -1374,6 +1374,16 @@
         }
       },
       {
+        "id": "mlirPassLens.modifiedLabel",
+        "description": "Navigation view: label of an op using a memref that was last modified under another name.",
+        "defaults": {
+          "dark": "#dcae80",
+          "light": "#85541f",
+          "highContrast": "#dcae80",
+          "highContrastLight": "#85541f"
+        }
+      },
+      {
         "id": "mlirPassLens.traceOutline",
         "description": "Navigation view: traced ops in the scrollbar.",
         "defaults": {

@@ -1113,4 +1113,35 @@ export async function run(): Promise<void> {
   await settle();
   assert.ok(aliases().length > 0, 'aliases shown again');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  // The hover on a memref says what last modified it, with a link to that line.
+  const memorySource = await vscode.workspace.openTextDocument(join(fixtures, 'nav/memory.mlir'));
+  const memoryEditor = await vscode.window.showTextDocument(memorySource);
+  const copyLine = memorySource
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('memref.copy'));
+  memoryEditor.selection = new vscode.Selection(copyLine, 3, copyLine, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  await settle();
+  const memoryView = activeEditor()!.document;
+  const memoryLines = memoryView.getText().split('\n');
+  const copyAt = memoryLines.findIndex((l) => l.includes('memref.copy'));
+  const fillAt = memoryLines.findIndex((l) => l.includes('linalg.fill'));
+  const bufferHover = (
+    await vscode.commands.executeCommand<vscode.Hover[]>(
+      'vscode.executeHoverProvider',
+      memoryView.uri,
+      new vscode.Position(copyAt, memoryLines[copyAt]!.indexOf('%buf') + 1),
+    )
+  )
+    .flatMap((h) => h.contents.map((c) => (c as vscode.MarkdownString).value))
+    .join('\n');
+  assert.ok(
+    bufferHover.includes(
+      `Last modified by \`linalg.fill\` as \`%a\` at [line ${fillAt + 1}](command:revealLine`,
+    ),
+    bufferHover,
+  );
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }

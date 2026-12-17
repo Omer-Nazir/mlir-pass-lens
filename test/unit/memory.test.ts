@@ -319,6 +319,52 @@ describe('levels along the chain', () => {
   });
 });
 
+describe('the label of a memref last modified under another name', () => {
+  /** Each label after its line, in the editor's numbers: the header line and the function's come first. */
+  const labels = (graph: SsaGraph, opened: number[] = []): string[] => {
+    let state = wholeGraph(graph, initialState(graph, undefined));
+    for (const line of opened)
+      state = openRegion(graph, state, {
+        node: { kind: 'op', op: opAt(graph, line) },
+        value: undefined,
+        operand: undefined,
+      });
+    return [...stylesOf(graph, state).modifiedLabels].map(([line, text]) => `${line + 1}: ${text}`);
+  };
+
+  it.each<[number, string[], number[]?]>([
+    [2, []],
+    [18, ['6: ← %m as %s at line 5']],
+    [19, ['6: ← %s as %m at line 5']],
+    [20, ['7: ← %b as %a at line 6']],
+    [21, ['7: ← %b as %a at line 6', '8: ← %m as %b at line 7']],
+    [23, [], [2]],
+    [24, [], [2]],
+    [26, ['9: ← %m as %0 at line 4']],
+    [26, ['9: ← %m as %0 at line 4'], [2]],
+    // A closed loop has no linking line either.
+    [29, []],
+    [29, ['8: ← %m as %s at line 6'], [2]],
+    [33, ['7: ← %m as %s at line 6']],
+    [36, ['6: ← %b as %a at line 5']],
+  ])('case %i: %j, opened: %j', (number, expected, opened) => {
+    expect(labels(caseGraph(number), opened)).toEqual(expected);
+  });
+
+  it('is on a closed loop for a memref used in it, and on the op in it once that is shown', () => {
+    const graph = graphOf([
+      '%m = memref.alloc() : memref<8xf32>',
+      '%s = memref.cast %m : memref<8xf32> to memref<?xf32>',
+      'memref.store %v, %m[%i] : memref<8xf32>',
+      'scf.for %k = %lb to %ub step %c1 {',
+      '  %x = memref.load %s[%k] : memref<?xf32>',
+      '}',
+    ]);
+    expect(labels(graph)).toEqual(['6: ← %s as %m at line 5']);
+    expect(labels(graph, [4])).toEqual(['7: ← %s as %m at line 5']);
+  });
+});
+
 describe('memory in navigation', () => {
   const at = (graph: SsaGraph, line: number): Node => ({ kind: 'op', op: opAt(graph, line) });
   const keys = (nodes: Iterable<Node>) => [...nodes].map(nodeKey);

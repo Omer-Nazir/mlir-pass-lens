@@ -87,6 +87,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   (setting `mlirPassLens.navigation.hideLocations`, off by default). While they
   are hidden, an op's hover shows its location
   ([#97](https://github.com/omernazir-10xe/mlir-pass-lens/issues/97)).
+- The hover on a memref says which op last modified it, with a link to its
+  line. An op using a memref that was last modified under another name ends in
+  an orange label: `← %m as %s at line 12`. Its color is
+  `mlirPassLens.modifiedLabel`
+  ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
 
 ### Changed
 

@@ -2,7 +2,8 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { type BadgeWay, isExpanded } from './actions';
 import { consumerNeighbours, type Node, nodeKey, producerNeighbours, type Role } from './dataflow';
 import { argumentLabels } from './argumentLabels';
-import { type NavState, traceOf } from './navState';
+import { modifiedLabels } from './lastModified';
+import { type NavState, traceOf, visibleNodes } from './navState';
 import { nodeTint, type Tint, type TintRole } from './nodeTint';
 import { nodeLines } from './nodeLines';
 import type { RenderedView } from './render';
@@ -71,6 +72,8 @@ export interface LineStyles {
   faded: { start: number; end: number }[];
   /** Region argument labels (`← %3`): `argument` is the column of the argument's name. */
   argumentLabels: { line: number; column: number; argument: number; text: string }[];
+  /** At the end of a line whose op uses a memref last modified under another name, by line. */
+  modifiedLabels: Map<number, string>;
 }
 
 export function lineStyles(
@@ -96,6 +99,7 @@ export function lineStyles(
     regionBars: new Map(),
     useSites: [],
     argumentLabels: [],
+    modifiedLabels: new Map(),
     traceLines: new Set(),
     faded: [],
   };
@@ -211,6 +215,17 @@ export function lineStyles(
   for (const label of argumentLabels(graph)) {
     const at = doc(label.line);
     if (at !== undefined) styles.argumentLabels.push({ ...label, line: at });
+  }
+  // The editor counts lines from 1.
+  const numbered = (line: number): number | undefined => {
+    const at = doc(line);
+    return at === undefined ? undefined : at + 1;
+  };
+  for (const { line, text } of modifiedLabels(graph, visibleNodes(graph, state), numbered)) {
+    const at = doc(line);
+    if (at === undefined) continue;
+    const there = styles.modifiedLabels.get(at);
+    styles.modifiedLabels.set(at, there === undefined ? text : `${there}  ${text}`);
   }
   return styles;
 }

@@ -155,6 +155,8 @@ export class NavDecorations implements vscode.Disposable {
     isWholeLine: true,
     opacity: '0.45',
   });
+  /** `← %m as %s at line 3` after an op using a memref last modified under another name. */
+  private readonly modified = vscode.window.createTextEditorDecorationType({});
   /** The `⋯ 42 lines` summary after the line a gap folds under. */
   private readonly gapSummary = vscode.window.createTextEditorDecorationType({});
 
@@ -296,6 +298,17 @@ export class NavDecorations implements vscode.Disposable {
     editor.setDecorations(this.outlined, [...styles.outlined].map(whole));
     editor.setDecorations(this.group, [...styles.group].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
+    const modified = new vscode.ThemeColor('mlirPassLens.modifiedLabel');
+    editor.setDecorations(
+      this.modified,
+      [...styles.modifiedLabels]
+        .filter(([line]) => line < doc.lineCount)
+        .map(([line, contentText]) => {
+          const { end } = doc.lineAt(line).range;
+          const after = { contentText, color: modified, margin: '0 0 0 2ch' };
+          return { range: new vscode.Range(end, end), renderOptions: { after } };
+        }),
+    );
     this.applyGapSummaries(editor, gaps);
   }
 
@@ -335,6 +348,7 @@ export class NavDecorations implements vscode.Disposable {
       this.useSiteName,
       this.context,
       this.faded,
+      this.modified,
       this.gapSummary,
       this.hidden,
     ]) {
