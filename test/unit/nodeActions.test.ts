@@ -15,6 +15,7 @@ const NODE: GraphNode = {
   loopLevels: undefined,
   traced: false,
   pinned: false,
+  grouped: false,
   summary: '',
   types: [],
   line: 4,

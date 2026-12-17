@@ -42,6 +42,7 @@ import {
 import { definedValues, nodeKey, nodeLabel, nodeLine, nodeOpName } from '../../core/nav/dataflow';
 import { flashNodes } from '../../core/nav/flash';
 import { focusAt } from '../../core/nav/focusAt';
+import type { FocusMatch } from '../../core/nav/matchFocus';
 import type { Question } from '../../core/nav/trace';
 import {
   type Focus,
@@ -819,17 +820,17 @@ export class Navigation implements vscode.Disposable {
 
   /**
    * Opens a view of another dump (the next or previous pass's) in place of
-   * `from`, focused on `focus` with as many levels shown each way.
+   * `from`, focused on what its focus became, with as many levels shown each way.
    */
   async openFollowed(
     from: NavView,
     source: NavSource,
     cache: GraphCache,
-    focus: Focus | undefined,
+    match: Pick<FocusMatch, 'focus' | 'group'> | undefined,
     levels: { producers: number; consumers: number },
   ): Promise<NavView> {
-    const view = this.createView(source, cache, focus);
-    let state = view.state;
+    const view = this.createView(source, cache, match?.focus);
+    let state: NavState = { ...view.state, group: match?.group ?? new Map() };
     // The first level each way is shown already.
     for (const way of ['producers', 'consumers'] as const)
       if (state.focus && levels[way] > 1)

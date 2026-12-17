@@ -14,6 +14,8 @@ const node = (id: string, tint: Tint) => ({
   focus: tint.role === 'focus',
   tint,
   traced: false,
+  grouped: false,
+  parent: undefined as string | undefined,
 });
 
 /** The focus is `c`: its producers and their levels, its consumer, and what it has no data flow with. */
@@ -102,6 +104,23 @@ describe('neighbourhood', () => {
     // Another selection wins over the trace.
     expect(neighbourhood(traced, EDGES, { id: 'b', direct: false }).path).toBeUndefined();
     expect(neighbourhood(traced, EDGES, { id: 'c', direct: true }).path).toBeUndefined();
+  });
+
+  it("marks only the focus's group, and what is in its regions, while the focus is selected", () => {
+    const grouped = NODES.map((n) => ({
+      ...n,
+      grouped: ['b', 'c'].includes(n.id),
+      parent: n.id === 'x' ? 'b' : undefined,
+    }));
+    const all = { id: 'c', direct: false };
+    const { marks, path } = neighbourhood(grouped, EDGES, all);
+    expect([...marks.keys()].sort()).toEqual(['b', 'c', 'x']);
+    // The rest is grey, not faded.
+    expect(path).toBeUndefined();
+    // A trace, or another selection, wins.
+    const traced = grouped.map((n) => ({ ...n, traced: ['a', 'b', 'c'].includes(n.id) }));
+    expect([...neighbourhood(traced, EDGES, all).marks.keys()].sort()).toEqual(['a', 'b', 'c']);
+    expect(neighbourhood(grouped, EDGES, { id: 'c', direct: true }).marks.has('d')).toBe(true);
   });
 
   it('marks nothing without a selection', () => {

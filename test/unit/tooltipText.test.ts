@@ -7,10 +7,11 @@ const PLAIN = {
   tint: { role: 'plain', level: undefined },
   loopLevels: undefined,
   pinned: false,
+  grouped: false,
 } as const;
 
 const standing = (tint: GraphNode['tint'], loopLevels?: GraphNode['loopLevels']) =>
-  tooltipText({ summary: 'op', types: [], tint, loopLevels, pinned: false });
+  tooltipText({ summary: 'op', types: [], tint, loopLevels, pinned: false, grouped: false });
 
 describe('boundTooltip', () => {
   it("says which value a loop's start, step or end is, then shows its node's tooltip", () => {
@@ -52,6 +53,11 @@ describe('tooltipText', () => {
     expect(tooltipText({ ...node, tint: { role: 'focus', level: undefined } })).toBe(
       '◆  Focus\nPinned\n\nop',
     );
+  });
+
+  it('says a node is one of those the focus was followed to', () => {
+    const node = { ...PLAIN, summary: 'op', types: [], grouped: true };
+    expect(tooltipText(node)).toBe('One of the ops the focus became in this pass\n\nop');
   });
 
   it('starts with the badge and how far the node is from the focus', () => {

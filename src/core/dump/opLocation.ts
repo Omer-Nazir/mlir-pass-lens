@@ -25,7 +25,8 @@ export class OpLocations {
 
   /**
    * The location an op's last line ends with (an op with regions prints it
-   * after the closing brace); undefined without one.
+   * after the closing brace); undefined without one, or if it is unknown,
+   * which says nothing about where the op comes from.
    */
   of(endLine: number): string | undefined {
     const line = this.lines[endLine];
@@ -36,7 +37,8 @@ export class OpLocations {
     if (at < 0) return undefined;
     const close = matchingParen(line, at + 3);
     if (close < 0) return undefined;
-    return this.resolve(line.slice(at + 4, close).trim());
+    const location = this.resolve(line.slice(at + 4, close).trim());
+    return location === 'unknown' ? undefined : location;
   }
 
   private resolve(text: string): string {

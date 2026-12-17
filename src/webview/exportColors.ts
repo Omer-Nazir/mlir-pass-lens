@@ -14,6 +14,7 @@ export const THEME_COLORS: Record<ThemeKind, Readonly<Record<string, string>>> =
     '--vscode-descriptionForeground': '#717171',
     '--vscode-mlirPassLens-focusBackground': '#1a7f3726',
     '--vscode-mlirPassLens-focusForeground': '#1a7f37',
+    '--vscode-mlirPassLens-groupMark': '#000000',
   },
   dark: {
     '--vscode-editor-background': '#1f1f1f',
@@ -21,6 +22,7 @@ export const THEME_COLORS: Record<ThemeKind, Readonly<Record<string, string>>> =
     '--vscode-descriptionForeground': '#9d9d9d',
     '--vscode-mlirPassLens-focusBackground': '#3fb95030',
     '--vscode-mlirPassLens-focusForeground': '#3fb950',
+    '--vscode-mlirPassLens-groupMark': '#ffffff',
   },
 };
 
