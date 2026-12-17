@@ -323,7 +323,7 @@
       },
       {
         "command": "mlirPassLens.toggleSelect",
-        "title": "Select / Unselect",
+        "title": "Probe / Clear Probe",
         "category": "MLIR Pass Lens"
       },
       {

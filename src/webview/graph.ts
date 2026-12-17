@@ -13,20 +13,20 @@ import { copyPng } from './copyPng';
 import { exportColors } from './exportColors';
 import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
-import { type BoundName, type Layout, layoutGraph, placeOf } from './layout';
+import { type BoundName, type Layout, layoutGraph, placeOf, type Point } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
 import { menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { PanZoom } from './panZoom';
 import { steadyNode } from './viewport';
-import { regionAt } from './regionAt';
+import { inRegionOf, regionAt } from './regionAt';
 import { arrowMarker, drawScene, SVG_NS } from './scene';
 import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
 import { SizeGuard } from './sizeGuard';
 import { Tooltip } from './tooltip';
 import { changes } from './redrawChanges';
-import { clicked, neighbourhood, type Selection } from '../core/nav/selection';
+import { isProbe, neighbourhood, probed, type Selection } from '../core/nav/selection';
 import { animate } from './transitions';
 import { boundTooltip, contextTooltip, tooltipText, wayTooltip } from './tooltipText';
 
@@ -72,16 +72,26 @@ const menu = new NodeMenu(document.body, (message) => {
   api.postMessage(message);
 });
 const codePanel = new CodePanel(document.body);
-const panZoom = new PanZoom(svg, layer, (x, y) => {
-  const target = document.elementFromPoint(x, y);
+const panZoom = new PanZoom(svg, layer, (e) => {
+  const target = document.elementFromPoint(e.clientX, e.clientY);
   const node = nodeAt(target);
+  const focus = focusOf(shown?.model);
   tapped = undefined;
   acted = node?.id;
+  if (e.button === 1) {
+    // Focusing the focus again would only drop the trace.
+    if (node && node.id !== focus)
+      api.postMessage({ type: 'act', id: node.id, action: 'focusHere' });
+    return;
+  }
   if (!node) {
-    // Empty space: the focus is selected again and a trace is cleared; the view
-    // stays where the user put it.
-    const focus = focusOf(shown?.model);
-    choose(clicked(selection, undefined, focus));
+    // Looking around in the probed op's own box keeps its colours.
+    const at = pointAt(e);
+    if (shown && at && selection.id !== undefined && isProbe(selection, focus))
+      if (inRegionOf(shown.layout, selection.id, at)) return;
+    // Empty space: the colours are about the focus again and a trace is cleared;
+    // the view stays where the user put it.
+    probe({ id: focus, direct: false });
     if (focus !== undefined && shown?.model.nodes.some((n) => n.traced))
       api.postMessage({ type: 'act', id: focus, action: 'clearTrace' });
     return;
@@ -99,8 +109,9 @@ const panZoom = new PanZoom(svg, layer, (x, y) => {
     api.postMessage({ type: 'toggle', id: node.id, way });
     return;
   }
-  tapped = { id: node.id, x, y };
-  choose(clicked(selection, node.id, focusOf(shown?.model)));
+  tapped = { id: node.id, x: e.clientX, y: e.clientY };
+  // Without waiting for a second click: a probe changes only colours, which this leaves alone.
+  api.postMessage({ type: 'showCode', id: node.id });
 });
 /** The last click, if it was on a node itself and not on its arrows or chevron. */
 let tapped: { id: string; x: number; y: number } | undefined;
@@ -111,13 +122,11 @@ document.addEventListener('dblclick', (e) => {
   const tap = tapped;
   tapped = undefined;
   if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
-  // Already the focus: its two clicks may have left only its direct ones coloured.
-  if (tap.id === focusOf(shown?.model)) return choose({ id: tap.id, direct: false });
-  api.postMessage({ type: 'act', id: tap.id, action: 'focusHere' });
+  probe(probed(selection, tap.id, focusOf(shown?.model)));
 });
 
 let shown: { model: GraphModel; layout: Layout } | undefined;
-/** What the colours are about: the focus until another node is selected, here or in the navigation view. */
+/** What the colours are about: the focus until another node is probed, here or in the navigation view. */
 let selection: Selection = { id: undefined, direct: false };
 
 function focusOf(model: GraphModel | undefined): string | undefined {
@@ -129,14 +138,16 @@ function select(next: Selection): void {
   paintAs(theme());
 }
 
-/** Selects for a click: the navigation view follows. */
-function choose(next: Selection): void {
+/** Probes a node, or goes back to the focus: the navigation view's colours follow. */
+function probe(next: Selection): void {
   select(next);
-  if (next.id !== undefined) api.postMessage({ type: 'select', id: next.id, direct: next.direct });
+  api.postMessage({ type: 'probe', selection: next });
 }
 
 function paintAs(kind: ThemeKind): void {
-  if (shown) paint(layer, neighbourhood(shown.model.nodes, shown.layout.edges, selection), kind);
+  if (!shown) return;
+  const { model, layout } = shown;
+  paint(layer, neighbourhood(model.nodes, model.edges, selection, layout.edges), kind);
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
@@ -303,10 +314,15 @@ function markInside(id: string | undefined): void {
     if (part.dataset['id'] === id) part.classList.add('inside');
 }
 
+/** The point of the drawing under the pointer. */
+function pointAt(e: MouseEvent): Point | undefined {
+  const matrix = layer.getScreenCTM()?.inverse();
+  return matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
+}
+
 /** The innermost open box under the pointer. */
 function boxAt(e: MouseEvent): string | undefined {
-  const matrix = layer.getScreenCTM()?.inverse();
-  const at = matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
+  const at = pointAt(e);
   return shown && at ? regionAt(shown.layout, at) : undefined;
 }
 

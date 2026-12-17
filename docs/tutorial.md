@@ -99,7 +99,7 @@ Keys in a navigation view:
 | Alt+Up / Alt+Down             | Expand producers / consumers of the op at the cursor |
 | Alt+Shift+Up / Alt+Shift+Down | Collapse them again                                  |
 | Enter                         | _Focus Here_: make the op at the cursor the focus    |
-| Space                         | _Select_ the op at the cursor, or unselect it        |
+| Space                         | _Probe_ the op at the cursor, or clear the probe     |
 | Ctrl+Z / Ctrl+Y               | Undo / redo                                          |
 | F12 / Ctrl+click              | Go to the definition, showing it if it is hidden     |
 
@@ -112,13 +112,13 @@ Hover a result name for its actions. Here, on the producer `%16`: the first
 line says how it reaches the focus, then ▲ / ▼ _Expand_ (or _Collapse_),
 _Focus_, _Trace_ (every op on the paths between it and the focus; the rest
 fades until _Clear Trace_), _Hide_ (fold it away until an expansion reaches
-it again) and _Select_. On the focus, the hover opens the graph and shows
+it again) and _Probe_. On the focus, the hover opens the graph and shows
 producers or consumers up to a level: 1, 3, 5, All or a number you enter;
 farther ones collapse, and ops that are neither go (except with All).
 
-_Select_ answers "what feeds this op, and who uses it?" without moving the
+_Probe_ answers "what feeds this op, and who uses it?" without moving the
 focus: only the op's direct producers and consumers are coloured, and the
-focus keeps a green outline. _Unselect_ brings the colours back. Space does
+focus keeps a green outline. _Clear Probe_ brings the colours back. Space does
 both for the op at the cursor.
 
 ![The hover on %16 with its actions](images/hover.png)
@@ -154,13 +154,16 @@ In the graph:
 
 - The colours are the navigation view's: the focus green, its producers blue
   and its consumers orange, fading with each step.
-- Click a node to select it: it turns green, its direct producers blue and
-  its direct consumers orange, and the navigation view's cursor goes to it.
-  The focus keeps a green outline. Click empty space to go back to it,
-  which also clears a trace. The navigation view selects the same op.
-- Click the focus again to see only its direct producers and consumers, and
-  once more for all of them.
-- Double-click a node to make it the focus.
+- Click a node to see its code: the navigation view's cursor goes to it, or the
+  code shows below the graph if the view isn't visible. No colours change.
+- Double-click a node to _Probe_ it: it turns green, its direct producers blue
+  and its direct consumers orange, in the navigation view too. The focus keeps a
+  green outline. It stays probed while you click other nodes.
+- Click empty space to clear the probe, which also clears a trace. Empty space
+  in the probed op's own box does nothing, so you can look around in it.
+- Double-click the focus to see only its direct producers and consumers, and
+  again for all of them.
+- Middle-click a node to make it the focus.
 - Hover a node to read how many steps before or after the focus it is.
 - Each result of an op leaves it as one line, which branches to its uses: a dot
   shows where. An op with several results has a line for each one used, with its
@@ -174,8 +177,8 @@ In the graph:
   where the argument belongs: you can't select it, and it goes when the argument
   does.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
-  set to. Hover one to read which value (`step = %c1`); click, double-click or
-  right-click it as you would that value's node.
+  set to. Hover one to read which value (`step = %c1`); click,
+  double-click, middle-click or right-click it as you would that value's node.
 - Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
   _Hide_ and the region actions.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ close or open the regions
@@ -217,7 +220,7 @@ With `--mlir-print-debuginfo` in the dump, ops are matched by their
 A pass can also turn one op into several at the same location, as when it
 rewrites a `linalg.matmul` into a few `linalg.generic`s. The view then shows all
 of them, with a white bar beside them in the editor and a white outline in the
-graph (black in light themes). Every other op turns grey; select one to see its
+graph (black in light themes). Every other op turns grey; probe one to see its
 own producers and consumers in colour. The status bar says how many ops there
 are. The focus goes to the one that stands for the original: its result is used
 outside the group. ← from any op of the group goes back to the `linalg.matmul`.

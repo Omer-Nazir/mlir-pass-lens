@@ -189,6 +189,14 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   isn't open. Before, the argument was a loose node. Arguments on a box have
   arrows that expand their producers and consumers
   ([#72](https://github.com/omernazir-10xe/mlir-pass-lens/issues/72)).
+- In the graph, a click on a node only shows its code. A double-click colors its
+  direct producers and consumers, as a click did, and a middle-click makes it the
+  focus, as a double-click did. Double-clicking the focus switches between its
+  direct producers and consumers and all of them. Empty space in the box of the
+  colored op no longer brings the focus's colors back
+  ([#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
+- _Select_ is called _Probe_, and _Unselect_ _Clear Probe_
+  ([#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
 
 ### Fixed
 
@@ -282,6 +290,9 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   the `before` region's arguments instead of to the results. Opening the
   loop as a producer numbers its body back from `scf.condition`
   ([#9](https://github.com/omernazir-10xe/mlir-pass-lens/issues/9)).
+- In the graph, coloring only the direct producers and consumers of an open
+  region op includes the producers whose lines go to an op inside it
+  ([#84](https://github.com/omernazir-10xe/mlir-pass-lens/issues/84)).
 
 ## [1.0.0] - 2026-12-12
 

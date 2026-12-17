@@ -174,7 +174,7 @@ export class Navigation implements vscode.Disposable {
   readonly onDidReplaceView = this.replaced.event;
 
   private readonly selected = new vscode.EventEmitter<NavView>();
-  /** Another op was selected in a view, from the view itself. */
+  /** Another op was probed in a view, from the view itself. */
   readonly onDidSelect = this.selected.event;
 
   constructor(
@@ -269,9 +269,10 @@ export class Navigation implements vscode.Disposable {
         const view = this.viewAt(from);
         if (view) return this.fromHover(from, () => this.traceToFocus(from));
       }),
+      // Probe was called Select: the id stays, as keys may be bound to it.
       command('mlirPassLens.toggleSelect', (from) => {
         const view = this.viewAt(from);
-        if (view) return this.fromHover(from, () => this.toggleSelect(view, from));
+        if (view) return this.fromHover(from, () => this.toggleProbe(view, from));
       }),
       command('mlirPassLens.nextConnection', (from) => {
         const view = this.viewAt(from);
@@ -350,11 +351,11 @@ export class Navigation implements vscode.Disposable {
   }
 
   /**
-   * Select / Unselect: the op (or argument) at `from`, else at the cursor: the
+   * Probe / Clear Probe: the op (or argument) at `from`, else at the cursor: the
    * one the line shows, also when the cursor is on an operand. On no op, the
-   * selection goes.
+   * probe goes.
    */
-  private toggleSelect(view: NavView, from?: HoverPosition): Promise<void> {
+  private toggleProbe(view: NavView, from?: HoverPosition): Promise<void> {
     return this.enqueue(view, () => {
       const target = this.targetIn(view, from);
       const { focus } = view.state;
@@ -375,8 +376,8 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
-  /** A node was selected in a view's graph, which shows it already. */
-  select(view: NavView, selection: Selection): Promise<void> {
+  /** A node was probed in a view's graph, which shows it already, or its probe cleared. */
+  probe(view: NavView, selection: Selection): Promise<void> {
     return this.enqueue(view, () => {
       this.applySelection(view, selection);
       return Promise.resolve();

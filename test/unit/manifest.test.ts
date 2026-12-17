@@ -49,6 +49,7 @@ const EXPECTED_COMMANDS = [
   'Collapse This Operand',
   'Collapse Consumers',
   'Focus Here',
+  'Probe / Clear Probe',
   'Open Region',
   'Close Region',
   'Open in New View',

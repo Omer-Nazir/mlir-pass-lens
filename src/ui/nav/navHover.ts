@@ -154,7 +154,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
           view.state.focus
             ? link('Trace', 'mlirPassLens.traceToFocus', at)
             : link('Graph', 'mlirPassLens.openInGraph', at),
-          selectLink(view, target.node, at),
+          probeLink(view, target.node, at),
         ].join(' · '),
       );
     }
@@ -222,7 +222,7 @@ function appendMemory(md: vscode.MarkdownString, view: NavView, node: Node): voi
  * Focus · Trace · Hide`: the producers of the op, the consumers of this
  * result, each offered as whichever of expand and collapse applies. The
  * focus itself has only the first two, and Graph. Before there is a focus,
- * Graph takes Trace's place. Select is on all of them.
+ * Graph takes Trace's place. Probe is on all of them.
  */
 function appendMenu(
   md: vscode.MarkdownString,
@@ -277,16 +277,16 @@ function appendMenu(
     else links.push(link('Graph', 'mlirPassLens.openInGraph', at));
     links.push(link('Hide', 'mlirPassLens.hide', at));
   } else links.push(link('Graph', 'mlirPassLens.openInGraph', at));
-  links.push(selectLink(view, target.node, at));
+  links.push(probeLink(view, target.node, at));
   const region = regionLink(view, target.node, at);
   if (region) links.push(region);
   md.appendMarkdown(links.join(' · '));
   if (!applicable.notFocus) appendLevels(md, view, target, at);
 }
 
-/** Select, or Unselect on the selected node. */
-function selectLink(view: NavView, node: Node, at: HoverPosition): string {
-  const title = view.selection?.id === nodeKey(node) ? 'Unselect' : 'Select';
+/** Probe, or Clear Probe on the probed node. */
+function probeLink(view: NavView, node: Node, at: HoverPosition): string {
+  const title = view.selection?.id === nodeKey(node) ? 'Clear Probe' : 'Probe';
   return link(title, 'mlirPassLens.toggleSelect', at);
 }
 
