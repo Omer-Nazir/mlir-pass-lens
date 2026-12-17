@@ -181,7 +181,7 @@ async function show(model: GraphModel): Promise<void> {
       model,
       (node, loopVariable) => nodeSize(node, metrics, loopVariable),
       elk,
-      (node, names) => regionFrame(node, metrics, names),
+      (node, names, loose) => regionFrame(node, metrics, names, loose),
       (name) => junctionNameSize(name, metrics),
     );
     if (request !== latest) return;

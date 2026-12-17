@@ -15,6 +15,7 @@ import {
   headerSize,
   type Metrics,
   NAME_GAP,
+  nameStarts,
   nodeSize,
   PAD_X,
   PIN,
@@ -283,10 +284,7 @@ function stripNames(
   pinned: ReadonlySet<string>,
 ): SVGElement[] {
   const y = box.y + frame.header + frame.strip / 2;
-  // Names with no line of their own start after the last name that has one.
-  let next = box.x + PAD_X;
-  for (const { name, x } of [...names, ...bounds.map((b) => ({ name: b.role, x: b.x }))])
-    if (x !== undefined) next = Math.max(next, x + metrics.measure(name) + 3 * NAME_GAP);
+  const starts = nameStarts(names, bounds, box.x, metrics);
   const hitArea = (x: number, width: number): SVGRectElement => {
     const hit = rect(x - 2, y - frame.strip / 2 + 1, width + 4, frame.strip - 2);
     hit.setAttribute('class', 'arg-hit');
@@ -302,14 +300,9 @@ function stripNames(
     g.append(hitArea(x, metrics.measure(b.role)), edgeName(x, y, b.role, [b.edge]));
     return g;
   });
-  const args = names.map((n) => {
+  const args = names.map((n, i) => {
     const width = metrics.measure(n.name);
-    let x: number;
-    if (n.x !== undefined) x = n.x + NAME_GAP;
-    else {
-      x = next;
-      next += width + 2 * NAME_GAP;
-    }
+    const x = starts[i]!;
     const g = document.createElementNS(SVG_NS, 'g');
     g.setAttribute(
       'class',

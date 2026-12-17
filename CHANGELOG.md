@@ -147,6 +147,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 - In the graph, the names under an open region op's header no longer overlap:
   in some loops an argument's name was drawn over `start`, `step` or `end`
   ([#75](https://github.com/omernazir-10xe/mlir-pass-lens/issues/75)).
+- In the graph, an open region names only the arguments with a line to or from
+  them, and the focus or pinned ones. Before, it named those nothing uses too,
+  some of them outside its box
+  ([#91](https://github.com/omernazir-10xe/mlir-pass-lens/issues/91)).
 - A pass whose C++ class name has spaces in it, such as one in an
   `(anonymous namespace)`, is listed by its name and in its phase instead of
   as _Unknown pass_
