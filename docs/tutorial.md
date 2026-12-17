@@ -229,7 +229,10 @@ matmul's dispatch). Put the cursor on the last `linalg.generic`, which copies
 the result buffer `%4`, press Ctrl+Alt+N, then Alt+Up. Its producers include
 the `scf.forall` that wrote `%4` before it, although no SSA value connects
 them. An op that modifies a memref is its producer from there on, so going
-further up leads through every op that modified it before.
+further up leads through every op that modified it before. The hover on a
+memref names the op that last modified it. If that op used another name for
+the buffer, such as a subview's, an orange label at the end of the line tells
+you: `← %m as %s at line 12`.
 
 ![Memory flow: the scf.forall that writes the buffer is a producer of the copy that reads it](images/memory.png)
 

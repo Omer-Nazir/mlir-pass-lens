@@ -21,6 +21,7 @@ import {
   producerPoints,
 } from '../../core/nav/dataflow';
 import { nameAt, opAtLine } from '../../core/nav/focusAt';
+import { lastModified } from '../../core/nav/lastModified';
 import { locations } from '../../core/nav/opLocations';
 import { bodyOpCount } from '../../core/nav/regions';
 import { reachedPath, traceOf, visibleNodes } from '../../core/nav/navState';
@@ -119,6 +120,7 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
 
   if (name && target?.operand) {
     appendValue(md, graph, name.value, visible);
+    appendLastModified(md, view, target.operand.op.op, name.value, visible);
     if (applicableActions(graph, view.state, target).expandOperand)
       md.appendMarkdown(link('Expand This Operand', 'mlirPassLens.expandOperand', at));
     return new vscode.Hover(md, range);
@@ -129,6 +131,8 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     const out = name.value.def.kind === 'argument' && name.value.def.binding?.kind === 'outs';
     md.appendMarkdown(`Stands for \`${labelled.value.name}\`${out ? ' (out)' : ''}\n\n`);
     appendValue(md, graph, labelled.value, visible);
+    const user = labelled.target.operand?.op.op;
+    if (user) appendLastModified(md, view, user, labelled.value, visible);
     md.appendMarkdown(link('Go to Definition', 'mlirPassLens.goToDefinitionAt', at));
     return new vscode.Hover(md, range);
   }
@@ -163,6 +167,33 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
         new vscode.Range(position.line, useSite.start, position.line, useSite.end),
       )
     : undefined;
+}
+
+/** On a memref: the ops that last modified it before `user`, each with a link to its line. */
+function appendLastModified(
+  md: vscode.MarkdownString,
+  view: NavView,
+  user: Op,
+  value: Value,
+  visible: ReadonlyMap<string, Node>,
+): void {
+  const changes = lastModified(view.graph, user, value, (op) =>
+    visible.has(nodeKey({ kind: 'op', op })),
+  );
+  if (changes.length === 0) return;
+  const named = changes.slice(0, MEMORY_NAMED).map(({ op, as, way }) => {
+    const name = as === value ? '' : ` as \`${as.name}\``;
+    const doc = view.rendered.docLineOf.get(op.startLine);
+    const line =
+      doc === undefined
+        ? ''
+        : ` at ${link(`line ${doc + 1}`, 'revealLine', { lineNumber: doc, at: 'center' })}`;
+    return `\`${op.name}\`${name}${line}${way === 'next' ? ', in the iteration before' : ''}`;
+  });
+  const more = changes.length - MEMORY_NAMED;
+  md.appendMarkdown(
+    `Last modified by ${named.join('; ')}${more > 0 ? ` and ${more} more` : ''}\n\n`,
+  );
 }
 
 /** At most this many ops are named per way; the rest are counted. */
