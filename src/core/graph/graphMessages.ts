@@ -30,6 +30,9 @@ export type NodeAction =
   | 'pin'
   | 'unpin';
 
+/** What the menu of several marked nodes can do to all of them. */
+export type NodesAction = Extract<NodeAction, 'hide' | 'pin' | 'unpin'>;
+
 /** What the graph's menus can do to the view as a whole. */
 export type ViewAction =
   | 'showWholeGraph'
@@ -82,7 +85,7 @@ export interface CodeColors {
  * Webview to extension: the script listens (send the model), a node was
  * clicked (show its code), the node the colours are about changed (a probe, or
  * back to the focus), its badge was clicked (expand or collapse that way), a menu
- * action or a number of levels was chosen on it, or an action on the view, draw a large graph
+ * action or a number of levels was chosen on it, or an action on several nodes or on the view, draw a large graph
  * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
  * base64, or nothing for a copy), or it failed.
  */
@@ -92,6 +95,7 @@ export type FromWebview =
   | { type: 'probe'; selection: Selection }
   | { type: 'toggle'; id: string; way: BadgeWay }
   | { type: 'act'; id: string; action: NodeAction }
+  | { type: 'actOnAll'; ids: string[]; action: NodesAction }
   | { type: 'view'; action: ViewAction }
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
@@ -147,6 +151,8 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
     return { type: 'toggle', id: data['id'], way: data['way'] };
   if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))
     return { type: 'act', id: data['id'], action: data['action'] };
+  if (data['type'] === 'actOnAll' && isIds(data['ids']) && isNodesAction(data['action']))
+    return { type: 'actOnAll', ids: data['ids'], action: data['action'] };
   if (data['type'] === 'view' && isViewAction(data['action']))
     return { type: 'view', action: data['action'] };
   if (
@@ -198,6 +204,8 @@ const ACTIONS: readonly unknown[] = [
   'unpin',
 ] satisfies NodeAction[];
 
+const NODES_ACTIONS: readonly unknown[] = ['hide', 'pin', 'unpin'] satisfies NodesAction[];
+
 const VIEW_ACTIONS: readonly unknown[] = [
   'showWholeGraph',
   'showOnlyFocus',
@@ -219,6 +227,14 @@ function isWay(value: unknown): value is BadgeWay {
 
 function isAction(value: unknown): value is NodeAction {
   return ACTIONS.includes(value);
+}
+
+function isNodesAction(value: unknown): value is NodesAction {
+  return NODES_ACTIONS.includes(value);
+}
+
+function isIds(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === 'string');
 }
 
 function isLevels(value: unknown): value is LevelsChoice {

@@ -99,6 +99,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   an orange label: `← %m as %s at line 12`. Its color is
   `mlirPassLens.modifiedLabel`
   ([#56](https://github.com/omernazir-10xe/mlir-pass-lens/issues/56)).
+- Ctrl+click (Cmd+click on macOS) in the graph marks several nodes. The
+  right-click menu of a marked one hides, pins or unpins them all in one step:
+  _Hide 3 Nodes_
+  ([#74](https://github.com/omernazir-10xe/mlir-pass-lens/issues/74)).
 
 ### Changed
 

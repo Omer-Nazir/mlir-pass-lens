@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GraphNode } from '../../src/core/graph/graphModel';
-import { menuEntries, viewEntries } from '../../src/webview/nodeActions';
+import { markedEntries, menuEntries, viewEntries } from '../../src/webview/nodeActions';
 
 const NODE: GraphNode = {
   id: 'op:4',
@@ -48,6 +48,26 @@ describe('node actions', () => {
       kind: 'action',
       label: 'Unpin',
       message: { type: 'act', id: 'op:4', action: 'unpin' },
+    });
+  });
+
+  it('offers to hide and pin several marked nodes, with how many each changes', () => {
+    const on = (...nodes: Partial<GraphNode>[]) =>
+      markedEntries(nodes.map((n, i) => ({ ...NODE, id: `op:${i}`, ...n })));
+    const names = (...nodes: Partial<GraphNode>[]) => on(...nodes).map((e) => e.label);
+    expect(names({}, {}, {})).toEqual(['Hide 3 Nodes', 'Pin 3 Nodes']);
+    expect(names({ pinned: true }, { pinned: true })).toEqual(['Hide 2 Nodes', 'Unpin 2 Nodes']);
+    // The focus can be pinned, not hidden.
+    expect(names({ focus: true }, {})).toEqual(['Hide 1 Node', 'Pin 2 Nodes']);
+    expect(names({ pinned: true }, {}, {})).toEqual([
+      'Hide 3 Nodes',
+      'Pin 2 Nodes',
+      'Unpin 1 Node',
+    ]);
+    expect(on({ focus: true }, {}, {})[0]).toEqual({
+      kind: 'action',
+      label: 'Hide 2 Nodes',
+      message: { type: 'actOnAll', ids: ['op:1', 'op:2'], action: 'hide' },
     });
   });
 

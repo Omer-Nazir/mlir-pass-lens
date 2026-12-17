@@ -2,6 +2,7 @@ import type {
   FromWebview,
   LevelsChoice,
   NodeAction,
+  NodesAction,
   ViewAction,
 } from '../core/graph/graphMessages';
 import type { GraphNode } from '../core/graph/graphModel';
@@ -79,6 +80,40 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   entries.push(...subRegionEntries(node));
   if (node.focus) entries.push(viewEntry('Unfocus', 'unfocus'));
   return entries;
+}
+
+/**
+ * The menu of several marked nodes: what applies to all of them, each with the
+ * number of nodes it would change. The focus can't be hidden.
+ */
+export function markedEntries(marked: readonly GraphNode[]): MenuEntry[] {
+  const entry = (verb: string, action: NodesAction, nodes: readonly GraphNode[]): MenuEntry[] =>
+    nodes.length === 0
+      ? []
+      : [
+          {
+            kind: 'action',
+            label: `${verb} ${nodes.length} ${nodes.length === 1 ? 'Node' : 'Nodes'}`,
+            message: { type: 'actOnAll', ids: nodes.map((n) => n.id), action },
+          },
+        ];
+  return [
+    ...entry(
+      'Hide',
+      'hide',
+      marked.filter((n) => !n.focus),
+    ),
+    ...entry(
+      'Pin',
+      'pin',
+      marked.filter((n) => !n.pinned),
+    ),
+    ...entry(
+      'Unpin',
+      'unpin',
+      marked.filter((n) => n.pinned),
+    ),
+  ];
 }
 
 const SUB_REGIONS: [SubRegionWay, string, NodeAction][] = [

@@ -783,6 +783,20 @@ export async function run(): Promise<void> {
   assert.equal(marked().state, stateBefore, 'nothing to undo');
   await api.navigation.probe(marked(), { id: keyOf('%2 = '), direct: false });
   assert.equal(marked().selection, undefined, 'back to the focus');
+  // An action on several nodes from the graph is one change: one undo takes it back.
+  const updates: unknown[] = [];
+  const listening = api.navigation.onDidUpdateView((view) => updates.push(view));
+  const several = ['%1 = ', '%2 = ', '%3 = '].map(keyOf);
+  await api.navigation.nodesCommand(marked(), several, 'hide');
+  assert.equal(marked().state.hidden.size, 2, 'both hidden, the focus not');
+  assert.equal(updates.length, 1, 'drawn once');
+  await api.navigation.stepHistory(marked(), 'undo');
+  assert.equal(marked().state.hidden.size, 0, 'both back');
+  await api.navigation.nodesCommand(marked(), several, 'pin');
+  assert.equal(marked().state.pinned.size, 3);
+  await api.navigation.nodesCommand(marked(), several, 'unpin');
+  assert.equal(marked().state.pinned.size, 0);
+  listening.dispose();
   // A trace wins over the probe made before it, and dulls what is off it.
   await click(await markingHover('%1 = '), 'Probe');
   await click(await markingHover('%1 = '), 'Trace');
