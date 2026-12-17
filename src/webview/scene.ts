@@ -1,13 +1,9 @@
-import type {
-  ContextBox,
-  EdgeKind,
-  GraphEdge,
-  GraphModel,
-  GraphNode,
-} from '../core/graph/graphModel';
+import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
 import { trunkKind } from './branches';
 import { CAPTION_PAD, CAPTION_SCALE } from './cells';
 import type { Detour } from './detours';
+import { aboutMemref } from './aboutMemref';
+import { lineName, type LineRef } from './pickedLine';
 import type {
   BoundName,
   Box,
@@ -119,6 +115,7 @@ export function drawScene(
   );
   const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
   const edges = document.createElementNS(SVG_NS, 'g');
+  const hits = document.createElementNS(SVG_NS, 'g');
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
@@ -127,7 +124,9 @@ export function drawScene(
     // What it shares with others is drawn once, as a trunk.
     const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
-      if (part.length >= 2) edges.append(edgePath(edge, index, part, kind, arrow));
+      if (part.length < 2) return;
+      edges.append(edgePath(edge, index, part, kind, arrow));
+      hits.append(hitPath(part, { edge: index }));
     };
     const arrow = !edge.open && !through.has(edge.target);
     if (edge.leaves === undefined) line(own, edge.kind, arrow);
@@ -143,17 +142,20 @@ export function drawScene(
     const edge = layout.edges[fork.edge]!;
     const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
     edges.append(edgePath(edge, fork.edge, points, edge.kind, true));
+    hits.append(hitPath(points, { edge: fork.edge }));
   }
-  for (const { points, edges: of } of layout.trunks) {
+  layout.trunks.forEach(({ points, edges: of }, trunk) => {
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', pathOf(points));
+    path.dataset['line'] = lineName({ trunk });
+    hits.append(hitPath(points, { trunk }));
     path.setAttribute(
       'class',
       `edge edge-${trunkKind(of.map((i) => kindBefore(layout.edges[i]!)))}`,
     );
     path.dataset['edges'] = of.join(' ');
     edges.append(path);
-  }
+  });
   for (const detour of layout.detours) edges.append(...drawDetour(detour));
   for (const { at, modified, edges: of } of layout.dots)
     edges.append(junctionDot(at, of, modified));
@@ -178,7 +180,20 @@ export function drawScene(
     const bounds = layout.bounds.filter((b) => b.box === id);
     nodes.append(...stripNames(names, bounds, box, stripOf(owner, metrics), metrics, byId));
   }
-  layer.replaceChildren(regions, edges, heads, nodes);
+  // Under the lines, which keep their own pointer (a memref's says what changed it).
+  layer.replaceChildren(regions, hits, edges, heads, nodes);
+}
+
+/**
+ * A wide, unseen copy of a line: lines are thin, so a double-click a few
+ * pixels off one still finds it.
+ */
+function hitPath(points: Point[], line: LineRef): SVGPathElement {
+  const hit = document.createElementNS(SVG_NS, 'path');
+  hit.setAttribute('d', pathOf(points));
+  hit.setAttribute('class', 'edge-hit');
+  hit.dataset['line'] = lineName(line);
+  return hit;
 }
 
 /** How many boxes enclose a node, given the box around each. */
@@ -550,6 +565,7 @@ function edgePath(
   path.dataset['target'] = edge.target;
   path.setAttribute('d', pathOf(part));
   path.setAttribute('class', `edge edge-${kind}`);
+  path.dataset['line'] = lineName({ edge: index });
   const about = aboutMemref(edge);
   if (about !== undefined) {
     const title = document.createElementNS(SVG_NS, 'title');
@@ -565,15 +581,6 @@ function edgePath(
 export function arrowOf(kind: string, linked: boolean): string {
   if (kind === 'memory') return 'url(#arrow-modified)';
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
-}
-
-/** What the pointer on a memref's line says, where the line alone doesn't. */
-function aboutMemref({ kind, value, as }: GraphEdge): string | undefined {
-  if (kind === 'memory')
-    return as === undefined ? `${value}, modified` : `${value}, modified as ${as}`;
-  if (kind === 'leave') return `${value}, modified in the region`;
-  if (kind === 'next') return `${value}, as this iteration leaves it for the next`;
-  return undefined;
 }
 
 /** How far outside a node the middle of its group's outline is, and where the outline ends. */

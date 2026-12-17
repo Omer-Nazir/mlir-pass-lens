@@ -131,6 +131,13 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   label, as many as fit, then `+N`; its tooltip lists them all. Only you
   write tags, and the view keeps them like pins
   ([#78](https://github.com/omernazir-10xe/mlir-pass-lens/issues/78)).
+- Double-click a line in the graph to see what it links: the line and the
+  nodes at its ends stand out, the rest fades, and a box at the pointer names
+  the producer, the value and each consumer. On a line that splits, the
+  shared part names every consumer and a branch only its own. A click on
+  empty space or Escape closes it; a click on a line no longer counts as
+  empty space
+  ([#88](https://github.com/omernazir-10xe/mlir-pass-lens/issues/88)).
 
 ### Changed
 

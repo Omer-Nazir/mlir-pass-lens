@@ -163,7 +163,8 @@ In the graph:
   and its direct consumers orange, in the navigation view too. The focus keeps a
   green outline. It stays probed while you click other nodes.
 - Click empty space to clear the probe, which also clears a trace. Empty space
-  in the probed op's own box does nothing, so you can look around in it.
+  in the probed op's own box does nothing, so you can look around in it. While a
+  line's box is open, the click only closes the box.
 - Double-click the focus to see only its direct producers and consumers, and
   again for all of them.
 - Middle-click a node to make it the focus.
@@ -171,6 +172,14 @@ In the graph:
 - Each result of an op leaves it as one line, which branches to its uses: a dot
   shows where. An op with several results has a line for each one used, with its
   name beside it (`%r#0`, `%r#1`).
+- Double-click a line to see what it links: it and the nodes at its two ends
+  stand out, everything else fades, and a box at the pointer names the
+  producer, the value and the consumer. A line into an open region names the
+  argument, the op inside or the loop's `start`, `step` or `end` it ends at.
+  On a line that splits, the part before the dot names every consumer, and a
+  branch only its own. The box stays until you click empty space, press Escape
+  or double-click another line; nothing else changes. A plain click on a line
+  does nothing.
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
