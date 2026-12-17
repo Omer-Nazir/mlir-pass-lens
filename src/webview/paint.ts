@@ -48,13 +48,14 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     section.querySelector<SVGRectElement>('.tint')?.style.setProperty('fill', background);
   }
   const fadedEdges = new Set<number>();
-  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
+  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge[data-index]')) {
     const faded = off(edge.dataset['source']) || off(edge.dataset['target']);
     if (faded) fadedEdges.add(Number(edge.dataset['index']));
     edge.classList.toggle('faded', faded);
   }
-  // A junction and its value's name light up, or fade, with their edges.
-  for (const part of layer.querySelectorAll<SVGElement>('.junction, .junction-name, .detour')) {
+  // What edges share lights up with any of them, and fades with all: a junction, its value's
+  // name, the line down to it.
+  for (const part of layer.querySelectorAll<SVGElement>('[data-edges]')) {
     const indices = (part.dataset['edges'] ?? '').split(' ').map(Number);
     part.classList.toggle(
       'linked',
@@ -65,7 +66,7 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
       indices.every((i) => fadedEdges.has(i)),
     );
   }
-  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge')) {
+  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge[data-index]')) {
     const index = Number(edge.dataset['index']);
     const linked = hood.edges.has(index) && !fadedEdges.has(index);
     edge.classList.toggle('linked', linked);

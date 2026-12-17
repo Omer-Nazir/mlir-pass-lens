@@ -127,7 +127,7 @@ export function stripOf(
   return { header: headerSize(node, metrics).height, strip: stripHeight(metrics) };
 }
 
-/** The room a junction's value name takes beside its line. */
+/** The room a value's name takes beside its line. */
 export function junctionNameSize(
   name: string,
   metrics: Metrics,

@@ -1,15 +1,7 @@
 import type { EdgeKind, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
+import { trunkKind } from './branches';
 import type { Detour } from './detours';
-import type {
-  BoundName,
-  Box,
-  Junction,
-  Layout,
-  Point,
-  RegionFrame,
-  Section,
-  StripName,
-} from './layout';
+import type { BoundName, Box, Layout, Point, RegionFrame, Section, StripName } from './layout';
 import {
   CHEVRON,
   chevronRoom,
@@ -100,7 +92,10 @@ export function drawScene(
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
     const atOutline = grouped.has(edge.target) && edge.kind !== 'exit' && !edge.bound && !edge.open;
     const points = atOutline ? toOutline(edge.points) : edge.points;
+    // What it shares with others is drawn once, as a trunk.
+    const own = points.slice(edge.branch);
     const line = (part: Point[], kind: EdgeKind, arrow: boolean): void => {
+      if (part.length < 2) return;
       const path = document.createElementNS(SVG_NS, 'path');
       path.dataset['index'] = String(index);
       path.dataset['source'] = edge.source;
@@ -118,19 +113,26 @@ export function drawScene(
       edges.append(path);
     };
     const arrow = !edge.open && !through.has(edge.target);
-    if (edge.leaves === undefined) line(points, edge.kind, arrow);
+    if (edge.leaves === undefined) line(own, edge.kind, arrow);
     else {
       // Past a region's ops: an ordinary line until it has the changes made there.
-      line(points.slice(0, edge.leaves + 1), 'use', false);
-      line(points.slice(edge.leaves), edge.kind, arrow);
+      const leaves = Math.max(0, edge.leaves - edge.branch);
+      line(own.slice(0, leaves + 1), 'use', false);
+      line(own.slice(leaves), edge.kind, arrow);
     }
   });
+  for (const { points, edges: of } of layout.trunks) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', pathOf(points));
+    path.setAttribute('class', `edge edge-${trunkKind(of.map((i) => layout.edges[i]!.kind))}`);
+    path.dataset['edges'] = of.join(' ');
+    edges.append(path);
+  }
   for (const detour of layout.detours) edges.append(...drawDetour(detour));
   for (const { at, modified, edges: of } of layout.dots)
     edges.append(junctionDot(at, of, modified));
   for (const { box, text: content, edges: of } of layout.labels)
     edges.append(edgeName(box.x + NAME_GAP, box.y + box.height / 2, content, of));
-  for (const junction of layout.junctions) edges.append(...drawJunction(junction));
   for (const join of layout.joins) if (join.at) edges.append(junctionDot(join.at, join.edges));
   const loopVariables = new Set(layout.joins.map((join) => join.variable));
   const nodes = document.createElementNS(SVG_NS, 'g');
@@ -252,18 +254,6 @@ function drawSection(
 
 /** A junction's dot is this wide; it sits over its edges. */
 const JUNCTION_RADIUS = 3.5;
-
-/**
- * Where a value a terminator passes two ways splits: a dot, and the value's
- * name beside the one line from the terminator to it, where the layout kept
- * room for it. Both are coloured with their edges.
- */
-function drawJunction(junction: Junction): SVGElement[] {
-  const dot = junctionDot(junction.at, junction.edges);
-  const at = junction.name;
-  if (!at) return [dot];
-  return [dot, edgeName(at.x + NAME_GAP, at.y + at.height / 2, junction.operand, junction.edges)];
-}
 
 /** A dot where edges part, or join into a loop's variable; coloured with them. */
 function junctionDot(at: Point, edges: readonly number[], modified = false): SVGCircleElement {

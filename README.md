@@ -124,6 +124,8 @@ flag does.
   Without the navigation view beside it, the node's code shows below the
   graph, colored as the editor colors MLIR when an MLIR language extension
   (such as LLVM's) is installed.
+- One line leaves an op for each of its results, named if it has several, and
+  branches to its uses at dots.
 - Click › on an op to open its region inside the graph.
   An open `scf.for` shows how its start, step and end set the loop variable;
   click one to select the value it is set to.

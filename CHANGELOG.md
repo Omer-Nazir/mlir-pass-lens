@@ -179,6 +179,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
 - The breadcrumbs of a pass's IR start with the dump it is from
   ([#79](https://github.com/omernazir-10xe/mlir-pass-lens/issues/79)).
+- In the graph, one line leaves an op for each of its results, with the
+  result's name (`%r#0`, `%r#1`) when it has several. A value used more than once
+  branches off that line, with a dot where it parts. Before, each use had a line
+  of its own from the op
+  ([#67](https://github.com/omernazir-10xe/mlir-pass-lens/issues/67)).
 
 ### Fixed
 
