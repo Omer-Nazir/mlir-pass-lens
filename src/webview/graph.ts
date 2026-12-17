@@ -20,6 +20,8 @@ import { clickKind, Marks } from './marks';
 import { type CenterOn, markedEntries, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
+import { LineBox } from './lineBox';
+import { lineDetails } from './lineDetails';
 import { paintLine } from './paintLine';
 import { type LineRef, lineOfName, type PickedLine, pickLine } from './pickedLine';
 import { PanZoom } from './panZoom';
@@ -69,6 +71,7 @@ const status = document.createElement('div');
 status.id = 'status';
 document.body.append(svg, status);
 const tooltip = new Tooltip(document.body);
+const lineBox = new LineBox(document.body);
 const guard = new SizeGuard(
   document.body,
   (nodes) => {
@@ -156,7 +159,7 @@ document.addEventListener('dblclick', (e) => {
   const onLine = lineTapped;
   lineTapped = undefined;
   if (onLine && Math.hypot(e.clientX - onLine.x, e.clientY - onLine.y) <= DOUBLE_CLICK_SLOP)
-    return pick(onLine.line);
+    return pick(onLine.line, e.clientX, e.clientY);
   const tap = tapped;
   tapped = undefined;
   if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
@@ -203,17 +206,21 @@ function paintAs(kind: ThemeKind, withLine = true): void {
   paintLine(layer, withLine ? picked : undefined);
 }
 
-/** Shows what a line links. The view, its focus, selection and trace stay as they are. */
-function pick(line: LineRef): void {
+/** Shows what a line links, in a box at the pointer. The view, its focus, selection and trace stay as they are. */
+function pick(line: LineRef, x: number, y: number): void {
   if (!shown) return;
   picked = pickLine(shown.layout, line);
   paintAs(theme());
+  if (!picked) return lineBox.hide();
+  tooltip.hide();
+  lineBox.show(lineDetails(shown.model, shown.layout, picked.edges), x, y);
 }
 
-/** Back to the colours of the selection. */
+/** Closes a line's box: back to the colours of the selection. */
 function unpick(): void {
   if (!picked) return;
   picked = undefined;
+  lineBox.hide();
   paintAs(theme());
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
@@ -466,6 +473,7 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     // What was drawn no longer matches the view: show the warning instead.
     latest++;
     picked = undefined;
+    lineBox.hide();
     shown = undefined;
     layer.replaceChildren();
     marks.clear();

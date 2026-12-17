@@ -63,11 +63,13 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .detour { pointer-events: none; }
 #graph .arrow-head.modified { fill: var(--vscode-mlirPassLens-modifiedLine); }
 #graph .edge-hit { fill: none; stroke: transparent; stroke-width: 12px; vector-effect: non-scaling-stroke; pointer-events: stroke; }
-#tooltip { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
+#tooltip, #line-box { display: none; position: fixed; z-index: 1; max-width: min(80vw, 900px); padding: 4px 8px; pointer-events: none;
   background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
   border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 3px;
   font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size);
   white-space: pre-wrap; overflow-wrap: anywhere; }
+#line-box .value, #line-box .note { color: var(--vscode-descriptionForeground); }
+#line-box .note { font-style: italic; }
 #graph .region-toggle { cursor: pointer; }
 #graph .toggle-hit { fill: transparent; stroke: none; }
 #graph .chevron { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
