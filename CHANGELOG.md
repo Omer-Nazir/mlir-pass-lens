@@ -158,6 +158,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Changed
 
+- A node marked with Ctrl+click in the graph gets a solid outline against its
+  border, rounded at the corners as the box is, in place of a dashed one a few
+  pixels away; so do a marked argument in a region's strip and a loop's start,
+  step and end. An exported image shows the marks too
+  ([#119](https://github.com/omernazir-10xe/mlir-pass-lens/issues/119)).
 - In the graph, only the values a loop carries to its next iteration are
   dashed, and they end in an arrowhead where they meet the argument's line.
   Operands into a region's arguments and values leaving a region as results

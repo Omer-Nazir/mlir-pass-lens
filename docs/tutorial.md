@@ -223,8 +223,8 @@ In the graph:
   hover the node to read them all. _Edit Tags…_ changes them, and leaves the
   node without any when you clear the text. The view keeps them over a window
   reload, like pins, and undo takes a change back.
-- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a dashed
-  outline; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
+- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a solid
+  outline against their border, in an exported image too; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
   _Unpin_ them all in one step, which one undo takes back. The focus can't be
   hidden, so it is skipped. A plain click clears the marks.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, adds
