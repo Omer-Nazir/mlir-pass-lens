@@ -47,6 +47,30 @@ export function firstView(
   return centreOn({ x: 0, y: 0, scale: 1 }, focus, window);
 }
 
+/**
+ * Center on Graph: all of the graph where nodes still show; otherwise its top at
+ * natural size, with `start`, its first node, in the middle as far as the graph reaches.
+ */
+export function wholeView(content: Size, window: Size, start: { x: number } | undefined): View {
+  const fit = fitView(content, window);
+  if (fit.scale >= MIN_FIT_SCALE) return fit;
+  const left = window.width - MARGIN - content.width;
+  const x =
+    left >= MARGIN
+      ? (window.width - content.width) / 2
+      : Math.min(Math.max(window.width / 2 - (start?.x ?? 0), left), MARGIN);
+  return { x, y: MARGIN, scale: 1 };
+}
+
+/** The middle of the topmost box, the first of those as high. */
+export function topmost(
+  boxes: Iterable<{ x: number; y: number; width: number; height: number }>,
+): { x: number; y: number } | undefined {
+  let top: { x: number; y: number; width: number; height: number } | undefined;
+  for (const box of boxes) if (!top || box.y < top.y) top = box;
+  return top && { x: top.x + top.width / 2, y: top.y + top.height / 2 };
+}
+
 /** Zooms by `factor`, keeping the content point under `at` (a screen point) in place. */
 export function zoomAt(view: View, factor: number, at: { x: number; y: number }): View {
   const scale = clamp(view.scale * factor);

@@ -4,10 +4,12 @@ import * as vscode from 'vscode';
 import { availableModes, type GroupingMode } from '../../core/passes/passTree';
 import { filterTerms } from '../../core/passes/passFilter';
 import { setContext } from '../contextKeys';
-import { type RecentDump, RecentDumps } from '../recentDumps';
+import type { Navigation } from '../nav/navigation';
+import type { RecentDumps } from '../recentDumps';
 import { readSetting, updateSetting } from '../settings';
-import { DUMP_SCHEME } from '../dumpDocuments';
-import { errorText, type Session } from '../session';
+import { DUMP_SCHEME, isFromSource } from '../dumpDocuments';
+import { errorText, exists, type OpenSource, type Session, type SourcePath } from '../session';
+import { sourceFolder } from '../sourceName';
 import { registerPassListCommands } from './passListCommands';
 import { PassListDecorations, PassListProvider, type PassListElement } from './passListProvider';
 
@@ -29,6 +31,7 @@ export class PassListView implements vscode.Disposable {
     private readonly session: Session,
     private readonly extensionUri: vscode.Uri,
     private readonly recent: RecentDumps,
+    private readonly navigation: Navigation,
   ) {
     this.provider = new PassListProvider(session);
     this.view = vscode.window.createTreeView('mlirPassLens.passList', {
@@ -38,6 +41,8 @@ export class PassListView implements vscode.Disposable {
     this.readSettings();
     this.disposables.push(
       this.view,
+      this.view.onDidExpandElement(({ element }) => this.provider.expanded(element, true)),
+      this.view.onDidCollapseElement(({ element }) => this.provider.expanded(element, false)),
       session.onDidChange(() => this.update()),
       vscode.window.tabGroups.onDidChangeTabs(() => updateEditorContext()),
       vscode.window.onDidChangeActiveTextEditor(() => updateEditorContext()),
@@ -57,7 +62,9 @@ export class PassListView implements vscode.Disposable {
     );
     this.update();
     updateEditorContext();
-    session.restored = this.restoreLastOpen();
+    session.listed = () => this.listed();
+    // Whatever was open when this workspace's window last closed.
+    session.restore(recent.lastOpen());
   }
 
   get treeView(): vscode.TreeView<PassListElement> {
@@ -72,14 +79,32 @@ export class PassListView implements vscode.Disposable {
 
   private update(): void {
     this.provider.refresh();
+    const { sources } = this.session;
     const parts: string[] = [];
-    if (this.session.phases) parts.push(`${this.session.phases.profile.name} profile`);
+    const profiles = new Set(sources.flatMap((s) => (s.phases ? [s.phases.profile.name] : [])));
+    if (profiles.size > 0) parts.push(`${[...profiles].join(', ')} profile`);
     if (this.filterText) parts.push(`filter: ${this.filterText}`);
     if (this.provider.hiddenCount > 0) parts.push(`${this.provider.hiddenCount} unchanged hidden`);
     this.view.description = parts.join(' · ');
-    void setContext('mlirPassLens.loaded', this.session.source !== undefined);
+    void setContext('mlirPassLens.loaded', sources.length > 0);
+    void setContext('mlirPassLens.severalLoaded', sources.length > 1);
     void setContext('mlirPassLens.filterActive', this.filterText !== '');
     void setContext('mlirPassLens.showUnchanged', this.provider.showUnchanged);
+  }
+
+  /** Settles when VS Code has taken the rows of the last change, or the list is hidden. */
+  private async listed(): Promise<void> {
+    if (!this.view.visible) return;
+    const listeners: vscode.Disposable[] = [];
+    await new Promise<void>((resolve) => {
+      listeners.push(
+        this.provider.onDidList(resolve),
+        this.view.onDidChangeVisibility(() => resolve()),
+      );
+    });
+    for (const listener of listeners) listener.dispose();
+    // The rows' items are made right after they are asked for.
+    await new Promise((resolve) => setImmediate(resolve));
   }
 
   private registerCommands(): vscode.Disposable[] {
@@ -91,8 +116,14 @@ export class PassListView implements vscode.Disposable {
       command('mlirPassLens.openAsDumpFile', (arg?: unknown) =>
         this.openFile(uriOf(arg) ?? activeFile()),
       ),
-      command('mlirPassLens.reload', () => this.reload()),
-      command('mlirPassLens.closeDump', () => this.closeDump()),
+      command('mlirPassLens.reload', async (row?: PassListElement) => {
+        const open = await this.pickSource('Reload', row);
+        if (open) await this.reload(open);
+      }),
+      command('mlirPassLens.closeDump', async (row?: PassListElement) => {
+        const open = await this.pickSource('Close Dump', row);
+        if (open) await this.closeDump(open);
+      }),
       command('mlirPassLens.filter', () => this.editFilter()),
       command('mlirPassLens.clearFilter', () => this.setFilter('')),
       command('mlirPassLens.groupBy', () => this.pickGrouping()),
@@ -116,7 +147,7 @@ export class PassListView implements vscode.Disposable {
       void vscode.window.showErrorMessage('Only files on disk can be opened as dumps.');
       return;
     }
-    if (await this.session.loadFile(target.fsPath)) this.setFilter('');
+    await this.openSource({ kind: 'file', path: target.fsPath });
   }
 
   private async openFolder(uri: vscode.Uri | undefined): Promise<void> {
@@ -129,17 +160,39 @@ export class PassListView implements vscode.Disposable {
       void vscode.window.showErrorMessage(`Could not read ${target.fsPath}: ${errorText(error)}`);
       return;
     }
-    if (await this.session.loadFolder(target.fsPath)) this.setFilter('');
+    await this.openSource({ kind: 'folder', path: target.fsPath });
   }
 
-  /** Reopens the dump that was open when this workspace's window last closed, if it still exists. */
-  private async restoreLastOpen(): Promise<void> {
-    const last = this.recent.lastOpen();
-    if (!last || this.session.source || !(await exists(last.path))) return;
-    await this.session.restore(last, last.load);
+  private async openSource(path: SourcePath): Promise<void> {
+    const open = await this.session.open(path);
+    if (!open) return;
+    if (this.session.sources.length === 1) {
+      this.setFilter('');
+      return;
+    }
+    // It may be listed below all the passes of another.
+    const header = this.provider.headerOf(open);
+    if (header && this.view.visible)
+      await this.view.reveal(header, { select: false, focus: false });
   }
 
-  private async openRecentDump(dump: RecentDump): Promise<void> {
+  /** The source a command acts on: its row's, the only one, or the one the user picks. */
+  private async pickSource(
+    title: string,
+    row: PassListElement | undefined,
+  ): Promise<OpenSource | undefined> {
+    const { sources } = this.session;
+    if (sources.length <= 1) return sources[0];
+    if (row) return this.provider.sourceOf(row);
+    const items = sources.map((open) => ({
+      label: basename(open.source.path),
+      description: sourceFolder(this.session, open),
+      open,
+    }));
+    return (await vscode.window.showQuickPick(items, { title }))?.open;
+  }
+
+  private async openRecentDump(dump: SourcePath): Promise<void> {
     const uri = vscode.Uri.file(dump.path);
     await (dump.kind === 'file' ? this.openFile(uri) : this.openFolder(uri));
   }
@@ -150,7 +203,7 @@ export class PassListView implements vscode.Disposable {
       iconPath: new vscode.ThemeIcon('close'),
       tooltip: 'Remove from Recent',
     };
-    const toItem = (dump: RecentDump) => ({
+    const toItem = (dump: SourcePath) => ({
       label: basename(dump.path),
       description: dirname(dump.path),
       iconPath: new vscode.ThemeIcon(dump.kind === 'file' ? 'file' : 'folder'),
@@ -187,28 +240,39 @@ export class PassListView implements vscode.Disposable {
     pick.show();
   }
 
-  /** Unloads the dump and closes the tabs showing its dumps, which would only say it is gone. */
-  private async closeDump(): Promise<void> {
-    const isDump = (uri: vscode.Uri) => uri.scheme === DUMP_SCHEME;
+  /**
+   * Unloads a source and closes the tabs showing its dumps, which would only
+   * say it is gone, and the navigation views made from them.
+   */
+  private async closeDump(open: OpenSource): Promise<void> {
+    // With the last one, tabs left from sources that changed before a window reload go too.
+    const isLast = this.session.sources.length === 1 && !this.session.restoring;
+    const isShown = (uri: vscode.Uri | undefined): boolean =>
+      uri?.scheme === DUMP_SCHEME && (isLast || isFromSource(open, uri));
     const tabs = vscode.window.tabGroups.all
       .flatMap((g) => g.tabs)
-      .filter(
-        ({ input }) =>
-          (input instanceof vscode.TabInputText && isDump(input.uri)) ||
-          (input instanceof vscode.TabInputTextDiff &&
-            (isDump(input.original) || isDump(input.modified))),
-      );
+      .filter(({ input }) => {
+        if (input instanceof vscode.TabInputText)
+          return isShown(input.uri) || isShown(this.navigation.sourceOf(input.uri));
+        if (input instanceof vscode.TabInputTextDiff)
+          return isShown(input.original) || isShown(input.modified);
+        return false;
+      });
     if (tabs.length > 0) await vscode.window.tabGroups.close(tabs);
-    this.session.close();
-    this.setFilter('');
+    this.session.close(open);
+    if (this.session.sources.length === 0) this.setFilter('');
   }
 
-  /** Re-reads the source, keeping the filter and, where it still exists, the selection. */
-  private async reload(): Promise<void> {
-    const selected = this.view.selection[0];
-    const selectedIndex = selected?.kind === 'entry' ? selected.entry.primary.index : undefined;
-    if (!(await this.session.reload()) || selectedIndex === undefined) return;
-    const node = this.provider.findEntry(selectedIndex);
+  /** Re-reads a source, keeping the filter and, where it still exists, the selection. */
+  private async reload(open: OpenSource): Promise<void> {
+    const [selected] = this.view.selection;
+    const selectedIndex =
+      selected?.kind === 'entry' && this.provider.sourceOf(selected) === open
+        ? selected.entry.primary.index
+        : undefined;
+    const reloaded = await this.session.reload(open);
+    if (!reloaded || selectedIndex === undefined) return;
+    const node = this.provider.findEntry(reloaded, selectedIndex);
     if (node) await this.view.reveal(node, { select: true, focus: false });
   }
 
@@ -230,7 +294,7 @@ export class PassListView implements vscode.Disposable {
   }
 
   private async pickGrouping(): Promise<void> {
-    const modes = availableModes(this.session.phases !== undefined);
+    const modes = availableModes(this.provider.hasPhases());
     const current = this.provider.effectiveMode();
     const choice = await vscode.window.showQuickPick(
       modes.map((mode) => ({
@@ -284,16 +348,6 @@ function isGroupingMode(value: string): value is GroupingMode {
  */
 function uriOf(arg: unknown): vscode.Uri | undefined {
   return arg instanceof vscode.Uri ? arg : undefined;
-}
-
-async function exists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    // Gone or unreadable: either way it can't be opened.
-    return false;
-  }
 }
 
 async function pick(options: vscode.OpenDialogOptions): Promise<vscode.Uri | undefined> {

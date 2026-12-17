@@ -1,5 +1,5 @@
 import type { FromWebview } from '../core/graph/graphMessages';
-import type { MenuEntry } from './nodeActions';
+import type { CenterOn, MenuEntry } from './nodeActions';
 
 /** A node's menu at the pointer, in the editor menu's colours; any choice or outside click closes it. */
 export class NodeMenu {
@@ -7,7 +7,7 @@ export class NodeMenu {
 
   constructor(
     parent: HTMLElement,
-    private readonly choose: (message: FromWebview) => void,
+    private readonly choose: (message: FromWebview | CenterOn) => void,
   ) {
     this.element.id = 'node-menu';
     this.element.setAttribute('role', 'menu');
@@ -58,7 +58,11 @@ export class NodeMenu {
     this.element.style.display = 'none';
   }
 
-  private button(label: string, message: FromWebview, className: string): HTMLButtonElement {
+  private button(
+    label: string,
+    message: FromWebview | CenterOn,
+    className: string,
+  ): HTMLButtonElement {
     const button = document.createElement('button');
     button.className = className;
     button.setAttribute('role', 'menuitem');

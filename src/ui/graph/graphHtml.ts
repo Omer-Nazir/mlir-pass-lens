@@ -44,6 +44,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .node, #graph .bound { cursor: pointer; }
 #graph.dragging .node, #graph.dragging .bound { cursor: grabbing; }
 #graph .label { fill: var(--vscode-editor-foreground); }
+#graph .context { cursor: inherit; }
+#graph .context .label { fill: var(--vscode-descriptionForeground); }
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
 #graph .selected .node-tint { stroke-width: 2; }
@@ -130,6 +132,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #code-panel.wrap .line { --hang: min(calc((var(--indent) + 4) * 1ch), 40vw); display: block; padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
 #code-panel .aliases { border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground)); color: var(--vscode-descriptionForeground); }
 #code-panel .more { padding: 0 12px 6px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
+/* Of the page, not of the drawn graph: an export leaves it out. */
+.marked .tint:not(.head-tint), .marked .arg-hit { outline: 2px dashed var(--vscode-focusBorder); outline-offset: 3px; }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status.error { color: var(--vscode-errorForeground); }
 `;

@@ -27,29 +27,29 @@ export interface Neighbourhood {
 
 /** What the colours of a navigation view and its graph are about. */
 export interface Selection {
-  /** The selected node, by node key: the focus until another is selected. */
+  /** The selected node, by node key: the probed one, else the focus. */
   id: string | undefined;
   /** For the focus: only its direct producers and consumers, as for any other node. */
   direct: boolean;
 }
 
 /**
- * The selection after a click on a node in the graph (or on empty space, which
- * selects the focus). On the focus while it is selected, it switches between
- * all its producers and consumers and only the direct ones.
+ * A double-click on a node in the graph: it is probed. On the focus, only its
+ * direct producers and consumers; again, all of them.
  */
-export function clicked(
-  selection: Selection,
-  id: string | undefined,
-  focus: string | undefined,
-): Selection {
-  if (id === undefined) return { id: focus, direct: false };
-  return { id, direct: id === focus && id === selection.id && !selection.direct };
+export function probed(selection: Selection, id: string, focus: string | undefined): Selection {
+  const again = id === selection.id && selection.direct;
+  return { id, direct: id === focus && !again };
+}
+
+/** Whether a node is probed, and not just the focus with everything as it comes. */
+export function isProbe(selection: Selection, focus: string | undefined): boolean {
+  return selection.id !== undefined && (selection.id !== focus || selection.direct);
 }
 
 /**
- * Select in the navigation view: the node, or the focus's direct producers and
- * consumers; on what is selected already, nothing but the focus again.
+ * Probe in the navigation view: the node, or the focus's direct producers and
+ * consumers; on what is probed already, nothing but the focus again.
  */
 export function toggled(
   selection: Selection | undefined,
@@ -95,17 +95,22 @@ export function directMarks(
  * node as the navigation view tints it: its producers, consumers and loop
  * nodes at their levels, or only those on the trace while there is one, else only
  * those in the group the focus is in, if it is in one. With any
- * other, or the focus's direct ones asked for, only the nodes its drawn edges
- * come from and go to. The edges are the selected node's own either way.
+ * other, or the focus's direct ones asked for, only the nodes its edges
+ * come from and go to. The edges are the selected node's own either way, as indices
+ * into `drawn`: an open region's operand is drawn only to what uses it inside.
  */
 export function neighbourhood(
   nodes: readonly Pick<GraphNode, 'id' | 'focus' | 'tint' | 'traced' | 'grouped' | 'parent'>[],
   edges: readonly EdgeEnds[],
   { id: selected, direct }: Selection,
+  drawn: readonly EdgeEnds[] = edges,
 ): Neighbourhood {
   const focus = nodes.find((n) => n.focus)?.id;
   if (selected === undefined) return { marks: new Map(), edges: new Set(), focus, path: undefined };
-  const own = directMarks(edges, selected);
+  const own = {
+    marks: directMarks(edges, selected).marks,
+    edges: directMarks(drawn, selected).edges,
+  };
   if (selected !== focus) return { ...own, focus, path: undefined };
   if (direct) return { ...own, focus: undefined, path: undefined };
   const traced = new Set(nodes.filter((n) => n.traced).map((n) => n.id));

@@ -8,6 +8,8 @@ import {
   MIN_SCALE,
   panBy,
   steadyNode,
+  topmost,
+  wholeView,
   zoomAt,
 } from '../../src/webview/viewport';
 
@@ -60,6 +62,43 @@ describe('viewport', () => {
   it('centres a content point in the window', () => {
     const view = centreOn({ x: 0, y: 0, scale: 2 }, { x: 50, y: 25 }, { width: 400, height: 300 });
     expect(view).toEqual({ x: 100, y: 100, scale: 2 });
+  });
+});
+
+describe('Center on Graph', () => {
+  const window = { width: 800, height: 600 };
+
+  it('fits the whole graph while its nodes show', () => {
+    for (const content of [
+      { width: 100, height: 50 },
+      { width: 5000, height: 3000 },
+    ])
+      expect(wholeView(content, window, { x: 5 })).toEqual(fitView(content, window));
+  });
+
+  it('goes to the top at natural size in a larger one, its first node in the middle', () => {
+    const content = { width: 190000, height: 30000 };
+    const view = wholeView(content, window, { x: 90000 });
+    expect(view).toEqual({ x: 400 - 90000, y: 16, scale: 1 });
+  });
+
+  it('shows no more empty space beside a larger one than its margin', () => {
+    const content = { width: 190000, height: 30000 };
+    expect(wholeView(content, window, { x: 20 }).x).toBe(16);
+    expect(wholeView(content, window, undefined).x).toBe(16);
+    expect(wholeView(content, window, { x: 189990 }).x).toBe(800 - 16 - 190000);
+    // Tall, but no wider than the window.
+    expect(wholeView({ width: 300, height: 30000 }, window, { x: 20 })).toEqual({
+      x: 250,
+      y: 16,
+      scale: 1,
+    });
+  });
+
+  it('starts at the topmost node, the first of those as high', () => {
+    const box = (x: number, y: number) => ({ x, y, width: 10, height: 4 });
+    expect(topmost([box(50, 30), box(20, 10), box(90, 10)])).toEqual({ x: 25, y: 12 });
+    expect(topmost([])).toBeUndefined();
   });
 });
 

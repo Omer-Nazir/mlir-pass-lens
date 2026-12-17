@@ -2,14 +2,21 @@ import type {
   FromWebview,
   LevelsChoice,
   NodeAction,
+  NodesAction,
   ViewAction,
 } from '../core/graph/graphMessages';
 import type { GraphNode } from '../core/graph/graphModel';
 import type { SubRegionWay } from '../core/nav/regions';
 
+/** Moves only the drawing in the window, so the page does it itself: no change to the view, nothing to undo. */
+export interface CenterOn {
+  type: 'center';
+  on: 'focus' | 'graph';
+}
+
 /** A menu entry: one action, or a row of level choices for one way. */
 export type MenuEntry =
-  | { kind: 'action'; label: string; message: FromWebview }
+  | { kind: 'action'; label: string; message: FromWebview | CenterOn }
   | { kind: 'levels'; label: string; choices: { label: string; message: FromWebview }[] };
 
 const LEVELS: [string, LevelsChoice][] = [
@@ -81,6 +88,40 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   return entries;
 }
 
+/**
+ * The menu of several marked nodes: what applies to all of them, each with the
+ * number of nodes it would change. The focus can't be hidden.
+ */
+export function markedEntries(marked: readonly GraphNode[]): MenuEntry[] {
+  const entry = (verb: string, action: NodesAction, nodes: readonly GraphNode[]): MenuEntry[] =>
+    nodes.length === 0
+      ? []
+      : [
+          {
+            kind: 'action',
+            label: `${verb} ${nodes.length} ${nodes.length === 1 ? 'Node' : 'Nodes'}`,
+            message: { type: 'actOnAll', ids: nodes.map((n) => n.id), action },
+          },
+        ];
+  return [
+    ...entry(
+      'Hide',
+      'hide',
+      marked.filter((n) => !n.focus),
+    ),
+    ...entry(
+      'Pin',
+      'pin',
+      marked.filter((n) => !n.pinned),
+    ),
+    ...entry(
+      'Unpin',
+      'unpin',
+      marked.filter((n) => n.pinned),
+    ),
+  ];
+}
+
 const SUB_REGIONS: [SubRegionWay, string, NodeAction][] = [
   ['collapse', 'Collapse Sub-Regions', 'collapseSubRegions'],
   ['collapseAll', 'Collapse All Sub-Regions', 'collapseAllSubRegions'],
@@ -113,8 +154,8 @@ function regionEntries(nodes: readonly GraphNode[]): MenuEntry[] {
 
 /**
  * The menu of the empty space around the nodes: what applies to all the regions
- * of the op whose box it is in, or outside every box to all of the graph's, and
- * then to the view.
+ * of the op whose box it is in, or outside every box to all of the graph's,
+ * then to the view, and where to move the drawing.
  */
 export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntry[] {
   const inBox = nodes.find((n) => n.id === box);
@@ -123,7 +164,13 @@ export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntr
   if (nodes.some((n) => n.focus))
     entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
   if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));
+  if (nodes.some((n) => n.focus)) entries.push(centerEntry('Center on Focus', 'focus'));
+  entries.push(centerEntry('Center on Graph', 'graph'));
   return entries;
+}
+
+function centerEntry(label: string, on: CenterOn['on']): MenuEntry {
+  return { kind: 'action', label, message: { type: 'center', on } };
 }
 
 function viewEntry(label: string, action: ViewAction): MenuEntry {

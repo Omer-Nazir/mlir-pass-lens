@@ -1,5 +1,6 @@
 import { open, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { runInTurns, type Steps } from '../steps';
 import { type Dump, INPUT_HEADER, scopePathKey } from './dump';
 import { isTopLevelModuleScope } from './header';
 import { fingerprintRanges } from './fingerprint';
@@ -23,13 +24,20 @@ export interface LoadedSource {
   byteSize: number | undefined;
 }
 
-export async function loadDumpFile(path: string): Promise<LoadedSource> {
-  const bytes = await readFile(path);
-  const index = indexSingleFile(bytes);
-  const dumps: Dump[] = index.dumps.map((raw, i) => {
+/** Loads a dump file; rejects once `signal` is aborted. */
+export async function loadDumpFile(path: string, signal?: AbortSignal): Promise<LoadedSource> {
+  const bytes = await readFile(path, { signal });
+  return { kind: 'file', path, ...(await runInTurns(splitFile(bytes), signal)) };
+}
+
+/** Splitting a large file takes seconds, so it is done in steps. */
+function* splitFile(bytes: Buffer): Steps<Omit<LoadedSource, 'kind' | 'path'>> {
+  const index = yield* indexSingleFile(bytes);
+  const dumps: Dump[] = [];
+  for (const [i, raw] of index.dumps.entries()) {
     const header = raw.header ?? INPUT_HEADER;
     const scopePath = header.scope ? [header.scope] : [];
-    return {
+    dumps.push({
       index: i,
       header,
       isInput: raw.header === undefined,
@@ -37,10 +45,11 @@ export async function loadDumpFile(path: string): Promise<LoadedSource> {
       scopeKey: scopePathKey(scopePath),
       numberPath: undefined,
       isContainer: false,
-      fingerprint: fingerprintRanges(bytes, raw.body),
+      fingerprint: yield* fingerprintRanges(bytes, raw.body),
       source: { kind: 'range', headerLine: raw.headerLine, body: raw.body },
-    };
-  });
+    });
+    yield;
+  }
   if (dumps.some((d) => d.header.scope)) shareTopLevelScope(dumps);
   else
     inferScopes(
@@ -49,8 +58,6 @@ export async function loadDumpFile(path: string): Promise<LoadedSource> {
       index.dumps.map((raw) => raw.body),
     );
   return {
-    kind: 'file',
-    path,
     dumps,
     log: index.log,
     interleaved: index.interleaved,
@@ -98,11 +105,14 @@ function inferScopes(bytes: Uint8Array, dumps: Dump[], bodies: readonly TextRang
   });
 }
 
-/** Loads a tree folder; undefined when the picked folder holds no tree. */
-export async function loadDumpFolder(picked: string): Promise<LoadedSource | undefined> {
+/** Loads a tree folder; undefined when the picked folder holds no tree. Rejects once `signal` is aborted. */
+export async function loadDumpFolder(
+  picked: string,
+  signal?: AbortSignal,
+): Promise<LoadedSource | undefined> {
   const root = await findTreeRoot(picked);
   if (root === undefined) return undefined;
-  const dumps: Dump[] = buildTreeDumps(await readTreeFiles(root)).map((t, i) => ({
+  const dumps: Dump[] = buildTreeDumps(await readTreeFiles(root, signal)).map((t, i) => ({
     index: i,
     header: t.header,
     isInput: false,

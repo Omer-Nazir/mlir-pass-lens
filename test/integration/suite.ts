@@ -1,5 +1,5 @@
 import * as assert from 'node:assert/strict';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import * as vscode from 'vscode';
@@ -7,7 +7,11 @@ import { graphModel } from '../../src/core/graph/graphModel';
 import { nodeKey } from '../../src/core/nav/dataflow';
 import { gapFolded } from '../../src/core/nav/foldState';
 import { visibleNodes } from '../../src/core/nav/navState';
+import { sourceAt } from '../../src/core/nav/render';
 import type { ExtensionApi } from '../../src/extension';
+import { RecentDumps } from '../../src/ui/recentDumps';
+import { type OpenSource, Session } from '../../src/ui/session';
+import type { PassListElement } from '../../src/ui/passList/passListProvider';
 
 const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -37,7 +41,7 @@ export async function run(): Promise<void> {
     'mlirPassLens.openDumpFile',
     vscode.Uri.file(join(fixtures, 'single/before-after.mlir')),
   );
-  const entries = api.session.entries;
+  const entries = api.session.sources[0]!.entries;
   assert.deepEqual(
     entries.map((e) => `#${e.order} ${e.primary.header.passArg}`),
     ['#0 input', '#1 canonicalize', '#2 cse', '#3 canonicalize'],
@@ -632,7 +636,7 @@ export async function run(): Promise<void> {
   const menuView = api.navigation.activeView()!;
   const negf = subf + 1;
   await rightClick('toggleSelect', negf);
-  assert.ok(menuView.selection, 'selected');
+  assert.ok(menuView.selection, 'probed');
   await rightClick('hide', negf);
   assert.equal(menuView.state.hidden.size, 1, 'hidden');
   await rightClick('undo', negf);
@@ -723,7 +727,7 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   await settle();
 
-  // Select colours an op's direct producers and consumers and moves nothing; a trace dulls the rest.
+  // Probe colours an op's direct producers and consumers and moves nothing; a trace dulls the rest.
   const chainEditor = await vscode.window.showTextDocument(source);
   chainEditor.selection = new vscode.Selection(5, 3, 5, 3); // %2
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
@@ -753,7 +757,7 @@ export async function run(): Promise<void> {
   const cursor = new vscode.Selection(lineOf('%3 = '), 4, lineOf('%3 = '), 4);
   marking.selection = cursor;
   const stateBefore = marked().state;
-  await click(await markingHover('%1 = '), 'Select');
+  await click(await markingHover('%1 = '), 'Probe');
   assert.equal(roleAt('%1 = '), 'selected');
   assert.equal(roleAt('%0 = '), 'producer');
   assert.equal(roleAt('%c = '), 'producer');
@@ -761,7 +765,7 @@ export async function run(): Promise<void> {
   assert.ok(marked().styles.outlined.has(lineOf('%2 = ')), 'the focus keeps an outline');
   assert.equal(marked().state, stateBefore, 'nothing to undo');
   assert.ok(marking.selection.isEqual(cursor), 'the cursor stays');
-  await click(await markingHover('%1 = '), 'Unselect');
+  await click(await markingHover('%1 = '), 'Clear Probe');
   assert.equal(marked().selection, undefined);
   assert.equal(roleAt('%3 = '), 'consumer');
   // Space: the op under the cursor, then not.
@@ -769,8 +773,35 @@ export async function run(): Promise<void> {
   assert.equal(roleAt('%3 = '), 'selected');
   await vscode.commands.executeCommand('mlirPassLens.toggleSelect');
   assert.equal(marked().selection, undefined);
-  // A trace wins over the selection made before it, and dulls what is off it.
-  await click(await markingHover('%1 = '), 'Select');
+  // A click in the graph goes to an op's line and changes no colours; a probe from it does.
+  const keyOf = (text: string) => {
+    const line = sourceAt(marked().rendered, lineOf(text))!;
+    return nodeKey(marked().lines.nodeLines.get(line)!);
+  };
+  await api.navigation.probe(marked(), { id: keyOf('%1 = '), direct: false });
+  assert.equal(roleAt('%1 = '), 'selected');
+  await api.navigation.revealNode(marked(), keyOf('%3 = '));
+  assert.equal(marking.selection.active.line, lineOf('%3 = '));
+  assert.equal(roleAt('%1 = '), 'selected', 'still probed');
+  assert.equal(marked().state, stateBefore, 'nothing to undo');
+  await api.navigation.probe(marked(), { id: keyOf('%2 = '), direct: false });
+  assert.equal(marked().selection, undefined, 'back to the focus');
+  // An action on several nodes from the graph is one change: one undo takes it back.
+  const updates: unknown[] = [];
+  const listening = api.navigation.onDidUpdateView((view) => updates.push(view));
+  const several = ['%1 = ', '%2 = ', '%3 = '].map(keyOf);
+  await api.navigation.nodesCommand(marked(), several, 'hide');
+  assert.equal(marked().state.hidden.size, 2, 'both hidden, the focus not');
+  assert.equal(updates.length, 1, 'drawn once');
+  await api.navigation.stepHistory(marked(), 'undo');
+  assert.equal(marked().state.hidden.size, 0, 'both back');
+  await api.navigation.nodesCommand(marked(), several, 'pin');
+  assert.equal(marked().state.pinned.size, 3);
+  await api.navigation.nodesCommand(marked(), several, 'unpin');
+  assert.equal(marked().state.pinned.size, 0);
+  listening.dispose();
+  // A trace wins over the probe made before it, and dulls what is off it.
+  await click(await markingHover('%1 = '), 'Probe');
   await click(await markingHover('%1 = '), 'Trace');
   await settle();
   assert.equal(marked().selection, undefined, 'the trace shows');
@@ -896,9 +927,8 @@ export async function run(): Promise<void> {
   assert.equal(dumpTabs().length, 1, 'a diff of the dump is open');
   await vscode.commands.executeCommand('mlirPassLens.closeDump');
   // Read through a function: an assertion would narrow the property for the rest of the test.
-  const loadedPath = () => api.session.source?.path;
+  const loadedPath = () => api.session.sources[0]?.source.path;
   assert.equal(loadedPath(), undefined);
-  assert.deepEqual(api.session.entries, []);
   assert.equal(dumpTabs().length, 0, 'the diff closed with the dump');
 
   // With nothing loaded, Open Current File (the empty pass list's button) opens the MLIR file in the editor.
@@ -923,15 +953,18 @@ export async function run(): Promise<void> {
     await vscode.commands.executeCommand('mlirPassLens.closeDump');
     await rm(big, { force: true });
   }
+  await checkLoadingProgress(api, join(fixtures, 'single/follow.mlir'));
+  await checkSeveralDumps(api, fixtures);
+  await checkStateOfVersion1(join(fixtures, 'single/follow.mlir'));
+
   // Next / Previous Pass follow the focus into the neighbouring dump by its location.
   await vscode.commands.executeCommand(
     'mlirPassLens.openDumpFile',
     vscode.Uri.file(join(fixtures, 'single/follow.mlir')),
   );
-  // Read through functions: earlier assertions narrowed these to empty.
-  const loadedEntries = () => api.session.entries;
+  // Read through a function: earlier assertions narrowed it to undefined.
   const activeEditor = () => vscode.window.activeTextEditor;
-  const cse = loadedEntries().find((e) => e.primary.header.passArg === 'cse')!;
+  const cse = api.session.sources[0]!.entries.find((e) => e.primary.header.passArg === 'cse')!;
   await vscode.commands.executeCommand('mlirPassLens.openPass', {
     kind: 'entry',
     entry: cse,
@@ -1144,4 +1177,357 @@ export async function run(): Promise<void> {
     bufferHover,
   );
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+}
+
+const openDumpFile = (path: string) =>
+  vscode.commands.executeCommand('mlirPassLens.openDumpFile', vscode.Uri.file(path));
+
+/** Close Dump from a dump's header. */
+const closeDump = (open: OpenSource) =>
+  vscode.commands.executeCommand('mlirPassLens.closeDump', { kind: 'header', open });
+
+async function closeAllDumps(api: ExtensionApi): Promise<void> {
+  for (const open of api.session.sources) await closeDump(open);
+}
+
+async function until(what: string, condition: () => boolean): Promise<void> {
+  for (let waited = 0; !condition(); waited += 20) {
+    assert.ok(waited < 20_000, `timed out waiting until ${what}`);
+    await settle(20);
+  }
+}
+
+/** What tells that a dump is loading: each progress shown, with when it ended. */
+async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<void> {
+  interface Shown {
+    /** The notification's text; undefined for the bar on the pass list. */
+    title: string | undefined;
+    /** The dumps open when it ended. */
+    openAtEnd?: string[];
+    ended: boolean;
+  }
+  const shown: Shown[] = [];
+  const openPaths = () => api.session.sources.map((s) => s.source.path);
+  const bars = () => shown.filter((p) => p.title === undefined);
+  const notifications = () => shown.filter((p) => p.title !== undefined);
+  const allEnded = () => shown.length > 0 && shown.every((p) => p.ended);
+
+  const window = vscode.window as {
+    -readonly [K in 'withProgress' | 'showErrorMessage']: (typeof vscode.window)[K];
+  };
+  const { withProgress, showErrorMessage } = window;
+  const errors: string[] = [];
+  window.showErrorMessage = async (message: string) => {
+    errors.push(message);
+    return undefined;
+  };
+  window.withProgress = (options, task) => {
+    const { location } = options;
+    const onPassList = typeof location === 'object' && location.viewId === 'mlirPassLens.passList';
+    assert.ok(onPassList || location === vscode.ProgressLocation.Notification);
+    const progress: Shown = { title: options.title, ended: false };
+    shown.push(progress);
+    return withProgress(options, async (...args) => {
+      const result = await task(...args);
+      progress.openAtEnd = openPaths();
+      progress.ended = true;
+      return result;
+    });
+  };
+
+  // Lines with locations take the longest to load: this takes a few seconds.
+  const large = join(tmpdir(), `mlir-pass-lens-large-${process.pid}.mlir`);
+  const empty = join(tmpdir(), `mlir-pass-lens-empty-${process.pid}.mlir`);
+  const constants = Array.from(
+    { length: 10_000 },
+    (_, i) => `  %${i} = arith.constant ${i} : index loc("model.mlir":${i}:3)\n`,
+  ).join('');
+  const dump = `// -----// IR Dump After CSE (cse) //----- //\nfunc.func @f() {\n${constants}  return\n}\n`;
+  await writeFile(large, dump.repeat(150));
+  await writeFile(empty, 'no dumps here\n');
+  try {
+    // A small dump: the bar only, no flashing notification.
+    await openDumpFile(small);
+    await until('the progress ends', allEnded);
+    assert.deepEqual(shown, [{ title: undefined, openAtEnd: [small], ended: true }]);
+    await closeAllDumps(api);
+
+    // A large one: a notification names it while it loads, and both stay until it is open.
+    const named = (path: string) => `Loading pass dumps from ${basename(path)}…`;
+    for (const open of [
+      () => openDumpFile(large),
+      () => vscode.commands.executeCommand('mlirPassLens.reload'),
+    ]) {
+      shown.length = 0;
+      const before = api.session.sources;
+      const opened = open();
+      await until('the notification shows', () => notifications().length > 0);
+      assert.equal(api.session.sources, before, 'it shows while the dump is still loading');
+      assert.ok(!shown.some((p) => p.ended));
+      await opened;
+      await until('the progress ends', allEnded);
+      assert.deepEqual(shown, [
+        { title: undefined, openAtEnd: [large], ended: true },
+        { title: named(large), openAtEnd: [large], ended: true },
+      ]);
+    }
+
+    // The same dump is opened again meanwhile: the first load and its progress end at once.
+    await closeAllDumps(api);
+    shown.length = 0;
+    const first = openDumpFile(large);
+    await until('the notification shows', () => notifications().length > 0);
+    const again = openDumpFile(large);
+    await first;
+    await settle(50);
+    assert.ok(shown[0]!.ended && shown[1]!.ended, 'the first progress ended');
+    assert.deepEqual(openPaths(), [], 'while the second load goes on');
+    assert.ok(!bars()[1]!.ended, 'with its progress');
+    // Another dump meanwhile has its own progress, and is listed after it though it is loaded first.
+    await openDumpFile(small);
+    await until('the small dump is listed', () => bars()[2]!.ended);
+    assert.deepEqual(openPaths(), [small]);
+    assert.ok(!bars()[1]!.ended, "the large one's goes on");
+    await again;
+    await until('the progress ends', allEnded);
+    assert.deepEqual(openPaths(), [large, small]);
+
+    // Closing a dump while it reloads: it doesn't come back.
+    shown.length = 0;
+    const [open] = api.session.sources;
+    const reloading = vscode.commands.executeCommand('mlirPassLens.reload', {
+      kind: 'header',
+      open,
+    });
+    await until('the notification shows', () => notifications().length > 0);
+    await closeDump(open!);
+    await reloading;
+    await until('the progress ends', allEnded);
+    assert.deepEqual(openPaths(), [small]);
+
+    // A load that fails: the progress ends and the error says why.
+    assert.deepEqual(errors, []);
+    shown.length = 0;
+    await openDumpFile(empty);
+    await until('the progress ends', allEnded);
+    assert.deepEqual(errors, [`No pass dumps found in ${empty}.`]);
+    assert.deepEqual(openPaths(), [small], 'what was open stays');
+  } finally {
+    window.withProgress = withProgress;
+    window.showErrorMessage = showErrorMessage;
+    await closeAllDumps(api);
+    for (const path of [large, empty]) await rm(path, { force: true });
+  }
+}
+
+/** Several dump files and folders open at once. */
+async function checkSeveralDumps(api: ExtensionApi, fixtures: string): Promise<void> {
+  const { session } = api;
+  const temp = await mkdtemp(join(tmpdir(), 'mlir-pass-lens-several-'));
+  const [o2, o3] = [join(temp, 'o2/dump.mlir'), join(temp, 'o3/dump.mlir')];
+  for (const path of [o2, o3]) {
+    await mkdir(join(path, '..'));
+    await copyFile(join(fixtures, 'single/follow.mlir'), path);
+  }
+  const tree = join(temp, 'tree/out');
+  await cp(join(fixtures, 'tree/out'), tree, { recursive: true });
+
+  const openPaths = () => session.sources.map((s) => s.source.path);
+  const entryRow = (open: OpenSource, pass: string) => ({
+    kind: 'entry' as const,
+    entry: open.entries.find((e) => e.primary.header.passArg === pass)!,
+    dimmed: false,
+  });
+  const provider = api.passList['provider'];
+  const rows = (parent?: PassListElement) =>
+    provider.getChildren(parent).map((row) => {
+      const { label, description } = provider.getTreeItem(row);
+      return `${label as string}${description ? ` (${description as string})` : ''}`;
+    });
+  const allIds = (parent?: PassListElement): string[] =>
+    provider.getChildren(parent).flatMap((row) => [provider.getTreeItem(row).id!, ...allIds(row)]);
+  const passes = (parent?: PassListElement): PassListElement[] =>
+    provider.getChildren(parent).flatMap((row) => (row.kind === 'entry' ? [row] : passes(row)));
+  const openTabs = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs).map((t) => t.label);
+  const activeText = () => vscode.window.activeTextEditor!.document.getText();
+
+  const window = vscode.window as {
+    -readonly [K in 'showInformationMessage' | 'showQuickPick']: (typeof vscode.window)[K];
+  };
+  const { showInformationMessage, showQuickPick } = window;
+  const messages: string[] = [];
+  window.showInformationMessage = async (message: string) => {
+    messages.push(message);
+    return undefined;
+  };
+  try {
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    // With one dump: its header, then its passes beside it.
+    await openDumpFile(o2);
+    const alone = rows();
+    assert.equal(alone[0], 'dump.mlir (3 passes · 683 B)');
+    assert.equal(alone[1], '');
+    assert.ok(alone.length > 2);
+    const [first] = session.sources;
+    await vscode.commands.executeCommand('mlirPassLens.openPass', entryRow(first!, 'cse'));
+    await vscode.commands.executeCommand('workbench.action.keepEditor');
+    const cseText = activeText();
+
+    // Two more, at the same time: each has its own header with its rows below, in the order asked for.
+    await Promise.all([
+      session.open({ kind: 'folder', path: tree }),
+      session.open({ kind: 'file', path: o3 }),
+    ]);
+    const root = openPaths()[1]!;
+    assert.deepEqual(openPaths(), [o2, root, o3]);
+    assert.ok(root.startsWith(tree));
+    assert.equal(session.sources[0], first, 'the first is left as it was');
+    assert.equal(new Set(session.sources.map((s) => s.generation)).size, 3);
+    const headers = rows();
+    assert.equal(headers.length, 3, headers.join());
+    assert.equal(headers[0], 'dump.mlir (o2 · 3 passes · 683 B)');
+    assert.equal(headers[2], 'dump.mlir (o3 · 3 passes · 683 B)');
+    assert.deepEqual(rows(provider.getChildren()[0]), alone.slice(2));
+    const ids = allIds();
+    assert.equal(new Set(ids).size, ids.length, 'row ids are unique');
+    // Its tabs still resolve.
+    const uri = vscode.window.activeTextEditor!.document.uri;
+    assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString(), cseText);
+
+    // Opening an open one again, also by the folder above its root, reloads it in its place.
+    const [, secondBefore, thirdBefore] = session.sources;
+    await vscode.commands.executeCommand('mlirPassLens.openDumpFolder', vscode.Uri.file(root));
+    assert.deepEqual(openPaths(), [o2, root, o3]);
+    assert.notEqual(session.sources[1]!.generation, secondBefore!.generation);
+    await symlink(join(temp, 'o3'), join(temp, 'link'));
+    await openDumpFile(join(temp, 'link/dump.mlir'));
+    assert.deepEqual(openPaths(), [o2, root, join(temp, 'link/dump.mlir')]);
+    await openDumpFile(o3);
+    assert.deepEqual(openPaths(), [o2, root, o3]);
+    assert.notEqual(session.sources[2]!.generation, thirdBefore!.generation);
+    assert.equal(session.sources[0], first);
+
+    // The filter is for all of them.
+    api.passList['setFilter']('cse');
+    assert.ok(passes().length >= 2);
+    for (const row of passes())
+      assert.ok(row.kind === 'entry' && row.entry.primary.header.passArg === 'cse');
+    api.passList['setFilter']('');
+
+    // Compare Selected on passes of two dumps: the title tells them apart, the one listed first on the left.
+    const third = session.sources[2]!;
+    const pair = [entryRow(third, 'cse'), entryRow(first!, 'cse')];
+    await vscode.commands.executeCommand('mlirPassLens.compareSelected', pair[0], pair);
+    const compared = vscode.window.tabGroups.activeTabGroup.activeTab!;
+    assert.match(compared.label, /^o2\/dump\.mlir: cse ↔ o3\/dump\.mlir: cse/);
+    assert.ok(compared.input instanceof vscode.TabInputTextDiff);
+    assert.ok(compared.input.original.path.includes('/o2/dump.mlir/'));
+    assert.ok(compared.input.modified.path.includes('/o3/dump.mlir/'));
+    await vscode.commands.executeCommand('workbench.action.keepEditor');
+
+    // Neighboring passes are of the same dump: the last pass of o2 has no next one in what follows.
+    const last = first!.entries[first!.entries.length - 1]!;
+    await vscode.commands.executeCommand('mlirPassLens.openPass', {
+      kind: 'entry',
+      entry: last,
+      dimmed: false,
+    });
+    await vscode.commands.executeCommand('mlirPassLens.openNavigationView');
+    await vscode.commands.executeCommand('mlirPassLens.nextPass');
+    assert.deepEqual(messages, ['No later pass changed this IR.']);
+    await vscode.commands.executeCommand('mlirPassLens.previousPass');
+    const stepped = api.navigation.activeView()!;
+    assert.ok(stepped.source.uri.path.includes('/o2/dump.mlir/'));
+    messages.length = 0;
+    await vscode.commands.executeCommand('mlirPassLens.diffWithPrevious', {
+      kind: 'entry',
+      entry: third.entries[0]!,
+      dimmed: false,
+    });
+    assert.equal(messages.length, 1, 'the first pass of o3 has no previous one');
+    assert.match(messages[0]!, /^No earlier dump/);
+
+    // Reload on one header leaves the others alone.
+    await vscode.commands.executeCommand('mlirPassLens.openPass', entryRow(third, 'cse'));
+    await vscode.commands.executeCommand('workbench.action.keepEditor');
+    await vscode.commands.executeCommand('mlirPassLens.reload', {
+      kind: 'header',
+      open: session.sources[1]!,
+    });
+    assert.equal(session.sources[0], first);
+    assert.equal(session.sources[2], third);
+
+    // From the Command Palette, Reload asks which one.
+    let offered: string[] = [];
+    window.showQuickPick = (async (items: (vscode.QuickPickItem & { open: OpenSource })[]) => {
+      offered = items.map((i) => `${i.description}/${i.label}`);
+      return items[1];
+    }) as unknown as typeof vscode.window.showQuickPick;
+    const { generation } = session.sources[1]!;
+    await vscode.commands.executeCommand('mlirPassLens.reload');
+    assert.deepEqual(offered, ['o2/dump.mlir', '/ir', 'o3/dump.mlir']);
+    assert.ok(session.sources[1]!.generation > generation);
+    assert.equal(session.sources[0], first);
+
+    // Close one: its tab, its view and the diff with it close; the other dump's tab stays.
+    assert.equal(openTabs().length, 4, openTabs().join());
+    await closeDump(first!);
+    await settle();
+    assert.deepEqual(openPaths(), [root, o3]);
+    assert.deepEqual(openTabs(), ['cse (After).mlir']);
+    assert.equal(activeText(), cseText, 'of o3, which holds the same');
+    assert.ok(vscode.window.activeTextEditor!.document.uri.path.includes('/o3/dump.mlir/'));
+    assert.equal(rows()[1], 'dump.mlir (3 passes · 683 B)', 'no other has its name now');
+
+    // Back to one: its passes are beside the header again.
+    await closeDump(session.sources[0]!);
+    assert.deepEqual(rows(), alone);
+    // Its tab is from before a reload: it still closes with it.
+    await vscode.commands.executeCommand('mlirPassLens.reload');
+    await vscode.commands.executeCommand('mlirPassLens.closeDump');
+    assert.deepEqual(openPaths(), []);
+    assert.deepEqual(rows(), []);
+    assert.deepEqual(openTabs(), []);
+  } finally {
+    window.showInformationMessage = showInformationMessage;
+    window.showQuickPick = showQuickPick;
+    await closeAllDumps(api);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+/** Version 1.0 kept one open dump with the workspace, not a list of them. */
+async function checkStateOfVersion1(path: string): Promise<void> {
+  const memento = (values: Record<string, unknown>): vscode.Memento => ({
+    keys: () => Object.keys(values),
+    get: (key: string) => values[key],
+    update: async (key: string, value: unknown) => void (values[key] = value),
+  });
+  const before = new Session();
+  const open = await before.open({ kind: 'file', path });
+  assert.ok(open);
+  const { generation, contents } = open;
+  before.dispose();
+
+  const saved = { 'mlirPassLens.openDump': { kind: 'file', path, load: { generation, contents } } };
+  const session = new Session();
+  const recent = new RecentDumps(memento({}), memento(saved), session);
+  const gone = { kind: 'file' as const, path: `${path}.gone` };
+  session.restore([gone, ...recent.lastOpen()]);
+  // What is still loading is kept too: the window may be reloaded meanwhile.
+  assert.equal(session.toSave().length, 2);
+  await session.restored(generation);
+  await until('both loads end', () => !session.restoring);
+  assert.deepEqual(
+    session.sources.map((s) => [s.source.path, s.generation]),
+    [[path, generation]],
+    'the one that is gone is left out',
+  );
+  assert.deepEqual(recent.lastOpen(), [{ kind: 'file', path, load: { generation, contents } }]);
+  // Another load never has the generation of one from before.
+  const again = await session.open({ kind: 'file', path });
+  assert.ok(again && again.generation > generation);
+  recent.dispose();
+  session.dispose();
 }

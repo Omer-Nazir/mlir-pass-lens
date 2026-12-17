@@ -5,6 +5,7 @@ import type { Selection } from '../nav/selection';
 import type { Tint, TintRole } from '../nav/nodeTint';
 import type {
   BoundRole,
+  ContextBox,
   EdgeKind,
   GraphEdge,
   GraphModel,
@@ -30,6 +31,9 @@ export type NodeAction =
   | 'expandAllSubRegions'
   | 'pin'
   | 'unpin';
+
+/** What the menu of several marked nodes can do to all of them. */
+export type NodesAction = Extract<NodeAction, 'hide' | 'pin' | 'unpin'>;
 
 /** What the graph's menus can do to the view as a whole. */
 export type ViewAction =
@@ -57,8 +61,8 @@ export interface ExportRequest {
 export type LevelsChoice = number | 'all' | 'custom';
 
 /**
- * Extension to webview: draw this model, with this node selected; or another
- * node was selected in the navigation view; or the view shows more nodes than
+ * Extension to webview: draw this model, with its colours about this node; or another
+ * node was probed in the navigation view; or the view shows more nodes than
  * a quick layout allows (draw nothing, offer to draw anyway or only the focus); or send the
  * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
  * navigation view beside it shows the node, so hide it), coloured when an
@@ -81,16 +85,19 @@ export interface CodeColors {
 
 /**
  * Webview to extension: the script listens (send the model), a node was
- * selected, its badge was clicked (expand or collapse that way), a menu
- * action or a number of levels was chosen on it, or an action on the view, draw a large graph
+ * clicked (show its code), the node the colours are about changed (a probe, or
+ * back to the focus), its badge was clicked (expand or collapse that way), a menu
+ * action or a number of levels was chosen on it, or an action on several nodes or on the view, draw a large graph
  * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
  * base64, or nothing for a copy), or it failed.
  */
 export type FromWebview =
   | { type: 'ready' }
-  | { type: 'select'; id: string; direct: boolean }
+  | { type: 'showCode'; id: string }
+  | { type: 'probe'; selection: Selection }
   | { type: 'toggle'; id: string; way: BadgeWay }
   | { type: 'act'; id: string; action: NodeAction }
+  | { type: 'actOnAll'; ids: string[]; action: NodesAction }
   | { type: 'view'; action: ViewAction }
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
@@ -142,16 +149,16 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
 export function parseFromWebview(data: unknown): FromWebview | undefined {
   if (!isRecord(data)) return undefined;
   if (data['type'] === 'ready') return { type: 'ready' };
-  if (
-    data['type'] === 'select' &&
-    typeof data['id'] === 'string' &&
-    typeof data['direct'] === 'boolean'
-  )
-    return { type: 'select', id: data['id'], direct: data['direct'] };
+  if (data['type'] === 'showCode' && typeof data['id'] === 'string')
+    return { type: 'showCode', id: data['id'] };
+  if (data['type'] === 'probe' && isSelection(data['selection']))
+    return { type: 'probe', selection: data['selection'] };
   if (data['type'] === 'toggle' && typeof data['id'] === 'string' && isWay(data['way']))
     return { type: 'toggle', id: data['id'], way: data['way'] };
   if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))
     return { type: 'act', id: data['id'], action: data['action'] };
+  if (data['type'] === 'actOnAll' && isIds(data['ids']) && isNodesAction(data['action']))
+    return { type: 'actOnAll', ids: data['ids'], action: data['action'] };
   if (data['type'] === 'view' && isViewAction(data['action']))
     return { type: 'view', action: data['action'] };
   if (
@@ -203,6 +210,8 @@ const ACTIONS: readonly unknown[] = [
   'unpin',
 ] satisfies NodeAction[];
 
+const NODES_ACTIONS: readonly unknown[] = ['hide', 'pin', 'unpin'] satisfies NodesAction[];
+
 const VIEW_ACTIONS: readonly unknown[] = [
   'showWholeGraph',
   'showOnlyFocus',
@@ -224,6 +233,14 @@ function isWay(value: unknown): value is BadgeWay {
 
 function isAction(value: unknown): value is NodeAction {
   return ACTIONS.includes(value);
+}
+
+function isNodesAction(value: unknown): value is NodesAction {
+  return NODES_ACTIONS.includes(value);
+}
+
+function isIds(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((id) => typeof id === 'string');
 }
 
 function isLevels(value: unknown): value is LevelsChoice {
@@ -257,18 +274,38 @@ function isModel(value: unknown): value is GraphModel {
   return (
     isRecord(value) &&
     Array.isArray(value['nodes']) &&
+    Array.isArray(value['boxes']) &&
     Array.isArray(value['edges']) &&
     value['nodes'].every(isNode) &&
+    value['boxes'].every(isContextBox) &&
     value['edges'].every(isEdge)
   );
 }
 
-function isNode(v: unknown): v is GraphNode {
-  if (!isRecord(v)) return false;
+function isContextBox(v: unknown): v is ContextBox {
+  return isRecord(v) && hasBoxFields(v);
+}
+
+/** What a node and a box that is no node both have. */
+function hasBoxFields(v: Record<string, unknown>): boolean {
   return (
     typeof v['id'] === 'string' &&
-    (v['kind'] === 'op' || v['kind'] === 'argument') &&
     typeof v['label'] === 'string' &&
+    typeof v['summary'] === 'string' &&
+    Array.isArray(v['types']) &&
+    v['types'].every(isTypedName) &&
+    (v['box'] === undefined || typeof v['box'] === 'string') &&
+    (v['section'] === undefined || typeof v['section'] === 'number') &&
+    (v['sections'] === undefined ||
+      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string')))
+  );
+}
+
+function isNode(v: unknown): v is GraphNode {
+  return (
+    isRecord(v) &&
+    hasBoxFields(v) &&
+    (v['kind'] === 'op' || v['kind'] === 'argument') &&
     Array.isArray(v['ways']) &&
     v['ways'].every(isWay) &&
     Array.isArray(v['expanded']) &&
@@ -282,14 +319,8 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
     typeof v['grouped'] === 'boolean' &&
-    typeof v['summary'] === 'string' &&
-    Array.isArray(v['types']) &&
-    v['types'].every(isTypedName) &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
-    (v['section'] === undefined || typeof v['section'] === 'number') &&
-    (v['sections'] === undefined ||
-      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
     Array.isArray(v['modifies']) &&
     v['modifies'].every((n) => typeof n === 'string')
   );
@@ -362,7 +393,8 @@ function isEdge(value: unknown): value is GraphEdge {
     (value['operand'] === undefined || typeof value['operand'] === 'string') &&
     (value['bound'] === undefined || isLoopBound(value['bound'])) &&
     (value['as'] === undefined || typeof value['as'] === 'string') &&
-    (value['section'] === undefined || isCount(value['section']))
+    (value['section'] === undefined || isCount(value['section'])) &&
+    (value['loop'] === undefined || typeof value['loop'] === 'string')
   );
 }
 

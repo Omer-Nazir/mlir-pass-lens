@@ -23,6 +23,12 @@ best dumps.
 Click the MLIR Pass Lens icon in the activity bar, then _Open Dump File…_.
 _Open Dump Folder…_ opens a folder written by `--mlir-print-ir-tree-dir`.
 You can also right-click a file in the Explorer, or use _Open Recent Dump…_.
+A large dump takes a few seconds: a bar moves at the top of the view until its
+passes are listed.
+
+To compare two compiles, open the second dump too, from the `…` menu in the view's
+title bar. Each dump then has its own header in the pass list, with buttons to
+reload and close it. The filter and the grouping apply to all of them.
 
 ![The MLIR Pass Lens view with no dump loaded](images/open-dump.png)
 
@@ -53,9 +59,9 @@ pass wrapping each matmul and its bias-add into a `flow.dispatch.region`.
 
 Also in the right-click menu: _Diff Before / After_ (for dumps printed with
 `--mlir-print-ir-before-all`), and _Select for Compare_ then _Compare with
-Selected_ for any two passes. With `--mlir-print-debuginfo`, the toggle in the
-diff's title bar strips `loc(...)` so renumbered locations don't show as
-changes.
+Selected_ for any two passes, also from two open dumps. With
+`--mlir-print-debuginfo`, the toggle in the diff's title bar strips `loc(...)`
+so renumbered locations don't show as changes.
 
 ## 5. Follow a value
 
@@ -93,7 +99,7 @@ Keys in a navigation view:
 | Alt+Up / Alt+Down             | Expand producers / consumers of the op at the cursor |
 | Alt+Shift+Up / Alt+Shift+Down | Collapse them again                                  |
 | Enter                         | _Focus Here_: make the op at the cursor the focus    |
-| Space                         | _Select_ the op at the cursor, or unselect it        |
+| Space                         | _Probe_ the op at the cursor, or clear the probe     |
 | Ctrl+Z / Ctrl+Y               | Undo / redo                                          |
 | F12 / Ctrl+click              | Go to the definition, showing it if it is hidden     |
 
@@ -106,13 +112,13 @@ Hover a result name for its actions. Here, on the producer `%16`: the first
 line says how it reaches the focus, then ▲ / ▼ _Expand_ (or _Collapse_),
 _Focus_, _Trace_ (every op on the paths between it and the focus; the rest
 fades until _Clear Trace_), _Hide_ (fold it away until an expansion reaches
-it again) and _Select_. On the focus, the hover opens the graph and shows
+it again) and _Probe_. On the focus, the hover opens the graph and shows
 producers or consumers up to a level: 1, 3, 5, All or a number you enter;
 farther ones collapse, and ops that are neither go (except with All).
 
-_Select_ answers "what feeds this op, and who uses it?" without moving the
+_Probe_ answers "what feeds this op, and who uses it?" without moving the
 focus: only the op's direct producers and consumers are coloured, and the
-focus keeps a green outline. _Unselect_ brings the colours back. Space does
+focus keeps a green outline. _Clear Probe_ brings the colours back. Space does
 both for the op at the cursor.
 
 ![The hover on %16 with its actions](images/hover.png)
@@ -148,23 +154,34 @@ In the graph:
 
 - The colours are the navigation view's: the focus green, its producers blue
   and its consumers orange, fading with each step.
-- Click a node to select it: it turns green, its direct producers blue and
-  its direct consumers orange, and the navigation view's cursor goes to it.
-  The focus keeps a green outline. Click empty space to go back to it,
-  which also clears a trace. The navigation view selects the same op.
-- Click the focus again to see only its direct producers and consumers, and
-  once more for all of them.
-- When the navigation view isn't visible, clicking a node shows its code below
-  the graph, with the same `← %23` labels on region arguments. _Wrap_ above the
-  code wraps long lines; copied code keeps its lines, and has no labels.
-- Double-click a node to make it the focus.
+- Click a node to see its code: the navigation view's cursor goes to it, or the
+  code shows below the graph if the view isn't visible. No colours change.
+- The code below the graph has the same `← %23` labels on region arguments as
+  the navigation view. _Wrap_ above the code wraps long lines; copied code keeps
+  its lines, and has no labels.
+- Double-click a node to _Probe_ it: it turns green, its direct producers blue
+  and its direct consumers orange, in the navigation view too. The focus keeps a
+  green outline. It stays probed while you click other nodes.
+- Click empty space to clear the probe, which also clears a trace. Empty space
+  in the probed op's own box does nothing, so you can look around in it.
+- Double-click the focus to see only its direct producers and consumers, and
+  again for all of them.
+- Middle-click a node to make it the focus.
 - Hover a node to read how many steps before or after the focus it is.
+- Each result of an op leaves it as one line, which branches to its uses: a dot
+  shows where. An op with several results has a line for each one used, with its
+  name beside it (`%r#0`, `%r#1`).
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
+- When an argument of a region is shown, it sits on the box of the op that owns
+  the region, with the region's other shown ops inside. If that op isn't in the
+  view itself, its box has no chevron and a dimmed name. It is only there to show
+  where the argument belongs: you can't select it, and it goes when the argument
+  does.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
-  set to. Hover one to read which value (`step = %c1`); click, double-click or
-  right-click it as you would that value's node.
+  set to. Hover one to read which value (`step = %c1`); click,
+  double-click, middle-click or right-click it as you would that value's node.
 - Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
   _Hide_ and the region actions.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ close or open the regions
@@ -175,6 +192,10 @@ In the graph:
   versions do the same for the whole graph, starting at the outermost ops.
 - _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
   close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
+- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a dashed
+  outline; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
+  _Unpin_ them all in one step, which one undo takes back. The focus can't be
+  hidden, so it is skipped. A plain click clears the marks.
 - _Show Whole Graph_, in the title bar or by right-clicking empty space, adds
   the rest of the IR around the focus. Open regions stay open, the ones around
   what was already drawn open too, and the others are closed. It stays whole
@@ -184,6 +205,9 @@ In the graph:
 - _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
   producer and consumer colours.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
+- Lost after panning? Right-click empty space: _Center on Focus_ moves the focus
+  to the middle and keeps the zoom, _Center on Graph_ fits the whole graph in the
+  window. A graph too large for that goes to its top, at normal size.
 - The _Export Graph_ button in the graph's title bar saves the whole graph as
   SVG or PNG, or copies it as PNG: transparent, light or dark.
 
@@ -206,7 +230,7 @@ With `--mlir-print-debuginfo` in the dump, ops are matched by their
 A pass can also turn one op into several at the same location, as when it
 rewrites a `linalg.matmul` into a few `linalg.generic`s. The view then shows all
 of them, with a white bar beside them in the editor and a white outline in the
-graph (black in light themes). Every other op turns grey; select one to see its
+graph (black in light themes). Every other op turns grey; probe one to see its
 own producers and consumers in colour. The status bar says how many ops there
 are. The focus goes to the one that stands for the original: its result is used
 outside the group. ← from any op of the group goes back to the `linalg.matmul`.
