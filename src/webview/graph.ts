@@ -14,13 +14,14 @@ import { copyPng } from './copyPng';
 import { exportColors } from './exportColors';
 import { drawPng, pngBase64 } from './exportPng';
 import { exportSvg } from './exportSvg';
-import { type BoundName, type Layout, layoutGraph, placeOf, type Point } from './layout';
+import { type BoundName, type Box, type Layout, layoutGraph, placeOf, type Point } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
 import { clickKind, Marks } from './marks';
 import { type CenterOn, markedEntries, menuEntries, viewEntries } from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { LineBox } from './lineBox';
+import { exportArea } from './lineBoxLayout';
 import { lineDetails } from './lineDetails';
 import { paintLine } from './paintLine';
 import { type LineRef, lineOfName, type PickedLine, pickLine } from './pickedLine';
@@ -198,12 +199,12 @@ function paintMarks(): void {
     part.classList.toggle('marked', marks.has(part.dataset['id'] ?? part.dataset['node'] ?? ''));
 }
 
-/** Colours the drawing by the selection, then shows the picked line over that; an export leaves it out. */
-function paintAs(kind: ThemeKind, withLine = true): void {
+/** Colours the drawing by the selection, then shows the picked line over that, in an export too. */
+function paintAs(kind: ThemeKind): void {
   if (!shown) return;
   const { model, layout } = shown;
   paint(layer, neighbourhood(model.nodes, model.edges, selection, layout.edges), kind);
-  paintLine(layer, withLine ? picked : undefined);
+  paintLine(layer, picked);
 }
 
 /** Shows what a line links, in a box at the pointer. The view, its focus, selection and trace stay as they are. */
@@ -343,13 +344,18 @@ async function show(model: GraphModel): Promise<void> {
  * drawing on screen takes its colours while it is copied, and gets its own
  * back before the window paints again.
  */
-function svgText(layout: Layout, background: ExportBackground): string {
+function svgText(layout: Layout, background: ExportBackground): { text: string; area: Box } {
   const { kind, colors } = exportColors(background, theme());
   for (const [name, value] of Object.entries(colors)) svg.style.setProperty(name, value);
-  paintAs(kind, false);
+  paintAs(kind);
+  // A line's open box is part of what is shown: drawn in for the copy, where it is on screen.
+  const box = lineBox.shape((p) => pointAt({ clientX: p.x, clientY: p.y }), editorMetrics());
+  if (box) layer.append(box.shape);
   try {
-    return exportSvg(svg, layer, layout, background === 'transparent');
+    const area = exportArea(layout, box?.box);
+    return { text: exportSvg(svg, layer, area, background === 'transparent'), area };
   } finally {
+    box?.shape.remove();
     for (const name of Object.keys(colors)) svg.style.removeProperty(name);
     paintAs(theme());
   }
@@ -361,11 +367,11 @@ async function exportAs(target: ExportTarget, background: ExportBackground): Pro
   if (!shown) return;
   const { layout } = shown;
   try {
-    const text = svgText(layout, background);
+    const { text, area } = svgText(layout, background);
     let data = '';
     if (target === 'svg') data = text;
     else {
-      const canvas = await drawPng(text, layout);
+      const canvas = await drawPng(text, area);
       if (target === 'png') data = pngBase64(canvas);
       else await copyPng(canvas);
     }
@@ -422,7 +428,7 @@ function markInside(id: string | undefined): void {
 }
 
 /** The point of the drawing under the pointer. */
-function pointAt(e: MouseEvent): Point | undefined {
+function pointAt(e: Pick<MouseEvent, 'clientX' | 'clientY'>): Point | undefined {
   const matrix = layer.getScreenCTM()?.inverse();
   return matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
 }

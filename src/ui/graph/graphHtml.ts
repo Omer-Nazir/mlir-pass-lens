@@ -95,6 +95,16 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .junction-name { fill: var(--vscode-descriptionForeground); font-style: italic; pointer-events: none; }
 #graph .junction.linked, #graph .junction-name.linked { fill: var(--vscode-editor-foreground); }
 #graph .junction.modified { fill: var(--vscode-mlirPassLens-modifiedLine); }
+/* A double-clicked line, over the colours above; an export shows it as it is shown. */
+#graph .edge.picked, #graph .detour.picked { stroke: var(--vscode-focusBorder); stroke-width: 2.6; }
+#graph .edge-memory.picked, #graph .detour.picked { stroke-width: 3.4; }
+#graph .arrow-head.picked, #graph .junction.picked { fill: var(--vscode-focusBorder); }
+#graph .junction-name.picked { fill: var(--vscode-editor-foreground); }
+/* The box a double-clicked line opens, drawn into an export as the page shows it. */
+#graph .line-box-frame { fill: var(--vscode-editorHoverWidget-background); stroke: var(--vscode-editorHoverWidget-border); stroke-width: 1; }
+#graph .line-box-text { fill: var(--vscode-editorHoverWidget-foreground); }
+#graph .line-box-text.value, #graph .line-box-text.note { fill: var(--vscode-descriptionForeground); }
+#graph .line-box-text.note { font-style: italic; }
 #graph .region-tint { fill-opacity: 0.35; stroke-width: 1.5; }
 #graph .head-tint { stroke: none !important; }
 #graph .header { fill: transparent; }
@@ -136,12 +146,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #code-panel.wrap .line { --hang: min(calc((var(--indent) + 4) * 1ch), 40vw); display: block; padding-left: var(--hang); text-indent: calc(-1 * var(--hang)); }
 #code-panel .aliases { border-top: 1px dashed var(--vscode-widget-border, var(--vscode-descriptionForeground)); color: var(--vscode-descriptionForeground); }
 #code-panel .more { padding: 0 12px 6px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
-/* Of the page, not of the drawn graph: an export leaves them out. */
+/* Of the page, not of the drawn graph: an export leaves it out. */
 .marked .tint:not(.head-tint), .marked .arg-hit { outline: 2px dashed var(--vscode-focusBorder); outline-offset: 3px; }
-svg#graph .edge.picked, svg#graph .detour.picked { stroke: var(--vscode-focusBorder); stroke-width: 2.6; }
-svg#graph .edge-memory.picked, svg#graph .detour.picked { stroke-width: 3.4; }
-svg#graph .arrow-head.picked, svg#graph .junction.picked { fill: var(--vscode-focusBorder); }
-svg#graph .junction-name.picked { fill: var(--vscode-editor-foreground); }
 #status { position: fixed; left: 12px; bottom: 8px; color: var(--vscode-descriptionForeground); font-family: var(--vscode-font-family); }
 #status.error { color: var(--vscode-errorForeground); }
 `;
