@@ -1032,4 +1032,19 @@ export async function run(): Promise<void> {
   assert.equal(activeTab(), '%7 · quantized-matmul.mlir');
   assert.equal(api.navigation.activeView()!.state.whole, true);
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  // An op at a fused location goes back to every op it was made of.
+  const fused = await vscode.window.showTextDocument(
+    vscode.Uri.file(join(fixtures, 'single/fused.mlir')),
+  );
+  const execute = fused.document
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('= stream.async.execute'));
+  fused.selection = new vscode.Selection(execute, 3, execute, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  await vscode.commands.executeCommand('mlirPassLens.previousPass');
+  assert.equal(focusOf(), 'iree-stream-elide-async-copies %4 stream.async.dispatch');
+  assert.equal(groupSize(), 3, 'the dispatches it was made of');
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }

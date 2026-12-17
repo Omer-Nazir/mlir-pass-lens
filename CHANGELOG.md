@@ -77,6 +77,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   collapses everything but the focus and pinned ops. A graph too large to
   draw offers it too
   ([#66](https://github.com/omernazir-10xe/mlir-pass-lens/issues/66)).
+- _Next Pass_ and _Previous Pass_ follow the focus through fused locations. Back
+  from an op a pass made of several (`loc(fused[...])`), every one of them is
+  shown and marked; forward from one of them, the focus goes to the op they
+  were merged into
+  ([#96](https://github.com/omernazir-10xe/mlir-pass-lens/issues/96)).
 
 ### Changed
 
