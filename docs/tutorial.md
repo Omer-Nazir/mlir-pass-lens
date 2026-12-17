@@ -168,6 +168,11 @@ In the graph:
 - The small arrow above a node expands its producers; the one below expands
   its consumers.
 - A › chevron opens a region; its ⌄ chevron closes it.
+- When an argument of a region is shown, it sits on the box of the op that owns
+  the region, with the region's other shown ops inside. If that op isn't in the
+  view itself, its box has no chevron and a dimmed name. It is only there to show
+  where the argument belongs: you can't select it, and it goes when the argument
+  does.
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click, double-click or
   right-click it as you would that value's node.

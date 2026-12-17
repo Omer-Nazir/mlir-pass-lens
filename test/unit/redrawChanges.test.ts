@@ -12,6 +12,7 @@ const edge = (source: string, target: string): PlacedEdge => ({
   bound: undefined,
   as: undefined,
   section: undefined,
+  loop: undefined,
   points: [],
   branch: 0,
   open: false,

@@ -1,5 +1,11 @@
 import type { ELK, ElkExtendedEdge, ElkNode, ElkPort } from 'elkjs/lib/elk-api';
-import type { BoundRole, GraphEdge, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type {
+  BoundRole,
+  ContextBox,
+  GraphEdge,
+  GraphModel,
+  GraphNode,
+} from '../core/graph/graphModel';
 import { branchesOf, isNear, type Trunk } from './branches';
 import { type Detour, type Frame, frameOf } from './detours';
 
@@ -46,7 +52,7 @@ export interface Layout {
   height: number;
   /** Every node's box, in the drawing's coordinates; a region box holds its children's. */
   boxes: Map<string, Box>;
-  /** Region ops drawn as boxes around the nodes of their body. */
+  /** Region ops drawn as boxes around the nodes of their body; the model's own `boxes` are not among them. */
   regions: Set<string>;
   edges: PlacedEdge[];
   /** Each open region's arguments, named in a strip under its header, by box or section. */
@@ -132,6 +138,18 @@ export interface RegionFrame {
   portGap: number;
   /** Room on the right for the names without a line, after the last line's name. */
   loose?: number;
+}
+
+/** The middle of a node's box, or where its name is in its region's strip; undefined where it isn't drawn. */
+export function placeOf({ boxes, strips }: Layout, id: string): Point | undefined {
+  const box = boxes.get(id);
+  if (box) return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  for (const [owner, names] of strips) {
+    const name = names.find((n) => n.id === id);
+    const around = name && boxes.get(owner);
+    if (around) return { x: name.x ?? around.x, y: around.y };
+  }
+  return undefined;
 }
 
 /** Least room between two nodes side by side. */
@@ -225,12 +243,12 @@ export async function layoutGraph(
   size: (node: GraphNode, loopVariable: boolean) => { width: number; height: number },
   elk: Pick<ELK, 'layout'>,
   frame: (
-    node: GraphNode | Section,
+    node: GraphNode | ContextBox | Section,
     names: readonly string[],
     loose: readonly string[],
   ) => RegionFrame = (node) => ({
     header: 0,
-    minWidth: 'owner' in node ? 0 : size(node, false).width,
+    minWidth: 'kind' in node ? size(node, false).width : 0,
     strip: 0,
     portGap: 0,
   }),
@@ -238,13 +256,17 @@ export async function layoutGraph(
   nameSize: (name: string) => { width: number; height: number } = () => ({ width: 0, height: 0 }),
 ): Promise<Layout> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
+  /** The ops that are only boxes. */
+  const contexts = new Map(model.boxes.map((b) => [b.id, b]));
+  const opOf = (id: string): GraphNode | ContextBox | undefined => byId.get(id) ?? contexts.get(id);
   /** The box (or section) holding each node, and the box holding each section. */
   const parents = new Map<string, string | undefined>();
   const sections = new Map<string, Section>();
-  for (const node of model.nodes) {
-    // A parent that isn't shown leaves the node at the top level.
-    let parent = node.parent !== undefined && byId.has(node.parent) ? node.parent : undefined;
-    const names = parent === undefined ? undefined : byId.get(parent)!.sections;
+  const placing = [...model.boxes, ...model.nodes];
+  for (const node of placing) {
+    // A box the model doesn't have leaves the node at the top level.
+    let parent = node.box !== undefined && opOf(node.box) ? node.box : undefined;
+    const names = parent === undefined ? undefined : opOf(parent)!.sections;
     if (parent !== undefined && names && node.section !== undefined) {
       const id = sectionId(parent, node.section);
       if (!sections.has(id)) {
@@ -259,7 +281,7 @@ export async function layoutGraph(
   const children = new Map<string | undefined, string[]>();
   const ids = [
     ...[...sections.keys()].sort((a, b) => sections.get(a)!.index - sections.get(b)!.index),
-    ...model.nodes.map((n) => n.id),
+    ...placing.map((n) => n.id),
   ];
   for (const id of ids) {
     const parent = parents.get(id);
@@ -268,7 +290,7 @@ export async function layoutGraph(
     else children.set(parent, [id]);
   }
   const containers = new Set([...children.keys()].filter((k): k is string => k !== undefined));
-  const regions = new Set([...containers].filter((id) => byId.has(id)));
+  const regions = new Set([...containers].filter((id) => opOf(id) !== undefined));
   const parentOf = (id: string): string | undefined => parents.get(id);
   /** The node and its enclosing region boxes, innermost first. */
   const chain = (id: string): string[] => {
@@ -322,8 +344,12 @@ export async function layoutGraph(
     return true;
   });
   const lined = new Set(edges.flatMap((e) => [e.source, e.target]));
-  /** Whether a strip names an argument: nothing shown uses one without a line. */
-  const isNamed = (node: GraphNode) => lined.has(node.id) || node.focus || node.pinned;
+  /**
+   * Whether a strip names an argument. Opening a region shows all of its arguments, and nothing
+   * shown uses one without a line; in any other region, each was shown for itself.
+   */
+  const isNamed = (node: GraphNode) =>
+    lined.has(node.id) || node.focus || node.pinned || byId.get(node.box ?? '')?.region !== 'open';
   /** The edges each value leaves a node by, its results' in their order. */
   const leavingBy = new Map<string, Map<string, number[]>>();
   edges.forEach((e, i) => {
@@ -537,7 +563,7 @@ export async function layoutGraph(
         : targetBox !== undefined
           ? enclosing(targetBox)
           : enclosing(e.bound?.variable ?? e.target);
-    const loop = e.kind === 'next' ? around.find((box) => regions.has(box)) : undefined;
+    const loop = around.find((box) => box === e.loop);
     if (loop !== undefined) {
       // Round to the top of the loop: there its line from outside goes on, if it has one.
       const line = lineFor(e);
@@ -679,7 +705,7 @@ export async function layoutGraph(
       ...args.filter(isNamed).map((a) => a.label),
       ...edges.flatMap((e) => (e.bound && e.target === id ? [e.bound.role] : [])),
     ];
-    const framed = frame(node ?? sections.get(id)!, names, loose);
+    const framed = frame(opOf(id) ?? sections.get(id)!, names, loose);
     const { header, label = 0, minWidth, strip, portGap } = framed;
     const drawn = inside.filter((c) => argBox(c) === undefined);
     // ELK (0.11.1) places lines in groups, and keeps two groups only `nodeNode` apart, also
@@ -959,7 +985,7 @@ export async function layoutGraph(
     width: placed.width ?? 0,
     height: placed.height ?? 0,
     boxes,
-    regions,
+    regions: new Set([...regions].filter((id) => byId.has(id))),
     strips,
     sections,
     trunks,

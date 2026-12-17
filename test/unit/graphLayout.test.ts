@@ -41,11 +41,17 @@ describe('layoutGraph', () => {
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     const model = graphModel(graph, state);
     const layout = await layoutGraph(model, () => ({ width: 120, height: 24 }), new ELK());
-    expect([...layout.boxes.keys()].sort()).toEqual(model.nodes.map((n) => n.id).sort());
+    // %a is named on the function's box, not drawn.
+    const ops = model.nodes.filter((n) => n.kind === 'op');
+    expect(model.boxes).toHaveLength(1);
+    expect([...layout.boxes.keys()].sort()).toEqual(
+      [...ops, ...model.boxes].map((n) => n.id).sort(),
+    );
     expect(layout.edges).toHaveLength(model.edges.length);
     for (const edge of layout.edges) {
       expect(edge.points.length).toBeGreaterThanOrEqual(2);
-      expect(layout.boxes.get(edge.source)!.y).toBeLessThan(layout.boxes.get(edge.target)!.y);
+      expect(edge.points[0]!.y).toBeLessThan(layout.boxes.get(edge.target)!.y);
+      expect(edge.points.at(-1)!.y).toBeCloseTo(layout.boxes.get(edge.target)!.y, 0);
     }
     expect(layout.width).toBeGreaterThan(0);
     expect(layout.height).toBeGreaterThan(0);
@@ -54,6 +60,7 @@ describe('layoutGraph', () => {
   it('drops edges to nodes the model does not have', async () => {
     const model = {
       nodes: [],
+      boxes: [],
       edges: [
         {
           source: 'op:1',
@@ -64,6 +71,7 @@ describe('layoutGraph', () => {
           bound: undefined,
           as: undefined,
           section: undefined,
+          loop: undefined,
         },
       ],
     };
@@ -389,7 +397,7 @@ describe('layoutGraph', () => {
     const shown = nodes.filter((n) => ['%r = scf.for', '%acc'].includes(n.label));
     expect(shown).toHaveLength(2);
     const layout = await layoutGraph(
-      { nodes: shown, edges },
+      { nodes: shown, boxes: [], edges },
       () => ({ width: 40, height: 24 }),
       new ELK(),
       () => ({ header: 24, minWidth: 300, strip: 20, portGap: 30 }),
@@ -501,7 +509,8 @@ describe('layoutGraph', () => {
       expect(s.y + s.height).toBeLessThanOrEqual(box.y + box.height);
     }
     // Each region's argument is named in its own section's strip.
-    expect([...layout.strips.keys()]).toEqual([...layout.sections.keys()]);
+    const functions = model.boxes.map((b) => b.id);
+    expect([...layout.strips.keys()]).toEqual([...functions, ...layout.sections.keys()]);
     const edge = (source: string, target: string) =>
       layout.edges.find((e) => e.source === id(source) && e.target === id(target))!;
     const last = (e: { points: { x: number; y: number }[] }) => e.points[e.points.length - 1]!;
