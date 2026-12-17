@@ -1,6 +1,5 @@
 import type { ContextBox, EdgeKind, GraphModel, GraphNode } from '../core/graph/graphModel';
 import { trunkKind } from './branches';
-import { CAPTION_PAD, CAPTION_SCALE } from './cells';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
 import { lineName, type LineRef } from './pickedLine';
@@ -78,7 +77,7 @@ export function drawScene(
   metrics: Metrics,
 ): void {
   const regions = document.createElementNS(SVG_NS, 'g');
-  // An open op with `ins` and `outs` shows its strip's cells even when they name nothing.
+  // An open op with `ins` and `outs` shows its strip's ticks even when it names nothing.
   const stripped = new Set([
     ...layout.strips.keys(),
     ...layout.bounds.map((b) => b.box),
@@ -96,8 +95,9 @@ export function drawScene(
     const box = layout.boxes.get(node.id);
     if (!box) continue;
     const { body, head } = drawRegion(node, box, metrics, stripped.has(node.id));
+    // On the header's edge, over the header as the lines into the strip are.
     const cells = layout.cells.get(node.id);
-    if (cells) body.append(...cellParts(cells, box, cells.height));
+    if (cells) head.append(...ticks(cells, box));
     regions.append(body);
     heads.append(head);
     // Its sections over it, under any box inside them.
@@ -137,7 +137,7 @@ export function drawScene(
       line(own.slice(leaves), edge.kind, arrow);
     }
   });
-  // The rest of a value's line into an op's other cells: drawn, coloured and named as the line.
+  // The rest of a value's line into an op's other groups: drawn, coloured and named as the line.
   for (const fork of layout.forks) {
     const edge = layout.edges[fork.edge]!;
     const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
@@ -490,7 +490,7 @@ function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
   return g;
 }
 
-/** A node; one with `ins` and `outs` has their cells in a band on its top edge, its lines under. */
+/** A node; one with `ins` and `outs` has a tick on its top edge where each group after the first starts. */
 function drawNode(
   node: GraphNode,
   box: Box,
@@ -507,48 +507,27 @@ function drawNode(
   base.setAttribute('class', 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
-  const band = cells?.height ?? 0;
-  const lines = document.createElementNS(SVG_NS, 'g');
-  if (band > 0) lines.setAttribute('transform', `translate(0 ${band})`);
-  lines.append(...lineOf(node, box.height - band, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0)));
+  const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));
   if (loopVariable) {
     for (const shape of [base, tint]) shape.setAttribute('rx', String(box.height / 2));
   }
   if (node.grouped) g.append(groupOutline(box));
-  g.append(base, tint);
-  // Over the tint, as the label is: the node's colour shows through the band.
-  if (cells) {
-    const fill = rect(1, 1, box.width - 2, band - 1);
-    fill.setAttribute('class', 'cell-band');
-    g.append(fill, ...cellParts(cells, { x: box.x, y: box.y }, band));
-  }
-  g.append(lines, ...wayArrows(node, arrowsAt(box), box.height));
+  g.append(base, tint, ...(cells ? ticks(cells, box) : []));
+  g.append(...line, ...wayArrows(node, arrowsAt(box), box.height));
   return g;
 }
 
-/**
- * The dividers between an op's cells and their captions, `height` tall, in
- * coordinates from `origin`.
- */
-function cellParts(cells: PlacedCells, origin: Point, height: number): SVGElement[] {
-  const top = cells.y - origin.y;
-  return cells.cells.flatMap(({ x, caption }, i) => {
-    const left = x - origin.x;
-    const parts: SVGElement[] = [];
-    if (i > 0) {
-      const divider = document.createElementNS(SVG_NS, 'path');
-      divider.setAttribute('d', `M ${left} ${top} V ${top + height}`);
-      divider.setAttribute('class', 'cell-divider');
-      parts.push(divider);
-    }
-    if (caption !== '') {
-      const name = text(left + CAPTION_PAD, top + height / 2, caption);
-      name.setAttribute('class', 'cell-caption');
-      // The size it was measured at; an export reads it back as it reads the colours.
-      name.style.fontSize = `calc(var(--vscode-editor-font-size) * ${CAPTION_SCALE})`;
-      parts.push(name);
-    }
-    return parts;
+/** How far a tick reaches each side of the edge it crosses. */
+const TICK = 4;
+
+/** A short tick across the edge at each group's start but the first, in coordinates from `origin`. */
+function ticks(cells: PlacedCells, origin: Point): SVGElement[] {
+  const y = cells.y - origin.y;
+  return cells.cells.slice(1).map(({ x }) => {
+    const tick = document.createElementNS(SVG_NS, 'path');
+    tick.setAttribute('d', `M ${x - origin.x} ${y - TICK} V ${y + TICK}`);
+    tick.setAttribute('class', 'cell-tick');
+    return tick;
   });
 }
 

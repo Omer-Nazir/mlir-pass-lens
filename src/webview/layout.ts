@@ -7,7 +7,7 @@ import type {
   GraphNode,
 } from '../core/graph/graphModel';
 import { branchesOf, isNear, type Trunk } from './branches';
-import { type CellContents, type CellPlans, type CellRow, cellPlans } from './cells';
+import { type Cell, type CellContents, type CellPlans, type CellRow, cellPlans } from './cells';
 import { type Detour, type Frame, frameOf } from './detours';
 
 export interface Point {
@@ -70,20 +70,19 @@ export interface Layout {
   detours: Detour[];
   dots: Dot[];
   labels: EdgeLabel[];
-  /** The cells of ops with `ins` and `outs`: along a closed one's top edge, or in an open one's strip; by box. */
+  /** The groups of ops with `ins` and `outs`: along a closed one's top edge, or its open one's strip; by box. */
   cells: Map<string, PlacedCells>;
-  /** Where a value in several of an op's cells goes on from its line to the others. */
+  /** Where a value in several of an op's groups goes on from its line to the others. */
   forks: Fork[];
 }
 
-/** An op's cells, placed: the row's top and height, and each cell's left end and caption. */
+/** An op's groups, placed: the top edge's or strip's top, and where each group starts. */
 export interface PlacedCells {
   y: number;
-  height: number;
-  cells: { x: number; caption: string }[];
+  cells: Cell[];
 }
 
-/** A branch of a value's line, from a dot just above the op it ends at, to another cell of that op. */
+/** A branch of a value's line, from a dot just above the op it ends at, to another group of that op. */
 export interface Fork {
   points: Point[];
   /** Its line's edge, as an index into `edges`. */
@@ -178,12 +177,14 @@ const NODE_GAP = 24;
  * Data flows down. Thoroughness 1 more than halves layout time on real
  * dumps (wide graphs with long edges) for a layout about as compact.
  */
+/** How far apart ELK puts the nodes of one layer and the next. */
+const LAYER_GAP = 36;
 const OPTIONS = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
   'elk.layered.thoroughness': '1',
   'elk.spacing.nodeNode': String(NODE_GAP),
-  'elk.layered.spacing.nodeNodeBetweenLayers': '36',
+  'elk.layered.spacing.nodeNodeBetweenLayers': String(LAYER_GAP),
   'elk.layered.spacing.edgeNodeBetweenLayers': '16',
 };
 /** One layout across region boxes, with every coordinate relative to the drawing. */
@@ -203,9 +204,9 @@ const REGION_PAD = 12;
 const NEXT_ITERATION = 'next iteration';
 /** Where a line runs into another one's side, its arrowhead stops short of it. */
 const LINK_GAP = 1;
-/** How far above an op a value in several of its cells forks. */
+/** How far above an op a value in several of its groups forks. */
 const FORK_RISE = 10;
-/** Cells laid out for tests and other callers that measure no text. */
+/** Groups laid out for tests and other callers that measure no text. */
 const PLAIN_CELLS = cellPlans({ measure: (text) => text.length * 7, lineHeight: 18 });
 
 /**
@@ -230,12 +231,12 @@ const passPort = (id: string, value: string) => `${id}:pass:${value}`;
 /** An op that modifies a memref has a place for each value in and out, so that the lines round it fit. */
 const frameIn = (id: string, value: string) => `${id}:frame-in:${value}`;
 const frameOut = (id: string, value: string) => `${id}:frame-out:${value}`;
-/** A value's line ends in a cell of an op with `ins` and `outs`, at a port of its own. */
+/** A value's line ends in its group on an op with `ins` and `outs`, at a port of its own. */
 const cellPort = (id: string, value: string) => `${id}:cell:${value}`;
 /**
  * An open op with `ins` and `outs` has its strip as a node at the top of its box,
  * each argument's line coming in at the top and going on from the bottom: its
- * ports are fixed, so the lines keep the cells' order.
+ * ports are fixed, so the lines keep the groups' order.
  */
 const stripNode = (box: string) => `${box}:strip`;
 const stripIn = (box: string, argument: string) => `${box}:strip-in:${argument}`;
@@ -390,8 +391,9 @@ export async function layoutGraph(
       .filter((c) => argBox(c) === id)
       .map((c) => byId.get(c)!)
       .filter(isNamed);
-  /** Open ops with `ins` and `outs`: the cells of their strip, and where each argument's line is in it. */
+  /** Open ops with `ins` and `outs`: the groups of their strip, and where each argument's line is in it. */
   const stripRows = new Map<string, { row: CellRow; at: Map<string, number> }>();
+  const stripNodeHeight = cellsOf.stripHeight;
   for (const id of regions) {
     if (!opOf(id)?.operandGroups) continue;
     const args = namedIn(id);
@@ -446,33 +448,33 @@ export async function layoutGraph(
     const named = passing.flatMap(({ name }) => (name === undefined ? [] : [nameSize(name).width]));
     return named.length < 2 ? width : Math.max(width, Math.max(...named) * (passing.length + 1));
   };
-  /** Closed ops with `ins` and `outs`: the band on their top edge, and where each value's lines end in it. */
-  const bands = new Map<string, { row: CellRow; ends: Map<string, number[]> }>();
-  const banded = (node: GraphNode, width: number): void => {
+  /** Closed ops with `ins` and `outs`: the groups along their top edge, and where each value's lines end on it. */
+  const tops = new Map<string, { row: CellRow; ends: Map<string, number[]> }>();
+  const grouped = (node: GraphNode, width: number): void => {
     const groups = node.operandGroups;
     if (!groups) return;
     const into = [...new Set(edges.flatMap((e) => (e.target === node.id ? [e.value] : [])))];
     const has = (value: string) => into.includes(value);
-    const grouped = new Set([...groups.ins, ...groups.outs, ...groups.other]);
+    const inGroup = new Set([...groups.ins, ...groups.outs, ...groups.other]);
     // Values in no group (used in its regions) end with the operands in neither.
     const contents: CellContents = {
       ins: groups.ins.filter(has),
       outs: groups.outs.filter(has),
-      other: [...groups.other.filter(has), ...into.filter((v) => !grouped.has(v))],
+      other: [...groups.other.filter(has), ...into.filter((v) => !inGroup.has(v))],
     };
-    const row = cellsOf.band(contents, width);
+    const row = cellsOf.top(contents, width);
     const ends = new Map<string, number[]>();
     for (const group of ['ins', 'outs', 'other'] as const)
       contents[group].forEach((value, k) =>
         ends.set(value, [...(ends.get(value) ?? []), row.at[group][k]!]),
       );
-    bands.set(node.id, { row, ends });
+    tops.set(node.id, { row, ends });
   };
-  /** A node's box: a closed op with `ins` and `outs` has its band on top. */
+  /** A node's box: a closed op with `ins` and `outs` is as wide as their lines need. */
   const sizeOf = (node: GraphNode, loopVariable: boolean) => {
     const { width, height } = size(node, loopVariable);
-    const band = bands.get(node.id)?.row;
-    return band ? { width: band.width, height: height + band.height } : { width, height };
+    const top = tops.get(node.id)?.row;
+    return { width: top ? top.width : width, height };
   };
   for (const node of model.nodes) {
     const { id } = node;
@@ -482,8 +484,8 @@ export async function layoutGraph(
       const into = new Set(edges.flatMap((e) => (e.target === id ? [e.value] : [])));
       const isNamed = (value: string) => isOneOfSeveral(id, value);
       const of = { into: [...into], out: [...values.keys()], modifies: node.modifies, isNamed };
-      banded(node, size(node, false).width);
-      const ends = bands.get(id)?.ends;
+      grouped(node, size(node, false).width);
+      const ends = tops.get(id)?.ends;
       const fixed = ends && new Map([...ends].map(([value, [x = 0]]) => [value, x] as const));
       frames.set(id, frameOf(sizeOf(node, false), of, nameSize, fixed));
       continue;
@@ -497,7 +499,7 @@ export async function layoutGraph(
       passPorts.set(id, [...(passPorts.get(id) ?? []), { id: port, name }]);
       for (const i of list) portOf.set(i, port);
     }
-    banded(node, bottomWidth(id, size(node, false).width));
+    grouped(node, bottomWidth(id, size(node, false).width));
   }
   /** Ports on a box's top for edges entering it, and on its bottom for edges leaving. */
   const entryPorts = new Map<string, Set<string>>();
@@ -693,7 +695,7 @@ export async function layoutGraph(
       if (e.bound) return joinPort(e.bound.variable);
       if (intoBox) return port(entryPorts, e.target, inPort(e.target, origin));
       if (frames.has(e.target)) return frameIn(e.target, e.value);
-      return bands.has(e.target) ? cellPort(e.target, e.value) : e.target;
+      return tops.has(e.target) ? cellPort(e.target, e.value) : e.target;
     };
     const common = around.find((box) => aroundTarget.includes(box));
     const up = common === undefined ? around : around.slice(0, around.indexOf(common));
@@ -783,10 +785,10 @@ export async function layoutGraph(
     if (node && !regions.has(id)) {
       const isVariable = loopVariables.has(id);
       const { width, height } = sizeOf(node, isVariable);
-      const band = bands.get(id);
-      if (band) {
-        // Each line ends where its cell has it, so ELK places the producers to suit.
-        const ends = [...band.ends].map(([value, [x = 0]]) => ({ id: cellPort(id, value), x }));
+      const top = tops.get(id);
+      if (top) {
+        // Each line ends where its group has it, so ELK places the producers to suit.
+        const ends = [...top.ends].map(([value, [x = 0]]) => ({ id: cellPort(id, value), x }));
         return {
           id,
           width,
@@ -876,11 +878,11 @@ export async function layoutGraph(
   const stripElkNode = (id: string, { row, at }: { row: CellRow; at: Map<string, number> }) => ({
     id: stripNode(id),
     width: row.width,
-    height: row.height,
+    height: stripNodeHeight,
     layoutOptions: { 'elk.portConstraints': 'FIXED_POS' },
     ports: [...at].flatMap(([argument, x]) => [
       { id: stripIn(id, argument), x, y: 0, ...north },
-      { id: stripOut(id, argument), x, y: row.height, ...south },
+      { id: stripOut(id, argument), x, y: stripNodeHeight, ...south },
     ]),
   });
   /**
@@ -894,7 +896,7 @@ export async function layoutGraph(
       ),
     );
     return drawn
-      .filter((d) => !into.has(d) && !regions.has(d) && !bands.has(d) && !frames.has(d))
+      .filter((d) => !into.has(d) && !regions.has(d) && !tops.has(d) && !frames.has(d))
       .map((d) => ({ id: `${stripNode(id)}:hold:${d}`, sources: [stripNode(id)], targets: [d] }));
   };
   const graph: ElkNode = {
@@ -998,8 +1000,7 @@ export async function layoutGraph(
     }
     // From an argument named in a strip node: through the strip, beside the name.
     const strip = stripBoxOf(source);
-    if (strip !== undefined)
-      points.unshift({ x: first.x, y: first.y - stripRows.get(strip)!.row.height });
+    if (strip !== undefined) points.unshift({ x: first.x, y: first.y - stripNodeHeight });
     // From the dot where it leaves the line of the name it was made under.
     const dot = splitOf.get(i);
     const own = dot ? startingAt(points, dot) : points;
@@ -1099,15 +1100,15 @@ export async function layoutGraph(
     const name = names.get(start);
     if (name) labels.push({ ...name, edges: [...uses.keys()] });
   }
-  for (const [id, { row }] of bands) {
+  for (const [id, { row }] of tops) {
     const box = boxes.get(id);
     if (box) cells.set(id, placedCells(row, box.x, box.y));
   }
-  // A value in several of an op's cells: its line ends in the first, and forks just above
+  // A value in several of an op's groups: its line ends in the first, and forks just above
   // the op to the others.
   const forks: Fork[] = [];
   edges.forEach((e, i) => {
-    const ends = bands.get(e.target)?.ends.get(e.value);
+    const ends = tops.get(e.target)?.ends.get(e.value);
     const box = boxes.get(e.target);
     const { points } = lines[i]!;
     const [before, end] = points.slice(-2);
@@ -1194,13 +1195,9 @@ export async function layoutGraph(
   };
 }
 
-/** A row of cells placed with its left end at `x` and its top at `y`. */
+/** A row of groups placed with its left end at `x` and its top at `y`. */
 function placedCells(row: CellRow, x: number, y: number): PlacedCells {
-  return {
-    y,
-    height: row.height,
-    cells: row.cells.map((cell) => ({ x: x + cell.x, caption: cell.caption })),
-  };
+  return { y, cells: row.cells.map((cell) => ({ ...cell, x: x + cell.x })) };
 }
 
 /** A line's points from a dot on it on. */

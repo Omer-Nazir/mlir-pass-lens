@@ -35,38 +35,41 @@ async function drawn(graph: SsaGraph, state: NavState = whole(graph)) {
   return { model, layout, id, end };
 }
 
-/** Which cell of an op's row a point's `x` is in, by caption; `-` for the one without. */
-function cellAt(layout: Layout, op: string, x: number): string {
+/** Which group of an op a point's `x` is in: right of the tick that starts it. */
+function groupAt(layout: Layout, op: string, x: number): string {
   const { cells } = layout.cells.get(op)!;
-  const cell = [...cells].reverse().find((c) => c.x <= x)!;
-  return cell.caption || '-';
+  return [...cells].reverse().find((c) => c.x <= x)!.group;
 }
 
-describe('the cells of an op with ins and outs', () => {
-  it('ends each line on a closed op in the cell of its group, on a band along the top', async () => {
+const groupsOf = (layout: Layout, op: string) => layout.cells.get(op)!.cells.map((c) => c.group);
+
+describe('the ins and outs of an op', () => {
+  it('ends ins lines left of a tick on the top edge and outs lines right of it', async () => {
     const graph = read('generic.mlir');
     const { model, layout, id, end } = await drawn(graph);
     const generic = id('%y = linalg.generic');
     const box = layout.boxes.get(generic)!;
     const row = layout.cells.get(generic)!;
-    expect(row.cells.map((c) => c.caption)).toEqual(['ins', 'outs']);
+    expect(groupsOf(layout, generic)).toEqual(['ins', 'outs']);
     expect(row.y).toBe(box.y);
-    const plain = nodeSize(
-      model.nodes.find((n) => n.id === generic)!,
-      metrics,
-    ).height;
-    expect(box.height).toBe(plain + row.height);
+    // As tall as any op.
+    expect(box.height).toBe(
+      nodeSize(
+        model.nodes.find((n) => n.id === generic)!,
+        metrics,
+      ).height,
+    );
     const x = end('%x = arith.negf', '%y = linalg.generic');
     const b = layout.edges.find((e) => e.value === '%b' && e.target === generic)!.points.at(-1)!;
     expect([x.y, b.y]).toEqual([box.y, box.y]);
-    expect(cellAt(layout, generic, x.x)).toBe('ins');
-    expect(cellAt(layout, generic, b.x)).toBe('outs');
+    expect(groupAt(layout, generic, x.x)).toBe('ins');
+    expect(groupAt(layout, generic, b.x)).toBe('outs');
     expect(x.x).toBeLessThan(b.x);
     // Ops without them have none.
     expect([...layout.cells.keys()]).toEqual([generic]);
   });
 
-  it('gives named ops the same cells, an empty group a narrow one', async () => {
+  it('gives named ops the same groups', async () => {
     const graph = read('named.mlir');
     const { layout, id, end } = await drawn(graph);
     const matmul = id('%mm = linalg.matmul');
@@ -75,15 +78,39 @@ describe('the cells of an op with ins and outs', () => {
       end('%B', '%mm = linalg.matmul'),
       end('%f = linalg.fill', '%mm = linalg.matmul'),
     ];
-    expect([a, b, f].map((p) => cellAt(layout, matmul, p.x))).toEqual(['ins', 'ins', 'outs']);
+    expect([a, b, f].map((p) => groupAt(layout, matmul, p.x))).toEqual(['ins', 'ins', 'outs']);
     expect(a.x).toBeLessThan(b.x);
     const fill = id('%f = linalg.fill');
-    const e = end('%e = tensor.empty', '%f = linalg.fill');
-    expect(cellAt(layout, fill, e.x)).toBe('outs');
-    expect(layout.cells.get(fill)!.cells.map((c) => c.caption)).toEqual(['ins', 'outs']);
+    const [cst, e] = [
+      end('%cst = arith.constant', '%f = linalg.fill'),
+      end('%e = tensor.empty', '%f = linalg.fill'),
+    ];
+    expect([cst, e].map((p) => groupAt(layout, fill, p.x))).toEqual(['ins', 'outs']);
   });
 
-  it('draws a value in both groups as one line that forks above the op into both cells', async () => {
+  it('gives an empty group a little room, so its tick is near the end', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @o(%e: tensor<4xf32>) -> tensor<4xf32> {',
+        '  %f = linalg.generic {iterator_types = ["parallel"]} outs(%e : tensor<4xf32>) {',
+        '  ^bb0(%out: f32):',
+        '    linalg.yield %out : f32',
+        '  } -> tensor<4xf32>',
+        '  return %f : tensor<4xf32>',
+        '}',
+      ].join('\n'),
+    );
+    const { layout, id, end } = await drawn(graph);
+    const op = id('%f = linalg.generic');
+    const box = layout.boxes.get(op)!;
+    expect(groupsOf(layout, op)).toEqual(['ins', 'outs']);
+    const tick = layout.cells.get(op)!.cells[1]!.x - box.x;
+    expect(tick).toBeGreaterThan(0);
+    expect(tick).toBeLessThan(20);
+    expect(end('%e', '%f = linalg.generic').x - box.x).toBeGreaterThan(tick);
+  });
+
+  it('draws a value in both groups as one line that forks above the op to both sides of the tick', async () => {
     const graph = read('named.mlir');
     const { layout, id } = await drawn(graph);
     const generic = id('%z = linalg.generic');
@@ -92,7 +119,7 @@ describe('the cells of an op with ins and outs', () => {
     expect(lines.map((e) => e.value)).toEqual(['%mm']);
     const end = lines[0]!.points.at(-1)!;
     const index = layout.edges.indexOf(lines[0]!);
-    expect(cellAt(layout, generic, end.x)).toBe('ins');
+    expect(groupAt(layout, generic, end.x)).toBe('ins');
     const [fork] = layout.forks;
     expect(layout.forks).toHaveLength(1);
     expect(fork!.edge).toBe(index);
@@ -101,24 +128,29 @@ describe('the cells of an op with ins and outs', () => {
     expect(at!.y).toBeLessThan(box.y);
     expect(at!.y).toBeGreaterThan(box.y - 12);
     expect(into!.y).toBeCloseTo(box.y);
-    expect(cellAt(layout, generic, into!.x)).toBe('outs');
+    expect(groupAt(layout, generic, into!.x)).toBe('outs');
     expect(layout.dots).toContainEqual({ at, modified: false, edges: [index] });
   });
 
-  it('ends operands in neither group in a third cell, without a caption', async () => {
+  it('ends operands in neither group after the outs, past a second tick', async () => {
     const graph = read('ukernel.mlir');
     const { layout, id, end } = await drawn(graph);
     const kernel = id('%6:2 = …ukernel.generic');
     const row = layout.cells.get(kernel)!;
-    expect(row.cells.map((c) => c.caption)).toEqual(['ins', 'outs', '']);
+    expect(row.cells.map((c) => c.group)).toEqual(['ins', 'outs', 'other']);
     const ends = ['%src', '%dst', '%c8 = arith.constant', '%c16 = arith.constant'].map((from) =>
       end(from, '%6:2 = …ukernel.generic'),
     );
-    expect(ends.map((p) => cellAt(layout, kernel, p.x))).toEqual(['ins', 'outs', '-', '-']);
+    expect(ends.map((p) => groupAt(layout, kernel, p.x))).toEqual([
+      'ins',
+      'outs',
+      'other',
+      'other',
+    ]);
     expect(ends[2]!.x).toBeLessThan(ends[3]!.x);
   });
 
-  it('keeps the cells of an op that modifies memrefs, with its lines round it', async () => {
+  it('keeps the groups of an op that modifies memrefs, with its lines round it', async () => {
     const graph = buildGraph(
       [
         'func.func @k(%src: memref<8xf32>, %n: index) {',
@@ -135,13 +167,13 @@ describe('the cells of an op with ins and outs', () => {
     expect(layout.cells.get(kernel)!.y).toBe(box.y);
     const into = end('%dst = memref.alloc', '%s = …ukernel.generic');
     expect(into.y).toBeCloseTo(box.y);
-    expect(cellAt(layout, kernel, into.x)).toBe('outs');
+    expect(groupAt(layout, kernel, into.x)).toBe('outs');
     const [detour] = layout.detours;
     expect(detour!.name).toBe('%dst');
     expect(detour!.round[0]!.x).toBeCloseTo(into.x);
   });
 
-  it('keeps the cells when the op is a focus with its neighbours shown', async () => {
+  it('keeps the groups when the op is a focus with its neighbours shown', async () => {
     const graph = read('named.mlir');
     const op = graph.structure.ops.find((o) => o.name === 'linalg.matmul')!;
     const node = { kind: 'op' as const, op };
@@ -161,23 +193,23 @@ describe('the cells of an op with ins and outs', () => {
     });
   };
 
-  it("splits an open op's strip into the same cells, each argument where its operand ends", async () => {
+  it("splits an open op's strip at the same tick, each argument where its operand ends", async () => {
     const graph = read('generic.mlir');
     const closed = await drawn(graph);
     const open = await drawn(graph, opened(graph, 2));
     const generic = open.id('%y = linalg.generic');
     const box = open.layout.boxes.get(generic)!;
-    const { header, strip } = stripOf(
+    const { header } = stripOf(
       open.model.nodes.find((n) => n.id === generic)!,
       metrics,
     );
     const row = open.layout.cells.get(generic)!;
-    expect(row.cells.map((c) => c.caption)).toEqual(['ins', 'outs']);
-    expect([row.y, row.height]).toEqual([box.y + header, strip]);
+    expect(groupsOf(open.layout, generic)).toEqual(['ins', 'outs']);
+    expect(row.y).toBe(box.y + header);
     const names = open.layout.strips.get(generic)!;
     expect(names.map((n) => n.name)).toEqual(['%in', '%out']);
-    expect(names.map((n) => cellAt(open.layout, generic, n.x!))).toEqual(['ins', 'outs']);
-    // The operand's line ends at its argument, in the cell it ends in when the op is closed.
+    expect(names.map((n) => groupAt(open.layout, generic, n.x!))).toEqual(['ins', 'outs']);
+    // The operand's line ends at its argument, on the side it ends on when the op is closed.
     for (const [from, arg] of [
       ['%x = arith.negf', '%in'],
       ['%b', '%out'],
@@ -188,9 +220,9 @@ describe('the cells of an op with ins and outs', () => {
       const before = closed.layout.edges.find(
         (e) => e.source === closed.id(from) && e.target === closed.id('%y = linalg.generic'),
       )!;
-      expect(cellAt(closed.layout, closed.id('%y = linalg.generic'), before.points.at(-1)!.x)).toBe(
-        cellAt(open.layout, generic, end.x),
-      );
+      expect(
+        groupAt(closed.layout, closed.id('%y = linalg.generic'), before.points.at(-1)!.x),
+      ).toBe(groupAt(open.layout, generic, end.x));
       // Its uses inside go on from there, through the strip.
       for (const use of open.layout.edges.filter((e) => e.source === open.id(arg)))
         expect(use.points[0]).toEqual(end);
@@ -204,7 +236,7 @@ describe('the cells of an op with ins and outs', () => {
     const { layout, id, end } = await drawn(graph, opened(graph, 5));
     const generic = id('%z = linalg.generic');
     const names = layout.strips.get(generic)!;
-    expect(names.map((n) => [n.name, cellAt(layout, generic, n.x!)])).toEqual([
+    expect(names.map((n) => [n.name, groupAt(layout, generic, n.x!)])).toEqual([
       ['%arg3', 'ins'],
       ['%arg4', 'outs'],
     ]);
@@ -229,9 +261,14 @@ describe('the cells of an op with ins and outs', () => {
         '}',
       ].join('\n'),
     );
-    const { layout, id } = await drawn(graph, opened(graph, 1));
-    const row = layout.cells.get(id('%r = linalg.generic'))!;
+    const { model, layout, id } = await drawn(graph, opened(graph, 1));
+    const generic = id('%r = linalg.generic');
+    const row = layout.cells.get(generic)!;
+    const { strip } = stripOf(
+      model.nodes.find((n) => n.id === generic)!,
+      metrics,
+    );
     const index = layout.boxes.get(id('%i = linalg.index'))!;
-    expect(index.y).toBeGreaterThanOrEqual(row.y + row.height);
+    expect(index.y).toBeGreaterThanOrEqual(row.y + strip);
   });
 });
