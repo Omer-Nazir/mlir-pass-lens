@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { indexSingleFile } from '../../src/core/dump/singleFile';
 import { runSteps } from '../../src/core/steps';
-import { decodeRanges } from '../../src/core/dump/textRange';
+import type { TextRange } from '../../src/core/dump/textRange';
 import { fixtureBytes } from './fixture';
+
+function decodeRanges(bytes: Uint8Array, ranges: readonly TextRange[]): string {
+  return ranges.map((r) => Buffer.from(bytes.subarray(r.start, r.end)).toString('utf8')).join('');
+}
 
 function load(name: string) {
   const bytes = fixtureBytes(`single/${name}`);
