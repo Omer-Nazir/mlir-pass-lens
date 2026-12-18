@@ -33,6 +33,22 @@ describe('boundTooltip', () => {
   });
 });
 
+describe('group tooltips', () => {
+  const group = { key: 'group:8,9', name: 'update', count: 2, ops: ['%next', '%s'], open: false };
+  const summary = '%next = arith.addf\n%s = arith.addf';
+
+  it("lists a closed group's ops", () => {
+    expect(tooltipText({ ...PLAIN, summary, types: [], group })).toBe(
+      `Group of 2 ops:\n${summary}`,
+    );
+  });
+
+  it("lists an open group's ops, and says nothing of an op not shown", () => {
+    const box = { summary, types: [], operandGroups: undefined, group: { ...group, open: true } };
+    expect(contextTooltip(box)).toBe(`Group of 2 ops:\n${summary}`);
+  });
+});
+
 describe('contextTooltip', () => {
   it('says the op is not shown itself, then which op it is', () => {
     const types = [{ name: '%r', type: 'f32' }];

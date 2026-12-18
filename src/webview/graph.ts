@@ -41,7 +41,7 @@ import {
 } from './pickedLine';
 import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
-import { inRegionOf, regionAt } from './regionAt';
+import { groupAt, inRegionOf, regionAt } from './regionAt';
 import { cellPlans } from './cells';
 import { arrowMarkers, drawScene, SVG_NS } from './scene';
 import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
@@ -457,6 +457,19 @@ function pointAt(e: MouseEvent): Point | undefined {
   return matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
 }
 
+/** The open group whose box is the innermost under the pointer, if any. */
+function openGroupAt(e: MouseEvent): ContextBox | undefined {
+  const at = pointAt(e);
+  if (!shown || !at) return undefined;
+  const groups = shown.model.boxes.filter((b) => b.group);
+  const key = groupAt(
+    shown.layout,
+    groups.map((b) => b.id),
+    at,
+  );
+  return groups.find((b) => b.id === key);
+}
+
 /** The innermost open box under the pointer. */
 function boxAt(e: MouseEvent): string | undefined {
   const at = pointAt(e);
@@ -495,7 +508,9 @@ svg.addEventListener('contextmenu', (e) => {
   const { model } = shown ?? {};
   if (!model) return;
   const marked = node && marks.has(node.id) ? marks.among(model.nodes) : [];
-  const context = node ? undefined : contextAt(e.target);
+  // An open group's header, or the empty space in its box but in no box inside it.
+  const inside = node ? undefined : openGroupAt(e);
+  const context = node ? undefined : (contextAt(e.target) ?? inside);
   const entries =
     marked.length > 1
       ? markedEntries(marked)

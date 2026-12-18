@@ -94,6 +94,12 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .frame { pointer-events: none; }
 #graph .section-outline { fill: none; stroke: var(--vscode-descriptionForeground); stroke-opacity: 0.6; stroke-dasharray: 4 3; }
 #graph .section-name { fill: var(--vscode-descriptionForeground); font-style: italic; }
+/* A group is drawn as a section is, closed or open: it is no op of the IR. Paint colours a closed one's outline and name. */
+#graph .node.group .node-tint { stroke-dasharray: 4 3; stroke-opacity: 0.6; }
+#graph .node.group.coloured .node-tint { stroke-opacity: 1; }
+#graph .node.group .label, #graph .group-box .label { fill: var(--vscode-descriptionForeground); font-style: italic; }
+#graph .group-hit { fill: transparent; stroke: none; }
+#graph .group-box .chevron { stroke: var(--vscode-descriptionForeground); }
 #graph .junction { fill: var(--vscode-descriptionForeground); pointer-events: none; }
 #graph .junction-name { fill: var(--vscode-descriptionForeground); font-style: italic; pointer-events: none; }
 #graph .junction.linked, #graph .junction-name.linked { fill: var(--vscode-editor-foreground); }
