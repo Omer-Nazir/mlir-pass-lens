@@ -138,6 +138,11 @@ export class GraphPanel implements vscode.Disposable {
     return this.shown;
   }
 
+  /** The panel became active or inactive, or was moved. */
+  get onDidChangeViewState(): vscode.Event<vscode.WebviewPanelOnDidChangeViewStateEvent> {
+    return this.panel.onDidChangeViewState;
+  }
+
   private get dist(): vscode.Uri {
     return vscode.Uri.joinPath(this.extensionUri, 'dist');
   }

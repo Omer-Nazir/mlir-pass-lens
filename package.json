@@ -334,12 +334,14 @@
       {
         "command": "mlirPassLens.showHiddenNodes",
         "title": "Show Hidden Nodes",
-        "category": "MLIR Pass Lens"
+        "category": "MLIR Pass Lens",
+        "icon": "$(eye)"
       },
       {
         "command": "mlirPassLens.hideHiddenNodes",
         "title": "Hide Hidden Nodes",
-        "category": "MLIR Pass Lens"
+        "category": "MLIR Pass Lens",
+        "icon": "$(eye-closed)"
       },
       {
         "command": "mlirPassLens.toggleSelect",
@@ -659,11 +661,11 @@
         },
         {
           "command": "mlirPassLens.showHiddenNodes",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasHidden && !mlirPassLens.hiddenShown"
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasHidden && !mlirPassLens.hiddenShown || activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasHidden && !mlirPassLens.graphHiddenShown"
         },
         {
           "command": "mlirPassLens.hideHiddenNodes",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hiddenShown"
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hiddenShown || activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHiddenShown"
         },
         {
           "command": "mlirPassLens.toggleSelect",
@@ -1031,6 +1033,16 @@
           "command": "mlirPassLens.showWholeGraph",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'",
           "group": "navigation@0"
+        },
+        {
+          "command": "mlirPassLens.showHiddenNodes",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasHidden && !mlirPassLens.graphHiddenShown",
+          "group": "navigation@0.5"
+        },
+        {
+          "command": "mlirPassLens.hideHiddenNodes",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHiddenShown",
+          "group": "navigation@0.5"
         },
         {
           "submenu": "mlirPassLens.graphExport",

@@ -354,6 +354,19 @@ export async function run(): Promise<void> {
   assert.equal(drawnProducer()?.hidden, false);
   await api.navigation.viewCommand(navView, 'hideHiddenNodes');
   assert.equal(navView.showsHidden, false);
+  // The graph's title bar button: the command acts on the graph that has the keyboard.
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'hide' });
+  await until('the graph has the keyboard', async () => {
+    await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+    return (
+      vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputWebview
+    );
+  });
+  await vscode.commands.executeCommand('mlirPassLens.showHiddenNodes');
+  assert.equal(navView.showsHidden, true);
+  await vscode.commands.executeCommand('mlirPassLens.hideHiddenNodes');
+  assert.equal(navView.showsHidden, false);
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'unhide' });
   // Save as SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
   const svgFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.svg`);
   const pngFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.png`);

@@ -264,12 +264,6 @@ export class Navigation implements vscode.Disposable {
       ...this.registerActions(),
       vscode.commands.registerCommand('mlirPassLens.collapseIr', () => this.setCollapsed(true)),
       vscode.commands.registerCommand('mlirPassLens.showAllIr', () => this.setCollapsed(false)),
-      vscode.commands.registerCommand('mlirPassLens.showHiddenNodes', () =>
-        this.withActiveView((view) => this.showHidden(view, true)),
-      ),
-      vscode.commands.registerCommand('mlirPassLens.hideHiddenNodes', () =>
-        this.withActiveView((view) => this.showHidden(view, false)),
-      ),
       vscode.commands.registerCommand('mlirPassLens.unhideAll', () =>
         this.withActiveView((view) => this.viewCommand(view, 'unhideAll')),
       ),

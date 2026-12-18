@@ -6,6 +6,7 @@ import { BUILT_IN_QUOTED_NAME_OPS } from '../../src/core/graph/quotedName';
 interface Contribution {
   command: string;
   title?: string;
+  icon?: string;
   category?: string;
   when?: string;
 }
@@ -148,14 +149,24 @@ describe('package.json contributions', () => {
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
   });
 
-  it('puts the pass arrows, Show Whole Graph and one menu of exports in the title bar of a graph', () => {
+  it('puts the pass arrows, Show Whole Graph, hidden nodes and one menu of exports in the title bar of a graph', () => {
     const titleBar = menus['editor/title']!.filter((m) => m.when?.includes('mlirPassLens.graph'));
     expect(titleBar.map((m) => m.command ?? m.submenu)).toEqual([
       'mlirPassLens.previousPass',
       'mlirPassLens.nextPass',
       'mlirPassLens.showWholeGraph',
+      'mlirPassLens.showHiddenNodes',
+      'mlirPassLens.hideHiddenNodes',
       'mlirPassLens.graphExport',
     ]);
+    // One of the two at a time, only when there is something hidden to show.
+    const hidden = titleBar.filter((m) => m.command?.endsWith('HiddenNodes'));
+    expect(hidden.map((m) => m.when)).toEqual([
+      "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasHidden && !mlirPassLens.graphHiddenShown",
+      "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHiddenShown",
+    ]);
+    for (const id of ['mlirPassLens.showHiddenNodes', 'mlirPassLens.hideHiddenNodes'])
+      expect(commands.find((c) => c.command === id)?.icon).toMatch(/^\$\(eye/);
     expect(menus['mlirPassLens.graphExport']!.map((m) => m.command).sort()).toEqual(
       [...ids].filter((id) => /\.(save|copy)Graph/.test(id)).sort(),
     );

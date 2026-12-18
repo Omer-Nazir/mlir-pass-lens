@@ -8,8 +8,8 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Added
 
-- _Show Hidden Nodes_ shows a view's hidden ops faded, in the navigation view
-  and in its graph, and _Unhide_ brings one back. _Unhide All_ brings them all
+- _Show Hidden Nodes_ (right-click, or the eye in the graph's title bar) shows
+  a view's hidden ops faded, in the navigation view and in its graph, and _Unhide_ brings one back. _Unhide All_ brings them all
   back. Showing them is no undo step, and is off again after a window reload
   ([#162](https://github.com/omernazir-10xe/mlir-pass-lens/issues/162)).
 - Double-click several lines in the graph to pick them all; double-click a

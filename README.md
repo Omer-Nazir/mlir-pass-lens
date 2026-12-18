@@ -75,8 +75,8 @@ flag does.
   in all navigation views. An op's hover then shows its location. The text is
   still there, so copy and search include it.
 - Hover a value for more actions: Focus, Trace, Hide, Probe.
-- _Show Hidden Nodes_ (right-click) shows the ops you hid, faded, in the view
-  and its graph. Hover one, or right-click it in the graph, to _Unhide_ it.
+- _Show Hidden Nodes_ (right-click, or the eye in the graph's title bar) shows
+  the ops you hid, faded, in the view and its graph. Hover one, or right-click it in the graph, to _Unhide_ it.
   _Unhide All_ brings them all back. The view turns it off again after a
   window reload.
 - The scrollbar marks where the focus, producers and consumers are.
