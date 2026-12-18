@@ -5,7 +5,13 @@ import { expandRegions, openRegion, wholeGraph } from '../../src/core/nav/action
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
-import { type Layout, layoutGraph, type PlacedEdge, type Point } from '../../src/webview/layout';
+import {
+  type Box,
+  type Layout,
+  layoutGraph,
+  type PlacedEdge,
+  type Point,
+} from '../../src/webview/layout';
 import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
 import { caseGraph } from './memrefCases';
@@ -204,11 +210,20 @@ describe('the lines out of an op', () => {
     expect(namesOf(layout, id(loop)).sort()).toEqual(['%r#0', '%r#1']);
     const [detour] = layout.detours;
     expect(detour!.name).toBe('%m');
-    const [first, second] = ['%r#0', '%r#1'].map(
-      (name) => layout.labels.find((l) => l.text === name)!.box,
-    );
-    expect(second!.x).toBeGreaterThanOrEqual(first!.x + first!.width - 0.5);
-    expect(detour!.label.x).toBeGreaterThanOrEqual(second!.x + second!.width - 0.5);
+    // Each name beside its own line, none over another.
+    const { label } = detour!;
+    const { width, height } = junctionNameSize('%m', metrics);
+    const boxes = [
+      ...['%r#0', '%r#1'].map((name) => layout.labels.find((l) => l.text === name)!.box),
+      { x: label.x, y: label.y - height / 2, width, height },
+    ];
+    const overlap = (a: Box, b: Box) =>
+      a.x < b.x + b.width - 0.5 &&
+      b.x < a.x + a.width - 0.5 &&
+      a.y < b.y + b.height - 0.5 &&
+      b.y < a.y + a.height - 0.5;
+    for (const [k, a] of boxes.entries())
+      for (const b of boxes.slice(k + 1)) expect(overlap(a, b)).toBe(false);
     // %r#1 is used twice: one line, with a dot.
     const uses = ['%0', '%1'].map((user) => edge(loop, `${user} = arith.addf`, '%r#1'));
     expect(uses[0]!.points[0]).toEqual(uses[1]!.points[0]);
