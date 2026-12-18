@@ -86,13 +86,14 @@ More in the user guide: [Pass list and diffs](docs/user-guide.md#2-pass-list-and
 - A badge like `▲2` shows how many steps an op is from the focus. Click a
   badge to expand or collapse that way.
 - Expand one step at a time, collapse, or, from the focus's hover, show 1, 3,
-  5, all or any number of levels. _Expand This Operand_ follows one operand.
+  5, all or any number of levels. _Expand This Operand_ follows one operand;
+  _Collapse This Operand_ takes it back.
 - _Collapse IR_ hides everything else; _Show All IR_ brings it back.
 - _Hide Locations_ (title bar) hides every `loc(...)` and folds the `#loc` lines,
   in all navigation views. An op's hover then shows its location. The text is
   still there, so copy and search include it.
-- Hover a value for more actions: Focus, Trace, Hide, Probe. Right-click has
-  them too, under _MLIR Pass Lens_, with _Focus Here_, _Open in New View_,
+- Hover a value for more actions: Focus, Trace, Hide, Probe. They are also in
+  the right-click menu, under _MLIR Pass Lens_, with _Open in New View_,
   _Reset View_ and _Reveal in Source_.
 - _Show Hidden Nodes_ (right-click, or the eye in the graph's title bar) shows,
   faded, the ops you hid where the view would otherwise show them, in the view
