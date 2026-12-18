@@ -58,9 +58,18 @@ export function paint(
   }
   const fadedEdges = new Set<number>();
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge[data-index]')) {
+    const index = Number(edge.dataset['index']);
     const faded = off(edge.dataset['source']) || off(edge.dataset['target']);
-    if (faded) fadedEdges.add(Number(edge.dataset['index']));
+    if (faded) fadedEdges.add(index);
     edge.classList.toggle('faded', faded);
+    const linked = hood.edges.has(index) && !faded;
+    edge.classList.toggle('linked', linked);
+    // A line running on through a strip has no arrowhead there.
+    if (edge.dataset['through'] === undefined)
+      edge.setAttribute(
+        'marker-end',
+        arrowOf(kindOf(edge), linked, edge.dataset['changes'] !== undefined),
+      );
   }
   // What edges share lights up with any of them, and fades with all: a junction, its value's
   // name, the line down to it.
@@ -74,17 +83,6 @@ export function paint(
       'faded',
       indices.every((i) => fadedEdges.has(i)),
     );
-  }
-  for (const edge of layer.querySelectorAll<SVGPathElement>('.edge[data-index]')) {
-    const index = Number(edge.dataset['index']);
-    const linked = hood.edges.has(index) && !fadedEdges.has(index);
-    edge.classList.toggle('linked', linked);
-    // A line running on through a strip has no arrowhead there.
-    if (edge.dataset['through'] === undefined)
-      edge.setAttribute(
-        'marker-end',
-        arrowOf(kindOf(edge), linked, edge.dataset['changes'] !== undefined),
-      );
   }
   // A memref's line out of an op starts with the change's arrowhead again once it is no longer picked.
   for (const out of layer.querySelectorAll<SVGPathElement>('.detour'))
