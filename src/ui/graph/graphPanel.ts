@@ -24,6 +24,8 @@ import type { MlirColors } from './mlirColors';
 /** Laying out a few thousand nodes takes a few seconds; an export waits for that, no longer. */
 const EXPORT_TIMEOUT_MS = 15_000;
 const NOT_DRAWN = 'the graph has not been drawn.';
+/** VS Code reports a revealed panel active within a few hundred ms, even on a busy machine. */
+const ACTIVE_WAIT_MS = 1000;
 const QUOTED_NAME_OPS = 'graph.quotedNameOps';
 const INS_AND_OUTS_SETTING = 'graph.insAndOuts';
 
@@ -226,8 +228,30 @@ export class GraphPanel implements vscode.Disposable {
     const before = this.view.state;
     await change();
     if (this.view.state === before) return;
-    await this.navigation.catchUp(this.view);
+    if (!(await this.navigation.catchUp(this.view))) {
+      this.panel.reveal(this.panel.viewColumn, false);
+      return;
+    }
+    // VS Code reports the graph active again a moment later. Until then a
+    // graph command, such as Ctrl+Z again, finds no active graph and does nothing.
+    const active = this.activeAgain();
     this.panel.reveal(this.panel.viewColumn, false);
+    await active;
+  }
+
+  /** Resolves once VS Code reports the panel active, or after a second if it never does. */
+  private activeAgain(): Promise<void> {
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        listener.dispose();
+        resolve();
+      };
+      const timer = setTimeout(done, ACTIVE_WAIT_MS);
+      const listener = this.panel.onDidChangeViewState((e) => {
+        if (e.webviewPanel.active) done();
+      });
+    });
   }
 
   /** Whether this panel is the active editor (its title bar is the one showing). */
