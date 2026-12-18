@@ -198,20 +198,20 @@ line, or the pass's own file in a tree folder.
 Icons are VS Code's own (codicons); the name is given for each. Grey text on a row means it
 is shown only because _Show Unchanged Passes_ is on.
 
-| Icon                                        | Row                                                                                                   |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `extensions`, teal                          | A phase. The colour is [`mlirPassLens.phaseIconForeground`](#theme-colours).                          |
-| `layers`, blue                              | A run: passes on several ops, run between two passes on the op above.                                 |
-| `symbol-method` (the theme's method colour) | An op that holds code: its name after the dialect ends in `func` or is `function` or `initializer`.   |
-| `symbol-class` (the theme's class colour)   | Any other op.                                                                                         |
-| `circle-small-filled`, a dot                | A pass on an op below the top level.                                                                  |
-| `list-tree`                                 | A pass on the top-level op, or with no scope: it saw the whole program.                               |
-| `file-code`                                 | The input: IR before the first header.                                                                |
-| `package`                                   | A container pass. Shown only with _Show Unchanged Passes_ on.                                         |
-| `error`, red                                | A failed pass.                                                                                        |
-| `circle-small`, a hollow dot, grey text     | An unchanged pass, shown only with _Show Unchanged Passes_ on. On the top level it keeps `list-tree`. |
-| `output`                                    | The **Log** row: text in the file that isn't IR.                                                      |
-| The file icon theme's file or folder icon   | A dump's header row ([Several dumps](#several-dumps)).                                                |
+| Icon                                        | Row                                                                                                   | In the picture below                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `extensions`, teal                          | A phase. The colour is [`mlirPassLens.phaseIconForeground`](#theme-colours).                          | `executable-targets`                                |
+| `layers`, blue                              | A run: passes on several ops, run between two passes on the op above.                                 | `builtin.module, llvm.func`                         |
+| `symbol-method` (the theme's method colour) | An op that holds code: its name after the dialect ends in `func` or is `function` or `initializer`.   | `func.func @matmul_dispatch_0_matmul_64x32x128_f32` |
+| `symbol-class` (the theme's class colour)   | Any other op.                                                                                         | `hal.executable @matmul_dispatch_0`                 |
+| `circle-small-filled`, a dot                | A pass on an op below the top level.                                                                  | `iree-codegen-add-fast-math-flags`                  |
+| `list-tree`                                 | A pass on the top-level op, or with no scope: it saw the whole program.                               | The last `iree-op-pipeline-adaptor`                 |
+| `file-code`                                 | The input: IR before the first header.                                                                | Not in the picture                                  |
+| `package`                                   | A container pass. Shown only with _Show Unchanged Passes_ on.                                         | The grey `iree-op-pipeline-adaptor` rows            |
+| `error`, red                                | A failed pass.                                                                                        | Not in the picture                                  |
+| `circle-small`, a hollow dot, grey text     | An unchanged pass, shown only with _Show Unchanged Passes_ on. On the top level it keeps `list-tree`. | `iree-codegen-expand-strided-metadata`              |
+| `output`                                    | The **Log** row: text in the file that isn't IR.                                                      | **Log**                                             |
+| The file icon theme's file or folder icon   | A dump's header row ([Several dumps](#several-dumps)).                                                | `matmul.timing.mlir`                                |
 
 ![The pass list grouped by phase then scope, filtered, with a hollow unchanged pass](images/guide/04-pass-list.png)
 
