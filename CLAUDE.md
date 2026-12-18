@@ -3,7 +3,8 @@
 VS Code extension that reads MLIR pass dumps as plain text: a pass list, diffs, and
 navigation views and graphs that follow a value's producers and consumers. No MLIR
 toolchain is involved, so all parsing is our own and must tolerate any text. What each
-feature does is in [README.md](README.md) and [docs/tutorial.md](docs/tutorial.md).
+feature does is in [README.md](README.md), [docs/tutorial.md](docs/tutorial.md) and
+[docs/user-guide.md](docs/user-guide.md).
 
 ## Layout
 

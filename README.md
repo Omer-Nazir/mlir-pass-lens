@@ -5,8 +5,12 @@ any two, and follow a value through its producers and consumers. Works on plain
 text from `mlir-opt`, IREE, Triton, torch-mlir and the like; no MLIR toolchain
 needed.
 
-New here? The [tutorial](docs/tutorial.md) walks through every feature on a
-real IREE dump, with screenshots.
+This README is an overview. Two documents go further:
+
+- The [tutorial](docs/tutorial.md) walks through the features step by step on
+  a real IREE dump, with screenshots. Start here if you are new.
+- The [user guide](docs/user-guide.md) describes every feature in full, and
+  what each symbol, colour and line style means. Look things up there.
 
 ![A navigation view focused on a dispatch region, with its graph beside it](docs/images/graph.png)
 
@@ -42,70 +46,94 @@ flag does.
 
 - Use _Open Dump File…_ or _Open Dump Folder…_ from the MLIR Pass Lens view,
   the Command Palette, or the Explorer's right-click menu.
+- A dump already open in the editor loads with _Open as Dump File_
+  (right-click). With no dump loaded, the pass list offers _Open Current File_
+  for the `.mlir` file in the editor.
 - _Open Recent Dump…_ lists the last ten dumps.
 - Several dumps can be open at once, files and folders alike. With more than one,
   each has its own header, with _Reload_ and _Close Dump_.
 - A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
+More in the user guide: [Open a dump](docs/user-guide.md#1-open-a-dump).
+
 ### Pass list
 
-- One entry per pass, with its Before and After IR.
-- Group the list flat, by scope, by phase, or by phase then scope.
+- One entry per pass. Click it to open its IR after the pass; right-click for
+  _Open Before_ (when the dump has it), _Reveal in File_ and _Save Pass As…_.
+- _Group By…_ groups the list flat, by scope, by phase, or by phase then scope.
 - IREE dumps are split into compiler phases. Add your own with
   `mlirPassLens.phaseProfiles`.
-- Passes that changed nothing are hidden. Type in the filter to find a pass.
-- _Save Pass As…_ writes a pass's IR to a file.
+- Passes that changed nothing are hidden; _Show Unchanged Passes_ shows them,
+  dimmed. _Filter_ finds passes by name or scope.
 
 ### Compare passes
 
 - _Diff with Previous_, _Diff Before / After_, or _Compare Selected_ for any
-  two passes, also from two dumps.
-- A title-bar button hides `loc(...)`, so renumbered locations don't show up
-  as changes.
+  two passes, also from two dumps. For two passes far apart, use _Select for
+  Compare_ on one and _Compare with Selected_ on the other.
+- _Strip Locations_ (title bar) hides `loc(...)` and `#loc` lines, so
+  renumbered locations don't show up as changes. It is on by default.
+
+More in the user guide: [Pass list and diffs](docs/user-guide.md#2-pass-list-and-diffs).
 
 ### Follow a value
 
-- Put the cursor on a value and press **Ctrl+Alt+N**. A navigation view opens
-  with the value's producers (▲, blue) and consumers (▼, orange).
-- A badge like `▲2` shows how many steps an op is from the focus.
-- Expand one step at a time, collapse, or show up to 1, 3, 5 or all levels.
+- Put the cursor on a value or an op and press **Ctrl+Alt+N** (_Navigate
+  Value_). A navigation view opens with the focus (◆, green), its producers
+  (▲, blue) and consumers (▼, orange). _Navigation View_ (title bar) opens one
+  with no focus yet; _Raw Dump_ goes back to the dump.
+- A badge like `▲2` shows how many steps an op is from the focus. Click a
+  badge to expand or collapse that way.
+- Expand one step at a time, collapse, or, from the focus's hover, show 1, 3,
+  5, all or any number of levels. _Expand This Operand_ follows one operand;
+  _Collapse This Operand_ takes it back.
 - _Collapse IR_ hides everything else; _Show All IR_ brings it back.
 - _Hide Locations_ (title bar) hides every `loc(...)` and folds the `#loc` lines,
   in all navigation views. An op's hover then shows its location. The text is
   still there, so copy and search include it.
-- Hover a value for more actions: Focus, Trace, Hide, Probe.
-- _Show Hidden Nodes_ (right-click, or the eye in the graph's title bar) shows
-  the ops you hid, faded, in the view and its graph. Hover one, or right-click it in the graph, to _Unhide_ it.
-  _Unhide All_ brings them all back. The view turns it off again after a
-  window reload.
+- Hover a value for more actions: Focus, Trace, Hide, Probe. They are also in
+  the right-click menu, under _MLIR Pass Lens_, with _Open in New View_,
+  _Reset View_ and _Reveal in Source_.
+- _Show Hidden Nodes_ (right-click, or the eye in the graph's title bar) shows,
+  faded, the ops you hid where the view would otherwise show them, in the view
+  and its graph. Hover or right-click one to _Unhide_ it; _Unhide All_ brings
+  them all back. _Hide Hidden Nodes_ puts them away again, as does a window
+  reload.
 - The scrollbar marks where the focus, producers and consumers are.
+- The status bar names the focus op; click it for the view's actions.
 
 ### Trace
 
 - _Trace to Focus_ shows every op on the paths between a value and the focus.
 - If they are not connected, it shows where they meet or where they both come
-  from.
+  from. _Next Connection_ goes to the next nearest; _Clear Trace_ ends it.
 
 ### Regions and loops
 
 - Walks do not go into a region by themselves, but they come out of it (for
   example from a `linalg.generic` body to its result).
-- Hover a region op and click _Open region_ to look inside.
+- Hover a region op and click _Open region_ to look inside; _Close region_
+  closes it.
 - Loop values are followed around the loop: through `iter_args` and
   `scf.yield`, and through `scf.while`'s `scf.condition`.
 
+More in the user guide: [Navigation view](docs/user-guide.md#4-navigation-view).
+
 ### Step through passes
 
-- **←** / **→** in the title bar of the view or its graph open the same view on
-  the previous or next pass that changed something. An open graph goes along.
+- **←** / **→** (_Previous Pass_ / _Next Pass_) in the title bar of the view or
+  its graph open the same view on the previous or next pass that changed
+  something. An open graph goes along.
 - Ops are matched by `loc(...)` when the dump has locations, otherwise by name
   and order. An op merged with others has all their locations, `loc(fused[...])`:
   stepping back from it shows every op it was made of.
-- When a pass made several ops of the focus, all of them are shown, marked with
-  a white bar in the editor and a white outline in the graph (black in light
-  themes). The other ops turn grey. The focus is the one whose result is used
-  by the rest of the IR.
+- When a pass made several ops of the focus, all of them are shown as its
+  co-focus, marked with a white bar in the editor and a white outline in the
+  graph (black in light themes). The other ops turn grey. The focus is the one
+  whose result is used by the rest of the IR.
+
+More in the user guide: [Step through passes](docs/user-guide.md#6-step-through-passes).
 
 ### Graph
 
@@ -114,19 +142,24 @@ flag does.
 - With no focus, or from a plain `.mlir` file, _View as Graph_ draws each
   function's ops, with the loops and other regions in it closed. Middle-click
   an op to focus it.
+- Arrows above and below a node, shown as the pointer comes near, expand or
+  collapse its producers and consumers.
 - Right-click an op and _Pin_ it to keep it in the graph while you move the
-  focus, collapse or close regions.
+  focus, collapse or close regions. _Unpin All_ (right-click empty space) lets
+  them all go.
 - _Add Tag…_ (right-click) writes a note on a node, shown under its label;
   _Edit Tags…_ changes or removes them. Hover the node to read them all.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ (right-click an op or empty
   space in its box) close or open the regions directly inside the op; their
-  _All_ versions go to any depth.
-- _Show Whole Graph_ (title bar) adds the rest of the IR around the focus and
-  opens no region it doesn't need to. _Show Only Focus_ (right-click empty
-  space) leaves just the focus.
+  _All_ versions go to any depth. Outside every box, _Collapse Regions_ and
+  _Expand Regions_ do the same for the whole graph.
+- _Show Whole Graph_ (title bar) adds the rest of the IR around the focus,
+  brings back hidden ops, and opens no region it doesn't need to. _Show Only
+  Focus_ (right-click empty space) leaves just the focus.
 - _Show Only Producers and Consumers_ (title bar, or right-click empty space)
-  leaves the focus, its producers and consumers, and pinned ops. _Show Only
-  This Node_ (right-click a node) focuses it and leaves just it.
+  leaves the focus, its producers and consumers (also around loops), its
+  co-focus and pinned ops. _Show Only This Node_ (right-click a node) focuses
+  it and leaves just it.
 - _Unfocus_ (right-click) drops the focus and keeps what is shown.
 - The graph keeps up with the view, including undo.
 - Click a node to see its code: the navigation view goes to it. Double-click to
@@ -137,7 +170,7 @@ flag does.
   it go. Hover a picked line for a box that names its producer, value and
   consumers. Escape or a click on empty space brings the colors back.
 - Ctrl+click (Cmd+click on macOS) marks several nodes; right-click one of them to
-  hide or pin them all at once.
+  hide, pin or unpin them all at once.
 - Without the navigation view beside it, the node's code shows below the
   graph, colored as the editor colors MLIR when an MLIR language extension
   (such as LLVM's) is installed. Region arguments have the navigation view's
@@ -148,9 +181,9 @@ flag does.
   to `null` to label it by its own name again.
 - One line leaves an op for each of its results, named if it has several, and
   branches to its uses at dots.
-- Click › on an op to open its region inside the graph.
-  An open `scf.for` shows how its start, step and end set the loop variable;
-  click one for the value it is set to.
+- Click › on an op to open its region inside the graph, and the chevron on its
+  box to close it. An open `scf.for` shows how its start, step and end set the
+  loop variable; click one for the value it is set to.
 - A shown region argument sits on the box of its region's op, which shows where
   it belongs, even when that op isn't in the view.
 - Lines into and out of a region are solid, as data flow anywhere is. Only a
@@ -169,7 +202,10 @@ flag does.
   anywhere, with no tick.
 - Drag to move around, scroll to zoom. _Center on Focus_ and _Center on Graph_
   (right-click empty space) bring you back.
-- _Export Graph_ saves it as SVG or PNG, or copies it as PNG.
+- _Export Graph_ (title bar) saves it as SVG or PNG, or copies it as PNG, on a
+  transparent, light or dark background.
+
+More in the user guide: [Graph view](docs/user-guide.md#5-graph-view).
 
 ### Data through memory
 
@@ -197,38 +233,46 @@ In the graph:
   is what the loop reads from the iteration before: it ends in an arrowhead
   where it meets the memref's line into the loop.
 
-Turn this off with `mlirPassLens.navigation.memoryFlow`.
+Turn this off with `mlirPassLens.navigation.memoryFlow`; views opened after
+that follow only SSA values.
+
+More in the user guide: [Memory flow](docs/user-guide.md#memory-flow).
 
 ## Keys
 
-Ctrl+Alt+N works in any `.mlir` editor; the rest work in a navigation view.
-On macOS, use Cmd for undo and redo.
+Ctrl+Alt+N works in any `.mlir` editor; the rest work in a navigation view,
+and undo and redo in its graph too. On macOS, use Cmd+Alt+N, Cmd+Z and
+Cmd+Shift+Z.
 
-| Key                 | Action                         |
-| ------------------- | ------------------------------ |
-| Ctrl+Alt+N          | Follow the value at the cursor |
-| Alt+Up / Alt+Down   | Expand producers / consumers   |
-| Alt+Shift+Up / Down | Collapse producers / consumers |
-| Enter               | Make this op the focus         |
-| Alt+Enter           | Open in a new view             |
-| Space               | Probe the op, or clear it      |
-| F12 or Ctrl+click   | Go to definition               |
-| Ctrl+Z / Ctrl+Y     | Undo / redo                    |
+| Key                             | Action                         |
+| ------------------------------- | ------------------------------ |
+| Ctrl+Alt+N                      | Follow the value at the cursor |
+| Alt+Up / Alt+Down               | Expand producers / consumers   |
+| Alt+Shift+Up / Down             | Collapse producers / consumers |
+| Enter                           | Make this op the focus         |
+| Alt+Enter                       | Open in a new view             |
+| Space                           | Probe the op, or clear it      |
+| F12 or Ctrl+click               | Go to definition               |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo                    |
 
 ## Settings
 
-| Setting                                 | What it does                                              |
-| --------------------------------------- | --------------------------------------------------------- |
-| `mlirPassLens.passListGrouping`         | How the pass list is grouped                              |
-| `mlirPassLens.showUnchangedPasses`      | Show passes that changed nothing                          |
-| `mlirPassLens.phaseProfiles`            | Your own phase rules                                      |
-| `mlirPassLens.diff.stripLocations`      | Hide `loc(...)` in diffs                                  |
-| `mlirPassLens.navigation.openBeside`    | Open navigation views beside the source                   |
-| `mlirPassLens.navigation.memoryFlow`    | Follow data through memref buffers                        |
-| `mlirPassLens.navigation.hideLocations` | Hide `loc(...)` and `#loc` lines in navigation views      |
-| `mlirPassLens.trace.skipTrivialSources` | Ignore constants and function arguments as common sources |
-| `mlirPassLens.graph.quotedNameOps`      | Ops the graph labels by the name they wrap                |
-| `mlirPassLens.graph.insAndOuts`         | Where the lines into an op with `ins` and `outs` end      |
+| Setting                                 | Default   | What it does                                                            |
+| --------------------------------------- | --------- | ----------------------------------------------------------------------- |
+| `mlirPassLens.passListGrouping`         | `auto`    | How the pass list is grouped; `auto` uses phases when a profile applies |
+| `mlirPassLens.showUnchangedPasses`      | `false`   | Show passes that changed nothing, dimmed                                |
+| `mlirPassLens.phaseProfiles`            | `[]`      | Your own phase rules; one named as a built-in one replaces it           |
+| `mlirPassLens.diff.stripLocations`      | `true`    | Hide `loc(...)` and `#loc` lines in diffs                               |
+| `mlirPassLens.navigation.openBeside`    | `false`   | Open navigation views beside the source                                 |
+| `mlirPassLens.navigation.memoryFlow`    | `true`    | Follow data through memref buffers, in views opened later               |
+| `mlirPassLens.navigation.hideLocations` | `false`   | Hide `loc(...)` and `#loc` lines in navigation views                    |
+| `mlirPassLens.trace.skipTrivialSources` | `true`    | Ignore constants and function arguments as common sources               |
+| `mlirPassLens.graph.quotedNameOps`      | five ops  | Ops the graph labels by the name they wrap                              |
+| `mlirPassLens.graph.insAndOuts`         | `grouped` | Where the lines into an op with `ins` and `outs` end                    |
+
+The _Strip Locations_ and _Hide Locations_ buttons change their settings too.
+
+More in the user guide: [Reference](docs/user-guide.md#7-reference).
 
 ## Runtime dependency
 
