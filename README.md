@@ -5,8 +5,12 @@ any two, and follow a value through its producers and consumers. Works on plain
 text from `mlir-opt`, IREE, Triton, torch-mlir and the like; no MLIR toolchain
 needed.
 
-New here? The [tutorial](docs/tutorial.md) walks through every feature on a
-real IREE dump, with screenshots.
+This README is an overview. Two documents go further:
+
+- The [tutorial](docs/tutorial.md) walks through the features step by step on
+  a real IREE dump, with screenshots. Start here if you are new.
+- The [user guide](docs/user-guide.md) describes every feature in full, and
+  what each symbol, colour and line style means. Look things up there.
 
 ![A navigation view focused on a dispatch region, with its graph beside it](docs/images/graph.png)
 
@@ -51,6 +55,8 @@ flag does.
 - A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
+More in the user guide: [Open a dump](docs/user-guide.md#1-open-a-dump).
+
 ### Pass list
 
 - One entry per pass. Click it to open its IR after the pass; right-click for
@@ -68,6 +74,8 @@ flag does.
   Compare_ on one and _Compare with Selected_ on the other.
 - _Strip Locations_ (title bar) hides `loc(...)` and `#loc` lines, so
   renumbered locations don't show up as changes. It is on by default.
+
+More in the user guide: [Pass list and diffs](docs/user-guide.md#2-pass-list-and-diffs).
 
 ### Follow a value
 
@@ -109,6 +117,8 @@ flag does.
 - Loop values are followed around the loop: through `iter_args` and
   `scf.yield`, and through `scf.while`'s `scf.condition`.
 
+More in the user guide: [Navigation view](docs/user-guide.md#4-navigation-view).
+
 ### Step through passes
 
 - **←** / **→** (_Previous Pass_ / _Next Pass_) in the title bar of the view or
@@ -121,6 +131,8 @@ flag does.
   co-focus, marked with a white bar in the editor and a white outline in the
   graph (black in light themes). The other ops turn grey. The focus is the one
   whose result is used by the rest of the IR.
+
+More in the user guide: [Step through passes](docs/user-guide.md#6-step-through-passes).
 
 ### Graph
 
@@ -192,6 +204,8 @@ flag does.
 - _Export Graph_ (title bar) saves it as SVG or PNG, or copies it as PNG, on a
   transparent, light or dark background.
 
+More in the user guide: [Graph view](docs/user-guide.md#5-graph-view).
+
 ### Data through memory
 
 After bufferization, data also flows through memref buffers. Navigation
@@ -220,6 +234,8 @@ In the graph:
 
 Turn this off with `mlirPassLens.navigation.memoryFlow`; views opened after
 that follow only SSA values.
+
+More in the user guide: [Memory flow](docs/user-guide.md#memory-flow).
 
 ## Keys
 
@@ -254,6 +270,8 @@ Cmd+Shift+Z.
 | `mlirPassLens.graph.insAndOuts`         | `grouped` | Where the lines into an op with `ins` and `outs` end                    |
 
 The _Strip Locations_ and _Hide Locations_ buttons change their settings too.
+
+More in the user guide: [Reference](docs/user-guide.md#7-reference).
 
 ## Runtime dependency
 
