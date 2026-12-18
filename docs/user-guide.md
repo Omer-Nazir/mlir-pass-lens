@@ -476,4 +476,372 @@ every diff the extension opens.
 
 ## 7. Reference
 
-<!-- section 7: owner guide-a -->
+### Commands
+
+Every command is in the _MLIR Pass Lens_ category of the Command Palette. The tables give
+each command's title as it appears, where its buttons and menu items are, and when the
+palette offers it. "A navigation view" means its editor is the active one, "a graph" that its
+tab is active, and "an MLIR editor" any editor on a `.mlir` file or in the MLIR language.
+The graph's own right-click menus are in [section 5](#5-graph-view).
+
+#### Commands for opening and the pass list
+
+| Command                 | Menus and buttons                                                                                                                                                                                  | Command Palette                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| _Open Dump File…_       | Empty pass list; pass list `…` menu with a dump open; Explorer right-click → _MLIR Pass Lens_ on a file                                                                                            | Always                         |
+| _Open Dump Folder…_     | Empty pass list; pass list `…` menu with a dump open; Explorer right-click → _MLIR Pass Lens_ on a folder                                                                                          | Always                         |
+| _Open Recent Dump…_     | Empty pass list (as _Open Recent…_) when there are recent dumps; pass list `…` menu with a dump open                                                                                               | Always                         |
+| _Show Dump Flags_       | Empty pass list ("See which flags to use")                                                                                                                                                         | Always                         |
+| _Open as Dump File_     | Empty pass list (as _Open Current File_) when the active tab is an `.mlir` file on disk; MLIR editor right-click → _MLIR Pass Lens_, for a file on disk with a dump header that isn't open already | In an MLIR editor              |
+| _Reload_                | Pass list title bar with one dump open; button and right-click on each header with several                                                                                                         | With a dump open               |
+| _Close Dump_            | Pass list title bar with one dump open; button and right-click on each header with several                                                                                                         | With a dump open               |
+| _Filter_                | Pass list title bar, with a dump open                                                                                                                                                              | Always                         |
+| _Clear Filter_          | Pass list title bar, while filtering                                                                                                                                                               | While filtering                |
+| _Group By…_             | Pass list `…` menu                                                                                                                                                                                 | With a dump open               |
+| _Show Unchanged Passes_ | Pass list title bar (eye), while they are hidden                                                                                                                                                   | With a dump open, while hidden |
+| _Hide Unchanged Passes_ | Pass list title bar (crossed-out eye), while they are shown                                                                                                                                        | With a dump open, while shown  |
+| _Collapse All_          | Pass list `…` menu                                                                                                                                                                                 | With a dump open               |
+| _Open After_            | Right-click a pass that has an After                                                                                                                                                               | With a dump open               |
+| _Open Before_           | Right-click a pass that has a Before and an After                                                                                                                                                  | With a dump open               |
+| _Reveal in File_        | Right-click a pass                                                                                                                                                                                 | With a dump open               |
+| _Save Pass As…_         | Right-click a pass; title bar of a dump document (not in a diff)                                                                                                                                   | With a dump open               |
+
+From the Command Palette, the commands on a pass act on the pass selected in the list, or say
+`Select a pass in the pass list first.`
+
+#### Commands for diffs
+
+| Command                 | Menus and buttons                                                                      | Command Palette                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| _Diff with Previous_    | Button on every pass; right-click a pass                                               | With a dump open                                                            |
+| _Diff Before / After_   | Button on a pass with a Before and an After; right-click it                            | With a dump open                                                            |
+| _Compare Selected_      | Right-click a pass while two are selected                                              | With a dump open; it says `Select exactly two passes to compare.` otherwise |
+| _Select for Compare_    | Right-click a pass                                                                     | With a dump open                                                            |
+| _Compare with Selected_ | Right-click a pass while one is marked                                                 | While a pass is marked                                                      |
+| _Strip Locations_       | Title bar of a diff the extension opened, when a side has locations and they are shown | Outside navigation views, while locations are shown in diffs                |
+| _Show Locations_        | Same place, while they are stripped                                                    | Outside navigation views, while they are stripped                           |
+
+#### Commands in navigation views
+
+| Command                 | Menus and buttons                                                                                            | Command Palette                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| _Navigate Value_        | MLIR editor right-click → _MLIR Pass Lens_, outside navigation views                                         | In an MLIR editor                                |
+| _Navigation View_       | Title bar of an MLIR editor that is not a navigation view or a diff                                          | In an MLIR editor that is not a navigation view  |
+| _Raw Dump_              | Navigation view title bar                                                                                    | In a navigation view                             |
+| _Previous Pass_         | Title bar of a navigation view or a graph                                                                    | In a navigation view or a graph                  |
+| _Next Pass_             | Title bar of a navigation view or a graph                                                                    | In a navigation view or a graph                  |
+| _Collapse IR_           | Navigation view title bar when the view has a focus; right-click; both while the IR is shown in full         | In a navigation view, while shown in full        |
+| _Show All IR_           | Navigation view title bar and right-click, while the IR is collapsed                                         | In a navigation view, while collapsed            |
+| _Hide Locations_        | Navigation view title bar and right-click, when the dump has locations and they are shown                    | Same                                             |
+| _Show Locations_        | Same places, while they are hidden                                                                           | Same                                             |
+| _Expand Producers_      | Right-click, when the op at the cursor has producers to expand                                               | In a navigation view                             |
+| _Expand This Operand_   | Right-click, on an operand that can be expanded                                                              | In a navigation view                             |
+| _Expand Consumers_      | Right-click, when the op at the cursor has consumers to expand                                               | In a navigation view                             |
+| _Collapse Producers_    | Right-click, when the op's producers are expanded                                                            | In a navigation view                             |
+| _Collapse This Operand_ | Right-click, on an expanded operand                                                                          | In a navigation view                             |
+| _Collapse Consumers_    | Right-click, when the op's consumers are expanded                                                            | In a navigation view                             |
+| _Open Region_           | Right-click, on an op whose region can be opened                                                             | Same                                             |
+| _Close Region_          | Right-click, on an op whose region is open                                                                   | Same                                             |
+| _Focus Here_            | Right-click, on anything but the focus                                                                       | In a navigation view                             |
+| _Unfocus_               | Right-click, when the view has a focus                                                                       | In a graph, or in a navigation view with a focus |
+| _Probe / Clear Probe_   | Right-click, on an op or value                                                                               | In a navigation view                             |
+| _Open in Graph_         | MLIR editor right-click → _MLIR Pass Lens_ outside navigation views; in a navigation view, on an op or value | In an MLIR editor                                |
+| _Hide_                  | Right-click, on an op that is neither the focus nor hidden                                                   | In a navigation view                             |
+| _Unhide_                | Right-click, on a hidden op shown by _Show Hidden Nodes_                                                     | Same                                             |
+| _Unhide All_            | Right-click, when the view has hidden ops                                                                    | Same                                             |
+| _Show Hidden Nodes_     | Right-click in a navigation view with hidden ops; graph title bar (eye) when the graph has hidden nodes      | Same, while they aren't shown                    |
+| _Hide Hidden Nodes_     | Same places, while they are shown                                                                            | Same, while they are shown                       |
+| _Open in New View_      | Right-click                                                                                                  | In a navigation view                             |
+| _Reset View_            | Navigation view title bar; right-click                                                                       | In a navigation view                             |
+| _Undo_                  | Navigation view `…` menu; right-click. Greyed out with nothing to undo                                       | In a navigation view                             |
+| _Redo_                  | Navigation view `…` menu; right-click. Greyed out with nothing to redo                                       | In a navigation view                             |
+| _Reveal in Source_      | Navigation view `…` menu; right-click                                                                        | In a navigation view                             |
+| _Trace to Focus_        | Right-click, on anything but the focus                                                                       | In a navigation view                             |
+| _Next Connection_       | Right-click, when the trace found several meeting points or common sources                                   | Same                                             |
+| _Clear Trace_           | Navigation view title bar; right-click; both while there is a trace                                          | Same                                             |
+
+What each does is in [section 3](#3-concepts) and [section 4](#4-navigation-view). The
+status bar item `◆ <op>` opens _Navigation View Actions_, a picker of the view's actions.
+
+#### Commands in graphs
+
+| Command                                                                     | Menus and buttons                                                        | Command Palette         |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------- |
+| _View as Graph_                                                             | Title bar of a navigation view, and of an MLIR editor that is not a diff | In an MLIR editor       |
+| _Show Whole Graph_                                                          | Graph title bar                                                          | In a graph              |
+| _Show Only Producers and Consumers_                                         | Graph title bar (filter icon), when the graph has a focus                | In a graph with a focus |
+| _Save as SVG (Transparent)…_, _Save as SVG (Light)…_, _Save as SVG (Dark)…_ | Graph title bar → _Export Graph_                                         | In a graph              |
+| _Save as PNG (Transparent)…_, _Save as PNG (Light)…_, _Save as PNG (Dark)…_ | Graph title bar → _Export Graph_                                         | In a graph              |
+| _Copy as PNG (Transparent)_, _Copy as PNG (Light)_, _Copy as PNG (Dark)_    | Graph title bar → _Export Graph_                                         | In a graph              |
+
+What each does is in [section 5](#5-graph-view).
+
+### Keys
+
+The macOS column is empty where the key is the same. All keys but **Ctrl+Alt+N** work only
+with the keyboard focus in a navigation view's text, or in a graph where the table says
+so.
+
+| Key                | macOS            | Command               | Where                                                            |
+| ------------------ | ---------------- | --------------------- | ---------------------------------------------------------------- |
+| **Ctrl+Alt+N**     | **Cmd+Alt+N**    | _Navigate Value_      | An MLIR editor with the keyboard focus, outside navigation views |
+| **Alt+Up**         |                  | _Expand Producers_    | Navigation view                                                  |
+| **Alt+Down**       |                  | _Expand Consumers_    | Navigation view                                                  |
+| **Alt+Shift+Up**   |                  | _Collapse Producers_  | Navigation view                                                  |
+| **Alt+Shift+Down** |                  | _Collapse Consumers_  | Navigation view                                                  |
+| **Enter**          |                  | _Focus Here_          | Navigation view                                                  |
+| **Space**          |                  | _Probe / Clear Probe_ | Navigation view                                                  |
+| **Alt+Enter**      |                  | _Open in New View_    | Navigation view, while the find box is closed                    |
+| **F12**            |                  | _Go to Definition_    | Navigation view                                                  |
+| **Ctrl+Z**         | **Cmd+Z**        | _Undo_                | Navigation view                                                  |
+| **Ctrl+Y**         | **Cmd+Shift+Z**  | _Redo_                | Navigation view                                                  |
+| **Ctrl+Shift+Z**   | **Ctrl+Shift+Z** | _Redo_                | Navigation view                                                  |
+| **Ctrl+Z**         | **Cmd+Z**        | _Undo in Graph_       | A graph                                                          |
+| **Ctrl+Y**         | **Cmd+Shift+Z**  | _Redo in Graph_       | A graph                                                          |
+| **Ctrl+Shift+Z**   | **Ctrl+Shift+Z** | _Redo in Graph_       | A graph                                                          |
+
+Undo and redo in a graph act on its navigation view's history ([Undo and redo](#undo-and-redo)).
+Mouse actions and **Esc** in the graph are in [section 5](#5-graph-view). Rebind any of
+these in _Preferences: Open Keyboard Shortcuts_ by searching for `mlirPassLens`.
+
+### Settings
+
+Each setting is shown with its id, type and default, then an example for `settings.json`.
+
+#### `mlirPassLens.passListGrouping`
+
+String, one of `auto`, `flat`, `scope`, `phase`, `phase-scope`. Default `auto`. How the pass
+list is grouped ([Grouping](#grouping)): `auto` is `phase-scope` when a phase profile applies
+and `scope` otherwise. _Group By…_ writes it.
+
+```json
+"mlirPassLens.passListGrouping": "flat"
+```
+
+#### `mlirPassLens.phaseProfiles`
+
+List of profiles. Default `[]`. Phase profiles of your own ([Phases](#phases)). They are
+tried before the built-in one, in order, and the first whose `detect` matches a pass argument
+of a dump is used for it. A profile named `IREE` replaces the built-in one. The pass list
+regroups when the setting changes.
+
+```json
+"mlirPassLens.phaseProfiles": [
+  {
+    "name": "Linalg to LLVM",
+    "detect": "^one-shot-bufferize$",
+    "phases": ["tensor", "bufferization", "loops", "llvm"],
+    "rules": [
+      { "match": "^linalg-(fuse|tile|generalize)", "phase": "tensor" },
+      { "match": "bufferize|buffer-", "phase": "bufferization" },
+      { "match": "^convert-linalg-to-(affine-)?loops$", "phase": "loops" },
+      { "match": "-to-llvm$|^reconcile-unrealized-casts$", "phase": "llvm" }
+    ],
+    "lookAhead": 3,
+    "containerPasses": "^my-pipeline-adaptor$",
+    "nestedPriority": ["bufferization"],
+    "restart": { "earlyUntil": "tensor", "lateFrom": "loops", "confirm": 2 }
+  }
+]
+```
+
+| Field             | Type and default                           | Meaning                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`            | String, required                           | Shown in the pass list's description (`Linalg to LLVM profile`).                                                                                                                                                                                                                                                              |
+| `detect`          | Regex, required                            | The profile applies to a dump in which some pass argument matches.                                                                                                                                                                                                                                                            |
+| `phases`          | List of strings, required, not empty       | The phase names, in pipeline order.                                                                                                                                                                                                                                                                                           |
+| `rules`           | List of `{ "match", "phase" }`, required   | `match` is a regex tested against each pass argument; the first rule that matches wins. `phase` must be in `phases`. A pass no rule matches stays in the current phase, and a rule for an earlier phase than the current one is ignored, unless it starts a new run (`restart`). Before the first match the phase is `start`. |
+| `lookAhead`       | Integer ≥ 1, default 3                     | A rule that moves to a later phase takes effect only if none of the next `lookAhead` − 1 passes that rules match belong to a phase before the rule's. Otherwise the pass stays in the current phase, and its tooltip says look-ahead held it back.                                                                            |
+| `restart`         | `{ "earlyUntil", "lateFrom", "confirm" }`  | Detects a new run of the pipeline in the same dump. Once the current phase is `lateFrom` or later, a pass whose rule names `earlyUntil` or an earlier phase starts run 2 (then 3 …) if it and the next `confirm` − 1 passes that rules match all do. All three fields are required; `confirm` is an integer ≥ 1.              |
+| `containerPasses` | Regex, optional                            | In single files, the pass arguments of passes that run a nested pipeline. Such a pass is a container only when passes were dumped inside it: between its Before and After, just before an After printed alone, or just after a Before printed alone. Tree folders know containers from their file numbers.                    |
+| `nestedPriority`  | List of phases from `phases`, default `[]` | In tree folders, every dump of a top-level pass, its nested passes too, gets one phase. It is the phase of the first of those dumps whose rule names a phase in this list; else that of the top-level pass's own rule; else the phase most of the nested dumps' rules name.                                                   |
+
+Regexes are JavaScript regular expressions, so a backslash is written `\\` in JSON. A
+profile with a mistake is skipped, with one warning `Ignoring phase profile: <error>`:
+
+| Error                                                                  | Cause                                                       |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `a profile must be an object`                                          | An entry of the list isn't `{ … }`.                         |
+| `missing "name"`                                                       | No `name`, or an empty one.                                 |
+| `profile "<name>": "phases" must list phase names`                     | `phases` is missing, empty or holds something not a string. |
+| `profile "<name>": "detect" must be a valid regex`                     | `detect` is missing or doesn't compile.                     |
+| `profile "<name>": "rules" must be a list`                             | `rules` is missing or not a list.                           |
+| `profile "<name>": each rule must be an object`                        | A rule isn't `{ … }`.                                       |
+| `profile "<name>": invalid rule regex <match>`                         | A rule's `match` is missing or doesn't compile.             |
+| `profile "<name>": rule phase <phase> is not in "phases"`              | A rule names a phase `phases` doesn't list.                 |
+| `profile "<name>": "nestedPriority" must list phases from "phases"`    | `nestedPriority` names an unknown phase.                    |
+| `profile "<name>": "containerPasses" must be a valid regex`            | `containerPasses` doesn't compile.                          |
+| `profile "<name>": "lookAhead" must be an integer of at least 1`       | `lookAhead` is 0, negative or not a whole number.           |
+| `profile "<name>": "restart" must be an object`                        | `restart` isn't `{ … }`.                                    |
+| `profile "<name>": "restart.earlyUntil" must be a phase`               | `earlyUntil` is missing or not in `phases`.                 |
+| `profile "<name>": "restart.lateFrom" must be a phase`                 | `lateFrom` is missing or not in `phases`.                   |
+| `profile "<name>": "restart.confirm" must be an integer of at least 1` | `confirm` is missing, below 1 or not a whole number.        |
+
+#### `mlirPassLens.showUnchangedPasses`
+
+Boolean. Default `false`. Lists unchanged passes and containers, in grey
+([Unchanged passes and containers](#unchanged-passes-and-containers)). The eye in the pass
+list's title bar writes it.
+
+```json
+"mlirPassLens.showUnchangedPasses": true
+```
+
+#### `mlirPassLens.diff.stripLocations`
+
+Boolean. Default `true`. Removes `loc(...)` and `#loc` lines from both sides of the diffs the
+extension opens ([Diffs](#diffs)). _Strip Locations_ and _Show Locations_ in a diff's title
+bar write it.
+
+```json
+"mlirPassLens.diff.stripLocations": false
+```
+
+#### `mlirPassLens.navigation.openBeside`
+
+Boolean. Default `false`. Opens navigation views in the editor group beside the source,
+instead of in the same group.
+
+```json
+"mlirPassLens.navigation.openBeside": true
+```
+
+#### `mlirPassLens.navigation.memoryFlow`
+
+Boolean. Default `true`. Follows data through memref buffers: an op that uses a memref
+depends on the op that last modified it ([Memory flow](#memory-flow)). A change applies to
+navigation views opened after it.
+
+```json
+"mlirPassLens.navigation.memoryFlow": false
+```
+
+#### `mlirPassLens.navigation.hideLocations`
+
+Boolean. Default `false`. Hides `loc(...)` and folds the `#loc` lines in every navigation
+view. _Hide Locations_ and _Show Locations_ in a view's title bar write it.
+
+```json
+"mlirPassLens.navigation.hideLocations": true
+```
+
+#### `mlirPassLens.trace.skipTrivialSources`
+
+Boolean. Default `true`. When _Trace to Focus_ looks for a common source of two ops that
+aren't connected ([Trace to Focus](#trace-to-focus)), it passes over ops without operands,
+such as constants, and function arguments.
+
+```json
+"mlirPassLens.trace.skipTrivialSources": false
+```
+
+#### `mlirPassLens.graph.quotedNameOps`
+
+Object, op name → attribute name. Ops that wrap another op by name, which the graph labels by
+that name: `%1 = torch.operator "onnx.Relu"(%0)` shows as `%1 = "onnx.Relu"`. The attribute
+is the one that holds the name in the generic form. The default:
+
+```json
+"mlirPassLens.graph.quotedNameOps": {
+  "torch.operator": "name",
+  "emitc.call_opaque": "callee",
+  "llvm.call_intrinsic": "intrin",
+  "pdl.operation": "opName",
+  "pdl_interp.create_operation": "name"
+}
+```
+
+Your entries are added to these. Set an op to `null` to label it by its own name again:
+
+```json
+"mlirPassLens.graph.quotedNameOps": {
+  "my_dialect.call_named": "callee",
+  "torch.operator": null
+}
+```
+
+#### `mlirPassLens.graph.insAndOuts`
+
+String, one of `ordered`, `grouped`, `free`. Default `grouped`. Where the lines into an op
+with `ins(…)` and `outs(…)`, such as `linalg.generic`, end in the graph
+([section 5](#5-graph-view)):
+
+| Value     | Lines                                                                                                            |
+| --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `ordered` | The `ins` lines end left of a tick on the op's top edge and the `outs` lines right of it, each in operand order. |
+| `grouped` | The same two groups, each in the order that crosses fewest lines.                                                |
+| `free`    | No tick: the lines end where they cross fewest others. The op's hover still names its `ins` and `outs`.          |
+
+```json
+"mlirPassLens.graph.insAndOuts": "ordered"
+```
+
+### Theme colours
+
+The extension adds these colours to the theme. Their defaults:
+
+| Colour id                          | Used for                                                                                                                  | Dark        | Light       | High contrast | High contrast light |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- | ------------- | ------------------- |
+| `mlirPassLens.phaseIconForeground` | The phase icon in the pass list                                                                                           | `#4ec9b0`   | `#16825d`   | `#4ec9b0`     | `#16825d`           |
+| `mlirPassLens.focusBackground`     | Line background of the focus in a navigation view; fill of the focus, or of the probed node, in the graph                 | `#3fb95030` | `#1a7f3726` | `#3fb95040`   | `#1a7f3726`         |
+| `mlirPassLens.focusForeground`     | The focus badge and scrollbar mark, the focus's outline while another node is probed, and the focus's border in the graph | `#3fb950`   | `#1a7f37`   | `#56d364`     | `#1a7f37`           |
+| `mlirPassLens.relatedBackground`   | Line background of related ops in a navigation view                                                                       | `#8080801f` | `#8080801f` | `#80808040`   | `#8080801f`         |
+| `mlirPassLens.relatedForeground`   | The related badge; the region bar of a related op, and of any op while it is dull                                         | `#a0a0a0`   | `#6a6a6a`   | `#c8c8c8`     | `#5a5a5a`           |
+| `mlirPassLens.groupMark`           | The co-focus: its bar and scrollbar mark in a navigation view, its outline in the graph                                   | `#ffffff`   | `#000000`   | `#ffffff`     | `#000000`           |
+| `mlirPassLens.modifiedLabel`       | The memory label `← %m as %s at line N` in a navigation view                                                              | `#dcae80`   | `#85541f`   | `#dcae80`     | `#85541f`           |
+| `mlirPassLens.modifiedLine`        | The graph's memory lines, their arrowheads and junction dots                                                              | `#c4905f`   | `#b07a45`   | `#c4905f`     | `#b07a45`           |
+| `mlirPassLens.traceOutline`        | Traced ops in a navigation view's scrollbar                                                                               | `#4ec9b0`   | `#16825d`   | `#4ec9b0`     | `#16825d`           |
+
+Override them in your settings; a block named after a theme applies only to that theme:
+
+```json
+"workbench.colorCustomizations": {
+  "mlirPassLens.focusBackground": "#2ea04340",
+  "mlirPassLens.groupMark": "#ffd700",
+  "[Default Light Modern]": {
+    "mlirPassLens.modifiedLabel": "#a0522d"
+  }
+}
+```
+
+The producer (blue), consumer (orange) and loop (purple) colours are fixed: each fades with
+its level ([Legend: levels](#legend-levels)), which a theme colour can't express, so each has
+one value for dark themes and one for light ones. Graph nodes that are not the focus, a producer, a
+consumer or a loop node take the editor's background and its description text colour. A graph exported with a _Light_ or
+_Dark_ background in the other kind of theme than the current one uses the defaults above,
+not your overrides.
+
+### Syntax colours in the code panel
+
+The graph's code panel ([section 5](#5-graph-view)) colours MLIR as the editor does: with the
+grammar an installed MLIR language extension contributes, such as LLVM's, and the current
+colour theme's token colours. Without such an extension the code is not coloured.
+
+- `editor.tokenColorCustomizations` applies, its shorthands (`comments`, `keywords`, …),
+  `textMateRules` and blocks for one theme.
+- A theme whose files can't be read, such as one installed on the local side of a remote
+  window, or one written as a `.tmTheme` file, is coloured like VS Code's default theme of the
+  same kind.
+- Lines over 20,000 characters are left uncoloured, as the editor leaves them.
+
+### Limits
+
+| What                                  | Limit                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Recent dumps                          | 10                                                                                                              |
+| Graph size                            | Over 1,000 nodes the graph asks before drawing: _Draw anyway_ or _Show Only Focus_ ([section 5](#5-graph-view)) |
+| Graph layout message                  | `Laying out N nodes…` over 500 nodes                                                                            |
+| Graph animation                       | Off over 1,000 nodes                                                                                            |
+| Graph zoom                            | 0.02× to 4×                                                                                                     |
+| Op name in a graph label              | 24 characters; longer names keep their end, after `…`                                                           |
+| Tag on a graph node                   | 16 characters, then `…`                                                                                         |
+| Op text in a graph node's tooltip     | 600 characters                                                                                                  |
+| Code panel                            | 400 lines, then `… N more lines`                                                                                |
+| Location in a navigation view's hover | 400 characters                                                                                                  |
+| Syntax colours in the code panel      | Lines up to 20,000 characters                                                                                   |
+| Graph export                          | Fails if the graph hasn't drawn within 15 seconds                                                               |
+
+### Known issues
+
+There are no known open bugs. Report a bug, or ask for a feature, in
+[Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
