@@ -1,10 +1,22 @@
 # User guide
 
-<!-- intro: owner orchestrator -->
+Everything MLIR Pass Lens does, feature by feature. For a first look, follow the
+[tutorial](tutorial.md) instead; for a short overview, read the [README](../README.md).
+
+Each symbol, colour and line style is explained once, in a section headed "Legend", and
+the other sections link to it. The pictures are from the extension itself, on real IREE
+dumps.
 
 ## Contents
 
-<!-- contents: owner orchestrator -->
+1. [Open a dump](#1-open-a-dump)
+2. [Pass list and diffs](#2-pass-list-and-diffs)
+3. [Concepts](#3-concepts): what the focus, roles, levels and the other states mean, in
+   both the navigation view and the graph
+4. [Navigation view](#4-navigation-view)
+5. [Graph view](#5-graph-view)
+6. [Step through passes](#6-step-through-passes)
+7. [Reference](#7-reference): commands, keys, settings, theme colours and limits
 
 ## 1. Open a dump
 
