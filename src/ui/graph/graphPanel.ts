@@ -15,7 +15,7 @@ import { nodeKey } from '../../core/nav/dataflow';
 import { closedGroupOf } from '../../core/graph/groupShape';
 import { isEmpty, visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
-import { canGroupNodes, groupCommand, groupNodes } from '../nav/groupCommands';
+import { canGroupNodes, groupCommand, groupNodes, setGroupOpen } from '../nav/groupCommands';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { readSetting } from '../settings';
@@ -120,6 +120,9 @@ export class GraphPanel implements vscode.Disposable {
         } else if (message?.type === 'levels') {
           const { way, levels } = message;
           void this.command(message.id, { kind: 'levels', way, levels });
+        } else if (message?.type === 'setGroupOpen') {
+          const { id, open } = message;
+          void this.afterChange(() => setGroupOpen(this.navigation, this.view, id, open));
         } else if (message?.type === 'exported' || message?.type === 'exportFailed') {
           const asked = this.exporting?.request;
           if (asked?.target !== message.target || asked.background !== message.background) return;

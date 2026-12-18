@@ -1,5 +1,5 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import type { ContextBox, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { ContextBox, GraphModel, GraphNode, GroupInfo } from '../core/graph/graphModel';
 import type { InsAndOuts } from '../core/graph/operandGroups';
 import type { BadgeWay } from '../core/nav/actions';
 import {
@@ -116,6 +116,13 @@ const panZoom = new PanZoom(svg, layer, (e) => {
     // Focusing the focus again would only drop the trace.
     if (node && node.id !== focus)
       api.postMessage({ type: 'act', id: node.id, action: 'focusHere' });
+    return;
+  }
+  // On a group's chevron, on its node or its box: open or close the group.
+  const group = groupToggleAt(target);
+  if (group) {
+    acted = group.key;
+    api.postMessage({ type: 'setGroupOpen', id: group.key, open: !group.open });
     return;
   }
   // A line is no empty space: a double-click on it shows what it links.
@@ -402,6 +409,15 @@ function wayAt(target: EventTarget | null): BadgeWay | undefined {
   const arrow = target instanceof Element ? target.closest('.way') : null;
   const way = arrow instanceof SVGElement ? arrow.dataset['way'] : undefined;
   return way === 'producers' || way === 'consumers' ? way : undefined;
+}
+
+/** The group whose chevron an element belongs to, if any. */
+function groupToggleAt(target: EventTarget | null): GroupInfo | undefined {
+  const element = target instanceof Element ? target.closest('.region-toggle') : null;
+  const key = element instanceof SVGElement ? element.dataset['group'] : undefined;
+  if (key === undefined || !shown) return undefined;
+  const { nodes, boxes } = shown.model;
+  return [...nodes, ...boxes].find((n) => n.group?.key === key)?.group;
 }
 
 /** The drawn line an element is, or the wider area round it, if any. */

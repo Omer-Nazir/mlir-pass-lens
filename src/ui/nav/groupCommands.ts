@@ -1,6 +1,14 @@
 import type { GroupAction } from '../../core/graph/graphMessages';
 import { quotedNameOps } from '../../core/graph/quotedName';
-import { groupOps, hideGroup, pinGroup, renameGroup, ungroup } from '../../core/nav/groupActions';
+import {
+  closeGroup,
+  groupOps,
+  hideGroup,
+  openGroup,
+  pinGroup,
+  renameGroup,
+  ungroup,
+} from '../../core/nav/groupActions';
 import { defaultGroupName } from '../../core/nav/groupName';
 import { groupableOps, groupBlocker, opsBetween } from '../../core/nav/groupRules';
 import { opsOfKeys } from '../../core/nav/groupSelection';
@@ -65,4 +73,16 @@ export async function groupCommand(
     pin: () => pinGroup(view.graph, view.state, key),
   }[action];
   return navigation.run(view, () => ({ state: change() }));
+}
+
+/** A group's chevron: open or close it, one change, one undo. */
+export function setGroupOpen(
+  navigation: Navigation,
+  view: NavView,
+  key: string,
+  open: boolean,
+): Promise<void> {
+  return navigation.run(view, () => ({
+    state: open ? openGroup(view.state, key) : closeGroup(view.state, key),
+  }));
 }
