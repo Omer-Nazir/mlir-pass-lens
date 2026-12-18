@@ -1,5 +1,6 @@
 import type {
   FromWebview,
+  GroupAction,
   LevelsChoice,
   NodeAction,
   NodesAction,
@@ -34,6 +35,7 @@ const LEVELS: [string, LevelsChoice][] = [
  * or Close Region on a region op, and all the regions in it; Unfocus on the focus.
  */
 export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
+  if (node.kind === 'group') return groupEntries(node.id);
   const id = node.id;
   const entries: MenuEntry[] = [];
   if (node.focus) {
@@ -100,11 +102,28 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   return entries;
 }
 
+/** A group's menu, on its closed node or its open box: rename, ungroup, and hide or pin all its ops. */
+export function groupEntries(key: string): MenuEntry[] {
+  const act = (label: string, action: GroupAction): MenuEntry => ({
+    kind: 'action',
+    label,
+    message: { type: 'groupAct', key, action },
+  });
+  return [
+    act('Rename Group…', 'rename'),
+    act('Ungroup', 'ungroup'),
+    act('Hide', 'hide'),
+    act('Pin', 'pin'),
+  ];
+}
+
 /**
  * The menu of several marked nodes: what applies to all of them, each with the
- * number of nodes it would change. The focus can't be hidden.
+ * number of nodes it would change. The focus can't be hidden. Group is offered
+ * when the extension found these nodes can be grouped; it counts no region
+ * arguments.
  */
-export function markedEntries(marked: readonly GraphNode[]): MenuEntry[] {
+export function markedEntries(marked: readonly GraphNode[], groupable = false): MenuEntry[] {
   const entry = (verb: string, action: NodesAction, nodes: readonly GraphNode[]): MenuEntry[] =>
     nodes.length === 0
       ? []
@@ -131,7 +150,17 @@ export function markedEntries(marked: readonly GraphNode[]): MenuEntry[] {
       'unpin',
       marked.filter((n) => n.pinned),
     ),
+    ...(groupable ? [groupEntry(marked)] : []),
   ];
+}
+
+function groupEntry(marked: readonly GraphNode[]): MenuEntry {
+  const count = marked.filter((n) => n.kind !== 'argument').length;
+  return {
+    kind: 'action',
+    label: `Group ${count} ${count === 1 ? 'Node' : 'Nodes'}…`,
+    message: { type: 'group', ids: marked.map((n) => n.id) },
+  };
 }
 
 const SUB_REGIONS: [SubRegionWay, string, NodeAction][] = [

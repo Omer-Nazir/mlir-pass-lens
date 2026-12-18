@@ -9,6 +9,7 @@ import { gapFolded } from '../../src/core/nav/foldState';
 import { visibleNodes } from '../../src/core/nav/navState';
 import { sourceAt } from '../../src/core/nav/render';
 import type { ExtensionApi } from '../../src/extension';
+import { canGroupNodes, groupCommand, groupNodes } from '../../src/ui/nav/groupCommands';
 import { RecentDumps } from '../../src/ui/recentDumps';
 import { type OpenSource, Session } from '../../src/ui/session';
 import type { PassListElement } from '../../src/ui/passList/passListProvider';
@@ -1264,6 +1265,129 @@ export async function run(): Promise<void> {
     ),
     bufferHover,
   );
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+  await checkGroups(api, fixtures);
+}
+
+/**
+ * Grouping from the graph's menus: the naming box (Enter, Escape, empty), the
+ * cycle prompt, rename, ungroup and undo, with the navigation view's lines unchanged.
+ */
+async function checkGroups(api: ExtensionApi, fixtures: string): Promise<void> {
+  const source = await vscode.workspace.openTextDocument(join(fixtures, 'nav/loop.mlir'));
+  const editor = await vscode.window.showTextDocument(source);
+  const at = source
+    .getText()
+    .split('\n')
+    .findIndex((l) => l.includes('%s = arith.addf'));
+  editor.selection = new vscode.Selection(at, 3, at, 3);
+  await vscode.commands.executeCommand('mlirPassLens.navigateValue');
+  await until('the loop view opens', inNavView);
+  const view = api.navigation.activeView()!;
+  await api.navigation.viewCommand(view, 'showWholeGraph');
+  await api.navigation.viewCommand(view, 'expandAllRegions');
+  const ids = (...prefixes: string[]) =>
+    prefixes.map(
+      (p) => graphModel(view.graph, view.state).nodes.find((n) => n.label.startsWith(p))!.id,
+    );
+  const groups = () => graphModel(view.graph, view.state).nodes.filter((n) => n.kind === 'group');
+  const linesBefore = shownLines();
+
+  const window = vscode.window as {
+    -readonly [K in keyof typeof vscode.window]: (typeof vscode.window)[K];
+  };
+  const { showInputBox, showWarningMessage } = window;
+  let asked: vscode.InputBoxOptions | undefined;
+  const answer = (text: string | undefined) => {
+    window.showInputBox = async (options) => ((asked = options), text);
+  };
+  try {
+    // Not offered for ops in different regions.
+    assert.equal(canGroupNodes(view, ids('%next', '%s =')), true);
+    assert.equal(canGroupNodes(view, ids('%next', '%out')), false);
+
+    // Escape in the naming box: no group.
+    answer(undefined);
+    await groupNodes(api.navigation, view, ids('%next', '%s ='));
+    assert.equal(groups().length, 0, 'Escape makes no group');
+    assert.equal(asked?.placeHolder, '%s = arith.addf', 'the default name is greyed');
+    assert.ok(!asked?.value, 'the box starts empty');
+
+    // A name; each action is one undo step, so two undos take back a rename and the grouping.
+    answer('update');
+    await groupNodes(api.navigation, view, ids('%next', '%s ='));
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['update'],
+    );
+    assert.deepEqual(shownLines(), linesBefore, 'groups change only the graph');
+    const key0 = groups()[0]!.id;
+    answer('renamed');
+    await groupCommand(api.navigation, view, key0, 'rename');
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['renamed'],
+    );
+    await api.navigation.stepHistory(view, 'undo');
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['update'],
+      'one undo takes back the rename',
+    );
+    await api.navigation.stepHistory(view, 'undo');
+    assert.equal(groups().length, 0, 'the next takes the grouping back');
+
+    // Enter with nothing typed names it after its last op.
+    answer('');
+    await groupNodes(api.navigation, view, ids('%next', '%s ='));
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['%s = arith.addf'],
+    );
+    const key = groups()[0]!.id;
+
+    // Rename to nothing gives the default back; to a name, the name.
+    answer('step');
+    await groupCommand(api.navigation, view, key, 'rename');
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['step'],
+    );
+    assert.equal(asked?.title, 'Rename Group');
+    answer('  ');
+    await groupCommand(api.navigation, view, key, 'rename');
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['%s = arith.addf'],
+    );
+
+    // Ungroup leaves the ops; undo brings the group back.
+    await groupCommand(api.navigation, view, key, 'ungroup');
+    assert.equal(groups().length, 0);
+    assert.equal(ids('%next', '%s =').length, 2, 'its ops stay in the graph');
+    await api.navigation.stepHistory(view, 'undo');
+    assert.equal(groups().length, 1, 'undo takes the ungrouping back');
+    await groupCommand(api.navigation, view, key, 'ungroup');
+
+    // Ops with one in between: declining makes no group, accepting adds it.
+    let warned = '';
+    window.showWarningMessage = (async (message: string) => (
+      (warned = message),
+      undefined
+    )) as typeof showWarningMessage;
+    answer('x');
+    await groupNodes(api.navigation, view, ids('%m', '%next'));
+    assert.equal(groups().length, 0, 'declining makes no group');
+    assert.ok(warned.includes('%in'), warned);
+    window.showWarningMessage = (async () => 'Add to Group') as typeof showWarningMessage;
+    await groupNodes(api.navigation, view, ids('%m', '%next'));
+    assert.equal(groups().length, 1);
+    assert.deepEqual(shownLines(), linesBefore, 'groups change only the graph');
+  } finally {
+    window.showInputBox = showInputBox;
+    window.showWarningMessage = showWarningMessage;
+  }
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 
