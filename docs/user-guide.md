@@ -363,7 +363,7 @@ The diff's title names both sides:
 | `cse Before ↔ After (util.func @mlp)`      | _Diff Before / After_                                                       |
 | `o2/ir: cse ↔ o3/ir: cse (util.func @mlp)` | Comparing passes of two dumps: each side names its dump                     |
 
-![Diff with Previous, with the Strip Locations button in the title bar](images/guide/06-diff-with-previous.png)
+![Diff with Previous: the matmuls move into dispatch regions](images/diff.png)
 
 _Strip Locations_ in the diff's title bar removes every `loc(...)` and `#loc` line from both
 sides, so renumbered locations don't show as changes; _Show Locations_ puts them back. The
@@ -537,7 +537,7 @@ A value defined outside a region op and used inside its body is captured. When t
 shows both the value and the region op, the line of the use shows too, marked `↳`
 ([line decorations](#legend-line-decorations)).
 
-![An opened dispatch region in the navigation view, its body numbered ▼1.2 and on](images/guide/16-open-region.png)
+![An opened dispatch region in the navigation view, its body numbered ▲0.1 and on from the region's result](images/open-region.png)
 
 ### Probe
 
