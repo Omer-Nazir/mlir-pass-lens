@@ -174,14 +174,14 @@ export function placeOf({ boxes, strips }: Layout, id: string): Point | undefine
 /** Least room between two nodes side by side. */
 const NODE_GAP = 24;
 
-/**
- * Data flows down. Thoroughness 1 more than halves layout time on real
- * dumps (wide graphs with long edges) for a layout about as compact.
- */
 /** How far apart ELK puts the nodes of one layer and the next. */
 const LAYER_GAP = 36;
 /** How far from a layer's nodes ELK bends the lines between them and the next layer, at least. */
 const BEND_GAP = 16;
+/**
+ * Data flows down. Thoroughness 1 more than halves layout time on real
+ * dumps (wide graphs with long edges) for a layout about as compact.
+ */
 const OPTIONS = {
   'elk.algorithm': 'layered',
   'elk.direction': 'DOWN',
@@ -203,7 +203,6 @@ const STRAIGHT = { 'elk.layered.priority.straightness': '10' };
 /** The names beside the lines from a node's bottom: each right of its line. */
 const NAMED_PORTS = { 'elk.portLabels.placement': 'OUTSIDE ALWAYS_SAME_SIDE' };
 const REGION_PAD = 12;
-/** Beside the line from an op back to the top of a loop. */
 /** Where a line runs into another one's side, its arrowhead stops short of it. */
 const LINK_GAP = 1;
 /** How far under an open op's strip its arguments' lines bend, at least. */
@@ -326,7 +325,7 @@ async function layOutOnce(
   /** A value's name: ELK keeps room for it beside its line. */
   nameSize: (name: string) => { width: number; height: number } = () => ({ width: 0, height: 0 }),
   cellsOf: CellPlans = PLAIN_CELLS,
-  places: Places = { kind: 'ordered' },
+  places: Places,
 ): Promise<{ layout: Layout; order: Map<string, string[]> }> {
   const byId = new Map(model.nodes.map((n) => [n.id, n]));
   /** The ops that are only boxes. */
@@ -364,11 +363,10 @@ async function layOutOnce(
   }
   const containers = new Set([...children.keys()].filter((k): k is string => k !== undefined));
   const regions = new Set([...containers].filter((id) => opOf(id) !== undefined));
-  const parentOf = (id: string): string | undefined => parents.get(id);
   /** The node and its enclosing region boxes, innermost first. */
   const chain = (id: string): string[] => {
     const ids: string[] = [];
-    for (let at: string | undefined = id; at !== undefined; at = parentOf(at)) ids.push(at);
+    for (let at: string | undefined = id; at !== undefined; at = parents.get(at)) ids.push(at);
     return ids;
   };
   const within = (id: string, region: string) => chain(id).includes(region);
@@ -385,7 +383,7 @@ async function layOutOnce(
    */
   const argBox = (id: string): string | undefined => {
     const node = byId.get(id);
-    const parent = parentOf(id);
+    const parent = parents.get(id);
     return node?.kind === 'argument' &&
       parent !== undefined &&
       containers.has(parent) &&
@@ -631,7 +629,7 @@ async function layOutOnce(
     e.kind === 'leave' && regions.has(e.target) && !within(e.source, e.target);
   /** The box (or section) a line that leaves one does so from, or passes through. */
   const leftFrom = (e: GraphEdge): string => {
-    const id = isPassing(e) ? sectionId(e.target, e.section ?? 0) : parentOf(e.source)!;
+    const id = isPassing(e) ? sectionId(e.target, e.section ?? 0) : parents.get(e.source)!;
     return containers.has(id) ? id : e.target;
   };
   /** The line of the name a change under another one is used by, or that the next iteration starts from. */
@@ -680,7 +678,7 @@ async function layOutOnce(
   edges.forEach((e, i) => {
     const line = e.kind === 'memory' && e.as !== undefined ? lineFor(e) : undefined;
     if (line === undefined) return;
-    const container = parentOf(e.source);
+    const container = parents.get(e.source);
     const key = `${line}>${container}`;
     const known = changesInto.get(key);
     if (known) known.edges.push(i);
@@ -801,7 +799,7 @@ async function layOutOnce(
     // that line above the strip.
     const back = carriedBack(e);
     const backTap = back === undefined ? undefined : merges.get(e.target);
-    const owner = back === undefined ? undefined : parentOf(back);
+    const owner = back === undefined ? undefined : parents.get(back);
     if (back !== undefined && backTap && owner !== undefined) {
       const passing = passedBack.get(i);
       if (passing) {
@@ -876,7 +874,7 @@ async function layOutOnce(
       const isBound = e.bound !== undefined && box === e.target;
       // Into a box, a value's uses in it are one line: it parts inside.
       piece(
-        parentOf(box),
+        parents.get(box),
         () => {
           const through = isBound ? boundPort(box, e.bound!.role) : inPort(box, origin);
           entered.set(i, (entered.get(i) ?? new Map<string, string>()).set(box, through));
@@ -1028,10 +1026,7 @@ async function layOutOnce(
       },
       // Only ports some edge uses: ELK can fail on a box with ports nothing uses.
       ports: [
-        ...[...(entryPorts.get(id) ?? [])].map((port) => ({
-          id: port,
-          layoutOptions: { 'elk.port.side': 'NORTH' },
-        })),
+        ...[...(entryPorts.get(id) ?? [])].map((port) => ({ id: port, ...north })),
         ...[...(exitPorts.get(id) ?? [])].map((port) =>
           bottomPort({ id: port, name: exitNames.get(port) }),
         ),
