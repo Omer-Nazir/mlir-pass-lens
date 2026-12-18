@@ -101,7 +101,6 @@ const QUESTIONS = {
   },
 } as const;
 
-/** A state change to apply to a view. */
 /** A view action on the op or value it was asked for on. */
 type Action = (view: NavView, target: Target) => NavState | undefined;
 
@@ -152,6 +151,7 @@ export type NodeCommand =
   | { kind: 'levels'; way: BadgeWay; levels: Levels | 'custom' }
   | { kind: NodeAction };
 
+/** A state change to apply to a view. */
 interface Change {
   state: NavState;
   record?: boolean;
@@ -272,15 +272,19 @@ export class Navigation implements vscode.Disposable {
 
   /** The view actions as commands, each applied to the target under the cursor or a hover link's. */
   private registerActions(): vscode.Disposable[] {
-    /** A command that acts where a hover link says, else at the cursor. */
-    const command = (id: string, run: (from: HoverPosition | undefined) => unknown) =>
-      vscode.commands.registerCommand(id, (argument?: unknown) => run(hoverPosition(argument)));
+    /** A command that acts where a hover link says (closing the hover first), else at the cursor. */
+    const command = (
+      id: string,
+      run: (view: NavView, from: HoverPosition | undefined) => Promise<void>,
+    ) =>
+      vscode.commands.registerCommand(id, (argument?: unknown) => {
+        const from = hoverPosition(argument);
+        const view = this.viewAt(from);
+        if (view) return this.fromHover(from, () => run(view, from));
+      });
     return [
       ...Object.entries(actions).map(([name, action]) =>
-        command(`mlirPassLens.${name}`, (from) => {
-          const view = this.viewAt(from);
-          if (view) return this.fromHover(from, () => this.runAction(view, action, from));
-        }),
+        command(`mlirPassLens.${name}`, (view, from) => this.runAction(view, action, from)),
       ),
       vscode.commands.registerCommand('mlirPassLens.expandLevels', (link: LevelsLink) => {
         const view = this.viewAt(link);
@@ -295,33 +299,20 @@ export class Navigation implements vscode.Disposable {
           );
         });
       }),
-      command('mlirPassLens.traceToFocus', (from) => {
-        const view = this.viewAt(from);
-        if (view) return this.fromHover(from, () => this.traceToFocus(from));
-      }),
+      command('mlirPassLens.traceToFocus', (_, from) => this.traceToFocus(from)),
       // Probe was called Select: the id stays, as keys may be bound to it.
-      command('mlirPassLens.toggleSelect', (from) => {
-        const view = this.viewAt(from);
-        if (view) return this.fromHover(from, () => this.toggleProbe(view, from));
-      }),
-      command('mlirPassLens.nextConnection', (from) => {
-        const view = this.viewAt(from);
-        if (!view) return;
-        return this.fromHover(from, () =>
-          this.run(view, () => {
-            const state = nextConnection(view.graph, view.state);
-            return state && { state };
-          }),
-        );
-      }),
-      command('mlirPassLens.clearTrace', (from) => {
-        const view = this.viewAt(from);
-        if (!view) return;
-        return this.fromHover(from, () =>
-          this.run(view, () => ({ state: clearTrace(view.state) })),
-        );
-      }),
-      command('mlirPassLens.openInNewView', async (from) => {
+      command('mlirPassLens.toggleSelect', (view, from) => this.toggleProbe(view, from)),
+      command('mlirPassLens.nextConnection', (view) =>
+        this.run(view, () => {
+          const state = nextConnection(view.graph, view.state);
+          return state && { state };
+        }),
+      ),
+      command('mlirPassLens.clearTrace', (view) =>
+        this.run(view, () => ({ state: clearTrace(view.state) })),
+      ),
+      vscode.commands.registerCommand('mlirPassLens.openInNewView', async (argument?: unknown) => {
+        const from = hoverPosition(argument);
         const view = this.viewAt(from);
         const target = view && this.targetIn(view, from);
         if (view && target) await this.openNewView(view, focusOfTarget(view.graph, target));
@@ -347,8 +338,12 @@ export class Navigation implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.goToDefinitionAt', (from: HoverPosition) =>
         this.goToDefinition(from),
       ),
-      vscode.commands.registerCommand('mlirPassLens.undo', () => this.stepActive('undo')),
-      vscode.commands.registerCommand('mlirPassLens.redo', () => this.stepActive('redo')),
+      vscode.commands.registerCommand('mlirPassLens.undo', () =>
+        this.withActiveView((view) => this.stepHistory(view, 'undo')),
+      ),
+      vscode.commands.registerCommand('mlirPassLens.redo', () =>
+        this.withActiveView((view) => this.stepHistory(view, 'redo')),
+      ),
       vscode.commands.registerCommand('mlirPassLens.resetView', () =>
         this.withActiveView((view) =>
           this.run(view, () => ({ state: resetView(view.graph, view.state) })),
@@ -587,11 +582,6 @@ export class Navigation implements vscode.Disposable {
       selection: new vscode.Range(position, position),
       preview: true,
     });
-  }
-
-  private stepActive(direction: 'undo' | 'redo'): Promise<void> {
-    const view = this.activeView();
-    return view ? this.stepHistory(view, direction) : Promise.resolve();
   }
 
   /** Undo or redo in a view, also while another editor (its graph) has the keyboard. */
@@ -838,20 +828,17 @@ export class Navigation implements vscode.Disposable {
     const lines = doc.getText().split(/\r?\n/);
     const cursor = editor.selection.active;
     // Single-file dumps: only the dump that holds the cursor is analysed.
-    const range = dumpRangeAt(lines, cursor.line);
-    const cache = new GraphCache(
-      lines.slice(range.start, range.end + 1).join('\n'),
-      graphOptions(),
-    );
-    const focus = focusAt(cache.graph, cursor.line - range.start, cursor.character);
+    const dump = dumpAt(lines, cursor.line);
+    const cache = new GraphCache(dump.text, graphOptions());
+    const focus = focusAt(cache.graph, cursor.line - dump.start, cursor.character);
     if (!focus) {
       void vscode.window.showInformationMessage(
         'Put the cursor on an SSA value or an op line first.',
       );
       return undefined;
     }
-    const label = this.sourceLabel(doc, lines, range.start);
-    const view = this.createView({ uri: doc.uri, startLine: range.start, label }, cache, focus);
+    const label = this.sourceLabel(doc, lines, dump.start);
+    const view = this.createView({ uri: doc.uri, startLine: dump.start, label }, cache, focus);
     await this.open(view);
     return view;
   }
@@ -866,17 +853,14 @@ export class Navigation implements vscode.Disposable {
     const doc = editor.document;
     const lines = doc.getText().split(/\r?\n/);
     const cursor = editor.selection.active;
-    const range = dumpRangeAt(lines, cursor.line);
-    const cache = new GraphCache(
-      lines.slice(range.start, range.end + 1).join('\n'),
-      graphOptions(),
-    );
-    const label = this.sourceLabel(doc, lines, range.start);
-    const view = this.createView({ uri: doc.uri, startLine: range.start, label }, cache, undefined);
+    const dump = dumpAt(lines, cursor.line);
+    const cache = new GraphCache(dump.text, graphOptions());
+    const label = this.sourceLabel(doc, lines, dump.start);
+    const view = this.createView({ uri: doc.uri, startLine: dump.start, label }, cache, undefined);
     const rawTab = vscode.window.tabGroups.activeTabGroup.activeTab;
     await this.open(
       view,
-      { line: cursor.line - range.start, character: cursor.character },
+      { line: cursor.line - dump.start, character: cursor.character },
       vscode.ViewColumn.Active,
     );
     // Replaced, unless closing it would lose unsaved edits.
@@ -948,12 +932,7 @@ export class Navigation implements vscode.Disposable {
           state = expandLevels(cache.graph, state, state.focus.node, way, levels[way]);
     view.setState(state);
     view.collapsed = from.collapsed;
-    const fromTab = vscode.window.tabGroups.all
-      .flatMap((g) => g.tabs)
-      .find(
-        (t) =>
-          t.input instanceof vscode.TabInputText && t.input.uri.toString() === from.uri.toString(),
-      );
+    const fromTab = tabOf(from.uri);
     // Where the old view is: a step from its graph finds the graph's group active.
     await this.open(view, undefined, fromTab?.group.viewColumn ?? vscode.ViewColumn.Active);
     this.replaced.fire({ from, to: view });
@@ -1012,14 +991,11 @@ export class Navigation implements vscode.Disposable {
       // The file is gone: the tab says the view is closed.
       return undefined;
     }
-    const lines = text.split(/\r?\n/);
-    const range = dumpRangeAt(lines, Math.min(saved.startLine, lines.length - 1));
-    const cache = new GraphCache(lines.slice(range.start, range.end + 1).join('\n'), {
-      memory: saved.memory,
-    });
+    const dump = dumpAt(text.split(/\r?\n/), saved.startLine);
+    const cache = new GraphCache(dump.text, { memory: saved.memory });
     const view = this.makeView(
       uri,
-      { uri: source, startLine: range.start, label: saved.label },
+      { uri: source, startLine: dump.start, label: saved.label },
       cache,
       // Without its focus (the file changed meanwhile), a view with none.
       loadState(cache.graph, saved.state) ?? initialState(cache.graph, undefined),
@@ -1241,15 +1217,8 @@ export class Navigation implements vscode.Disposable {
     return this.enqueue(view, async () => {
       const node = view.shownNode(key);
       if (!node) return;
-      const group = vscode.window.tabGroups.all.find((g) =>
-        g.tabs.some(
-          (t) =>
-            t.input instanceof vscode.TabInputText &&
-            t.input.uri.toString() === view.uri.toString(),
-        ),
-      );
       const editor = await vscode.window.showTextDocument(view.uri, {
-        viewColumn: group?.viewColumn,
+        viewColumn: tabOf(view.uri)?.group.viewColumn,
         preview: false,
       });
       placeCursor(
@@ -1297,9 +1266,7 @@ export class Navigation implements vscode.Disposable {
    */
   private async applyUpdate(view: NavView, change: Change): Promise<void> {
     const { state, ...options } = change;
-    const editor = vscode.window.visibleTextEditors.find(
-      (e) => e.document.uri.toString() === view.uri.toString(),
-    );
+    const editor = this.editorOf(view);
     const cursorLine = editor && sourceAt(view.rendered, editor.selection.active.line);
     const cursorColumn = editor?.selection.active.character ?? 0;
     if (options.record ?? true) view.history.record(view.state, cursorLine);
@@ -1411,12 +1378,10 @@ export class Navigation implements vscode.Disposable {
       if (view.detached || view.source.uri.toString() !== doc.uri.toString()) continue;
       // Queued, so the graph and the state it is rebased from always match.
       void this.run(view, () => {
-        const lines = doc.getText().split(/\r?\n/);
-        const range = dumpRangeAt(lines, Math.min(view.source.startLine, lines.length - 1));
+        const dump = dumpAt(doc.getText().split(/\r?\n/), view.source.startLine);
         const old = view.graph;
-        if (!view.cache.update(lines.slice(range.start, range.end + 1).join('\n')))
-          return undefined;
-        view.source.startLine = range.start;
+        if (!view.cache.update(dump.text)) return undefined;
+        view.source.startLine = dump.start;
         const state = rebaseState(old, view.graph, view.state);
         if (state) {
           view.history.map((s) => rebaseState(old, view.graph, s));
@@ -1439,13 +1404,7 @@ export class Navigation implements vscode.Disposable {
 
   private async focusLost(view: NavView, choice: string | undefined): Promise<void> {
     if (choice === 'Close') {
-      const tab = vscode.window.tabGroups.all
-        .flatMap((g) => g.tabs)
-        .find(
-          (t) =>
-            t.input instanceof vscode.TabInputText &&
-            t.input.uri.toString() === view.uri.toString(),
-        );
+      const tab = tabOf(view.uri);
       if (tab) await vscode.window.tabGroups.close(tab);
     } else if (choice === 'Pick new focus') {
       await vscode.window.showTextDocument(view.source.uri);
@@ -1471,6 +1430,20 @@ export class Navigation implements vscode.Disposable {
   dispose(): void {
     for (const d of this.disposables) d.dispose();
   }
+}
+
+/** The dump around `line` in a document's lines: its first line, and its text. */
+function dumpAt(lines: readonly string[], line: number): { start: number; text: string } {
+  const { start, end } = dumpRangeAt(lines, line);
+  return { start, text: lines.slice(start, end + 1).join('\n') };
+}
+
+/** The first tab showing a document. */
+function tabOf(uri: vscode.Uri): vscode.Tab | undefined {
+  const key = uri.toString();
+  return vscode.window.tabGroups.all
+    .flatMap((g) => g.tabs)
+    .find((t) => t.input instanceof vscode.TabInputText && t.input.uri.toString() === key);
 }
 
 function anyLocations(view: NavView): boolean {
