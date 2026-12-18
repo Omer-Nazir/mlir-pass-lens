@@ -467,14 +467,11 @@ export function isExpanded(state: NavState, node: Node, way: BadgeWay): boolean 
 /** A click on an op's badge: collapses that way if it is expanded, else expands it. */
 export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: BadgeWay): NavState {
   const whole: Target = { node, value: undefined, operand: undefined };
-  if (isExpanded(state, node, way)) {
-    return way === 'producers'
-      ? collapseProducers(graph, state, whole)
-      : collapseConsumers(graph, state, whole);
-  }
-  return way === 'producers'
-    ? expandProducers(graph, state, whole)
-    : expandConsumers(graph, state, whole);
+  const [expandWay, collapseWay] =
+    way === 'producers'
+      ? [expandProducers, collapseProducers]
+      : [expandConsumers, collapseConsumers];
+  return (isExpanded(state, node, way) ? collapseWay : expandWay)(graph, state, whole);
 }
 
 /**
@@ -778,10 +775,11 @@ export function applicableActions(
 ): ApplicableActions {
   const changes = (next: NavState) => !sameState(next, state);
   const onNode = { ...target, operand: undefined };
+  // The command expands only the operand when the cursor is on one.
+  const expands = changes(expandProducers(graph, state, target));
   return {
-    // The command expands only the operand when the cursor is on one.
-    expandProducers: changes(expandProducers(graph, state, target)),
-    expandOperand: target.operand !== undefined && changes(expandProducers(graph, state, target)),
+    expandProducers: expands,
+    expandOperand: target.operand !== undefined && expands,
     expandConsumers: changes(expandConsumers(graph, state, target)),
     collapseProducers: changes(collapseProducers(graph, state, onNode)),
     collapseOperand: changes(collapseOperand(graph, state, target)),
