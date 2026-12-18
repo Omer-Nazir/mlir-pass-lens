@@ -3,6 +3,7 @@ import { arrowEnds } from './arrowEnds';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
+import { lineText, toggleOf } from './groupLine';
 import { groupOutlineOf, markOutlineOf, type Rounded } from './outlines';
 import { lineName, type LineRef } from './pickedLine';
 import type {
@@ -118,6 +119,12 @@ export function drawScene(
   for (const node of outerFirst) {
     const box = layout.boxes.get(node.id);
     if (!box) continue;
+    if (node.group) {
+      const parts = drawGroupBox(node, box, metrics, ownerOf(around, model.boxes, node.id));
+      regions.append(parts.body);
+      heads.append(parts.head);
+      continue;
+    }
     const { body, head } = drawRegion(node, box, metrics, stripped.has(node.id));
     // On the box's top edge, over the header as the lines into the strip are.
     const cells = layout.cells.get(node.id);
@@ -220,6 +227,21 @@ function hitPath(points: Point[], line: LineRef): SVGPathElement {
   return hit;
 }
 
+/**
+ * The nearest box around an open group's that is no group: open groups are
+ * unfilled, so what shows through them is that box's colour.
+ */
+function ownerOf(
+  around: ReadonlyMap<string, string | undefined>,
+  boxes: readonly ContextBox[],
+  id: string,
+): string | undefined {
+  const groups = new Set(boxes.flatMap((b) => (b.group ? [b.id] : [])));
+  let box = around.get(id);
+  while (box !== undefined && groups.has(box)) box = around.get(box);
+  return box;
+}
+
 /** How many boxes enclose a node, given the box around each. */
 function depth(around: ReadonlyMap<string, string | undefined>, node: { id: string }): number {
   let n = 0;
@@ -319,6 +341,48 @@ function drawSection(
   const name = text(PAD_X, header / 2, section.name);
   name.setAttribute('class', 'section-name frame');
   head.append(cover, coverTint, name);
+  return { body, head };
+}
+
+/**
+ * An open group: its ops in a gray dashed box, its name in gray italics at the
+ * top after the chevron that closes it, as a section of a region op is drawn,
+ * so it is not taken for an op of the IR. Under the name, the colour of the
+ * box around it (`owner`), so lines into the group pass under the name
+ * without a bar showing. Both parts move and fade with that box, as a section
+ * does with its own; only the header takes the pointer, for its tooltip and
+ * chevron.
+ */
+function drawGroupBox(
+  box: ContextBox,
+  at: Box,
+  metrics: Metrics,
+  owner: string | undefined,
+): { body: SVGGElement; head: SVGGElement } {
+  const part = (): SVGGElement => {
+    const g = document.createElementNS(SVG_NS, 'g');
+    g.setAttribute('class', 'section group-box');
+    g.setAttribute('transform', `translate(${at.x} ${at.y})`);
+    g.dataset['section'] = box.id;
+    if (owner !== undefined) g.dataset['owner'] = owner;
+    return g;
+  };
+  const header = headerSize(box, metrics).height;
+  const body = part();
+  const outline = rect(0, 0, at.width, at.height);
+  outline.setAttribute('class', 'section-outline frame');
+  body.append(outline);
+  const head = part();
+  head.classList.add('context');
+  head.dataset['id'] = box.id;
+  const cover = rect(1, 1, at.width - 2, header - 1);
+  cover.setAttribute('class', 'node-base frame');
+  const coverTint = rect(1, 1, at.width - 2, header - 1);
+  coverTint.setAttribute('class', 'tint region-tint head-tint frame');
+  const hit = rect(0, 0, at.width, header);
+  hit.setAttribute('class', 'header');
+  head.append(cover, ...(owner === undefined ? [] : [coverTint]), hit);
+  head.append(...lineOf(box, header, metrics));
   return { body, head };
 }
 
@@ -467,10 +531,11 @@ function arrowsAt(box: Box): number {
 function lineOf(node: NodeLine, height: number, metrics: Metrics, left = PAD_X): SVGElement[] {
   const line: SVGElement[] = [];
   const middle = labelMiddle(node, height, metrics);
-  if (node.region) line.push(chevron(node.region, middle));
+  const toggle = toggleOf(node);
+  if (toggle) line.push(chevron(toggle, middle, node.group?.key));
   const afterChevron = left + chevronRoom(node);
   if (node.pinned) line.push(pin(afterChevron, middle));
-  const label = text(afterChevron + pinRoom(node), middle, node.label);
+  const label = text(afterChevron + pinRoom(node), middle, lineText(node));
   label.setAttribute('class', 'label');
   line.push(label);
   const tags = tagLineOf(node, metrics);
@@ -497,12 +562,14 @@ function pin(x: number, middle: number): SVGPathElement {
 }
 
 /**
- * The fold chevron an editor shows: pointing right on a closed region op
- * (a click opens it), down on an open one's box (a click closes it).
+ * The fold chevron an editor shows: pointing right on a closed region op or
+ * group (a click opens it), down on an open one's box (a click closes it). A
+ * group's names the group, whose box is no node.
  */
-function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
+function chevron(region: 'closed' | 'open', middle: number, group?: string): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
   g.setAttribute('class', 'region-toggle');
+  if (group !== undefined) g.dataset['group'] = group;
   const top = middle - CHEVRON / 2;
   const hit = rect(PAD_X - 3, top - 3, CHEVRON + 6, CHEVRON + 6);
   hit.setAttribute('class', 'toggle-hit');
@@ -519,7 +586,11 @@ function chevron(region: 'closed' | 'open', middle: number): SVGGElement {
   return g;
 }
 
-/** A node; one with `ins` and `outs` has a tick on its top edge where each group after the first starts. */
+/**
+ * A node; one with `ins` and `outs` has a tick on its top edge where each group after the
+ * first starts. A closed group is unfilled, its outline dashed, as an open group's box is:
+ * it is no op of the IR.
+ */
 function drawNode(
   node: GraphNode,
   box: Box,
@@ -528,12 +599,14 @@ function drawNode(
   cells: PlacedCells | undefined,
 ): SVGGElement {
   const g = document.createElementNS(SVG_NS, 'g');
-  g.setAttribute('class', 'node');
+  const group = node.kind === 'group';
+  g.setAttribute('class', group ? 'node group' : 'node');
   g.setAttribute('transform', `translate(${box.x} ${box.y})`);
   g.dataset['id'] = node.id;
-  // The tint is translucent: an opaque base keeps edges behind the node out of sight.
+  // The tint is translucent: an opaque base keeps edges behind the node out of sight. A
+  // group has none, but takes the pointer all over as a node does.
   const base = rect(0, 0, box.width, box.height);
-  base.setAttribute('class', 'node-base');
+  base.setAttribute('class', group ? 'group-hit' : 'node-base');
   const tint = rect(0, 0, box.width, box.height);
   tint.setAttribute('class', 'tint node-tint');
   const line = lineOf(node, box.height, metrics, PAD_X + (loopVariable ? ROUND_PAD : 0));

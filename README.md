@@ -131,6 +131,12 @@ flag does.
   consumers. Escape or a click on empty space brings the colors back.
 - Ctrl+click (Cmd+click on macOS) marks several nodes; right-click one of them to
   hide or pin them all at once.
+- _Group N Nodes…_ (right-click marked nodes) merges ops into a named group.
+  Closed, it is one node with a gray dashed outline and its name and op count
+  in gray italics; it takes the color of an op in it that is the focus, probed
+  or traced. Open, its ops sit in a gray dashed box named at the top. Click its
+  chevron to open or close it. A click on a closed group probes it and goes to
+  its first op.
 - Without the navigation view beside it, the node's code shows below the
   graph, colored as the editor colors MLIR when an MLIR language extension
   (such as LLVM's) is installed. Region arguments have the navigation view's
