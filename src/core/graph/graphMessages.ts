@@ -24,6 +24,7 @@ export type NodeAction =
   | 'traceToFocus'
   | 'clearTrace'
   | 'hide'
+  | 'unhide'
   | 'openRegion'
   | 'closeRegion'
   | 'collapseSubRegions'
@@ -47,7 +48,10 @@ export type ViewAction =
   | 'expandRegions'
   | 'expandAllRegions'
   | 'unfocus'
-  | 'unpinAll';
+  | 'unpinAll'
+  | 'showHiddenNodes'
+  | 'hideHiddenNodes'
+  | 'unhideAll';
 
 /** What an export makes: an SVG or PNG file, or a PNG on the clipboard. */
 export type ExportTarget = 'svg' | 'png' | 'copy';
@@ -205,6 +209,7 @@ const ACTIONS: readonly unknown[] = [
   'traceToFocus',
   'clearTrace',
   'hide',
+  'unhide',
   'openRegion',
   'closeRegion',
   'collapseSubRegions',
@@ -228,6 +233,9 @@ const VIEW_ACTIONS: readonly unknown[] = [
   'expandAllRegions',
   'unfocus',
   'unpinAll',
+  'showHiddenNodes',
+  'hideHiddenNodes',
+  'unhideAll',
 ] satisfies ViewAction[];
 
 function isViewAction(value: unknown): value is ViewAction {
@@ -286,7 +294,10 @@ function isModel(value: unknown): value is GraphModel {
     Array.isArray(value['edges']) &&
     value['nodes'].every(isNode) &&
     value['boxes'].every(isContextBox) &&
-    value['edges'].every(isEdge)
+    value['edges'].every(isEdge) &&
+    isRecord(value['hidden']) &&
+    typeof value['hidden']['shown'] === 'boolean' &&
+    isCount(value['hidden']['count'])
   );
 }
 
@@ -335,6 +346,7 @@ function isNode(v: unknown): v is GraphNode {
     (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
+    typeof v['hidden'] === 'boolean' &&
     typeof v['grouped'] === 'boolean' &&
     Array.isArray(v['tags']) &&
     v['tags'].every((tag) => typeof tag === 'string') &&

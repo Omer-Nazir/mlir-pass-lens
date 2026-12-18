@@ -70,6 +70,7 @@ const COMMANDS = [
   'mlirPassLens.focusHere',
   'mlirPassLens.openInGraph',
   'mlirPassLens.hide',
+  'mlirPassLens.unhide',
   'mlirPassLens.toggleSelect',
   'mlirPassLens.openRegion',
   'mlirPassLens.closeRegion',
@@ -113,6 +114,12 @@ export function navHover(view: NavView, position: vscode.Position): vscode.Hover
     md.appendMarkdown(
       `\`${useSite.value.name}\` is captured by \`${useSite.owner.name}\`${jump}\n\n`,
     );
+  }
+
+  // A hidden node shown faded: nothing but Unhide applies to it.
+  if (target && view.showsHidden && view.state.hidden.has(nodeKey(target.node))) {
+    md.appendMarkdown(`Hidden · ${link('Unhide', 'mlirPassLens.unhide', at)}`);
+    return new vscode.Hover(md, range);
   }
 
   const opHover = !name && opNameHover(view, source, position.character, at);

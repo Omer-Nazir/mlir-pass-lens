@@ -102,7 +102,8 @@ const panZoom = new PanZoom(svg, layer, (e) => {
   const click = e.button === 0 ? clickKind(e, MAC) : 'plain';
   if (click === 'menu') return;
   if (click === 'mark') {
-    if (node) marks.toggle(node);
+    // Nothing on several nodes applies to a hidden one.
+    if (node && !node.hidden) marks.toggle(node);
     return paintMarks();
   }
   acted = node?.id;
@@ -168,6 +169,8 @@ document.addEventListener('dblclick', (e) => {
   const tap = tapped;
   tapped = undefined;
   if (!tap || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > DOUBLE_CLICK_SLOP) return;
+  // A hidden node is no part of the view to colour it by.
+  if (shown?.model.nodes.find((n) => n.id === tap.id)?.hidden) return;
   probe(probed(selection, tap.id, focusOf(shown?.model)));
 });
 
@@ -211,7 +214,8 @@ function paintMarks(): void {
 function paintAs(kind: ThemeKind): void {
   if (!shown) return;
   const { model, layout } = shown;
-  paint(layer, neighbourhood(model.nodes, model.edges, selection, layout.edges), kind);
+  const hidden = new Set(model.nodes.filter((n) => n.hidden).map((n) => n.id));
+  paint(layer, neighbourhood(model.nodes, model.edges, selection, layout.edges), kind, hidden);
   paintLine(layer, picked);
 }
 
@@ -491,7 +495,7 @@ svg.addEventListener('contextmenu', (e) => {
       ? markedEntries(marked)
       : node
         ? menuEntries(node, focusOf(model) !== undefined)
-        : viewEntries(model.nodes, boxAt(e));
+        : viewEntries(model.nodes, boxAt(e), model.hidden);
   menu.show(entries, e.clientX, e.clientY);
 });
 svg.addEventListener('pointerleave', () => {

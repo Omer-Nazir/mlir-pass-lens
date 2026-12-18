@@ -138,6 +138,11 @@ export class GraphPanel implements vscode.Disposable {
     return this.shown;
   }
 
+  /** The panel became active or inactive, or was moved. */
+  get onDidChangeViewState(): vscode.Event<vscode.WebviewPanelOnDidChangeViewStateEvent> {
+    return this.panel.onDidChangeViewState;
+  }
+
   private get dist(): vscode.Uri {
     return vscode.Uri.joinPath(this.extensionUri, 'dist');
   }
@@ -179,7 +184,7 @@ export class GraphPanel implements vscode.Disposable {
       await this.navigation.revealNode(this.view, id);
       return;
     }
-    const node = visibleNodes(this.view.graph, this.view.state).get(id);
+    const node = this.view.shownNode(id);
     const code = node && nodeCode(this.view.graph, id, node);
     if (code && !hintsEnabled(this.view.uri)) code.hints = [];
     const colors = code && (await this.codeColors(code));
@@ -226,8 +231,9 @@ export class GraphPanel implements vscode.Disposable {
    */
   private async afterChange(change: () => Promise<void>): Promise<void> {
     const before = this.view.state;
+    const showedHidden = this.view.showsHidden;
     await change();
-    if (this.view.state === before) return;
+    if (this.view.state === before && this.view.showsHidden === showedHidden) return;
     if (!(await this.navigation.catchUp(this.view))) {
       this.panel.reveal(this.panel.viewColumn, false);
       return;
@@ -328,7 +334,7 @@ export class GraphPanel implements vscode.Disposable {
       this.send({ type: 'tooLarge', nodes, limit: NODE_LIMIT, hasFocus });
     } else {
       const quotedOps = quotedNameOps(readSetting<unknown>(QUOTED_NAME_OPS, undefined));
-      const model = graphModel(this.view.graph, this.view.state, quotedOps);
+      const model = graphModel(this.view.graph, this.view.state, quotedOps, this.view.showsHidden);
       const setting = readSetting<unknown>(INS_AND_OUTS_SETTING, 'grouped');
       const insAndOuts = isInsAndOuts(setting) ? setting : 'grouped';
       this.send({ type: 'show', model, selection: this.selection(), insAndOuts });

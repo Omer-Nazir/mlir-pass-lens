@@ -38,10 +38,13 @@ import {
   pinNodes,
   pinsAlone,
   unfocus,
+  unhideAll,
+  unhideNodes,
   unpinAll,
   unpinNode,
   unpinNodes,
 } from '../../core/nav/actions';
+import { shownHidden } from '../../core/nav/hiddenNodes';
 import {
   definedValues,
   type Node,
@@ -115,12 +118,16 @@ const actions: Record<string, Action> = {
   collapseConsumers: (v, t) => collapseConsumers(v.graph, v.state, t),
   focusHere: focusAction,
   hide: (v, t) => hideNode(v.graph, v.state, t),
+  unhide: (v, t) => unhideNodes(v.state, [t.node]),
   openRegion: (v, t) => openRegion(v.graph, v.state, t),
   closeRegion: (v, t) => closeRegion(v.graph, v.state, t),
 };
 
-/** The actions on a view as a whole, from its graph's menus. */
-const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
+/** The actions on a view as a whole, from its graph's menus; showing hidden nodes is no change to its state. */
+const viewActions: Record<
+  Exclude<ViewAction, 'showHiddenNodes' | 'hideHiddenNodes'>,
+  (view: NavView) => NavState
+> = {
   showWholeGraph: (v) => wholeGraph(v.graph, v.state),
   showOnlyFocus: (v) => focusOnly(v.state),
   collapseRegions: (v) => collapseRegions(v.graph, v.state, 'one'),
@@ -129,6 +136,7 @@ const viewActions: Record<ViewAction, (view: NavView) => NavState> = {
   expandAllRegions: (v) => expandRegions(v.graph, v.state, 'all'),
   unfocus: (v) => unfocus(v.graph, v.state),
   unpinAll: (v) => unpinAll(v.state),
+  unhideAll: (v) => unhideAll(v.state),
 };
 
 /** The actions on several nodes at once, from the graph's menu of marked nodes. */
@@ -256,6 +264,9 @@ export class Navigation implements vscode.Disposable {
       ...this.registerActions(),
       vscode.commands.registerCommand('mlirPassLens.collapseIr', () => this.setCollapsed(true)),
       vscode.commands.registerCommand('mlirPassLens.showAllIr', () => this.setCollapsed(false)),
+      vscode.commands.registerCommand('mlirPassLens.unhideAll', () =>
+        this.withActiveView((view) => this.viewCommand(view, 'unhideAll')),
+      ),
     );
   }
 
@@ -614,6 +625,13 @@ export class Navigation implements vscode.Disposable {
       void setContext(`mlirPassLens.cursor.${key}`, applicable?.[key] ?? false);
     // Open in Graph: on any op or value.
     void setContext('mlirPassLens.cursor.onNode', applicable !== undefined);
+    void setContext(
+      'mlirPassLens.cursor.hidden',
+      view !== undefined &&
+        target !== undefined &&
+        view.showsHidden &&
+        view.state.hidden.has(nodeKey(target.node)),
+    );
   }
 
   /**
@@ -646,6 +664,7 @@ export class Navigation implements vscode.Disposable {
     const view = this.activeView();
     if (!view) return;
     const hasLocations = anyLocations(view);
+    const hasHidden = shownHidden(view.graph, view.state).size > 0;
     const items = [
       { label: 'Undo', command: 'mlirPassLens.undo', enabled: view.history.canUndo },
       { label: 'Redo', command: 'mlirPassLens.redo', enabled: view.history.canRedo },
@@ -657,6 +676,14 @@ export class Navigation implements vscode.Disposable {
       view.hidesLocations
         ? { label: 'Show Locations', command: 'mlirPassLens.showLocations', enabled: hasLocations }
         : { label: 'Hide Locations', command: 'mlirPassLens.hideLocations', enabled: hasLocations },
+      view.showsHidden
+        ? { label: 'Hide Hidden Nodes', command: 'mlirPassLens.hideHiddenNodes', enabled: true }
+        : {
+            label: 'Show Hidden Nodes',
+            command: 'mlirPassLens.showHiddenNodes',
+            enabled: hasHidden,
+          },
+      { label: 'Unhide All', command: 'mlirPassLens.unhideAll', enabled: hasHidden },
       {
         label: 'Clear Trace',
         command: 'mlirPassLens.clearTrace',
@@ -686,6 +713,24 @@ export class Navigation implements vscode.Disposable {
     });
   }
 
+  /**
+   * Shows a view's hidden nodes faded, or puts them away. No change to its state:
+   * nothing to undo or save, and it is off again after a window reload.
+   */
+  showHidden(view: NavView, shows: boolean): Promise<void> {
+    return this.enqueue(view, async () => {
+      if (view.showsHidden === shows) return;
+      view.showHidden(shows);
+      this.updated.fire(view);
+      this.updateHistoryContext();
+      this.updateCursorContext();
+      const editor = this.editorOf(view);
+      if (!editor) return;
+      await this.syncFolds(editor, view);
+      this.decorate(editor);
+    });
+  }
+
   /** Hides or shows the locations in every view; one not in front gets its folds when it is. */
   private locationsToggled(): void {
     for (const view of this.documents.all()) {
@@ -711,6 +756,11 @@ export class Navigation implements vscode.Disposable {
     const view = this.activeView();
     void setContext('mlirPassLens.viewHasLocations', view !== undefined && anyLocations(view));
     void setContext('mlirPassLens.irCollapsed', view?.collapsed ?? false);
+    void setContext(
+      'mlirPassLens.viewHasHidden',
+      view !== undefined && shownHidden(view.graph, view.state).size > 0,
+    );
+    void setContext('mlirPassLens.hiddenShown', view?.showsHidden ?? false);
     void setContext('mlirPassLens.hasFocus', view?.state.focus !== undefined);
     void setContext('mlirPassLens.canUndo', view?.history.canUndo ?? false);
     void setContext('mlirPassLens.canRedo', view?.history.canRedo ?? false);
@@ -1045,6 +1095,13 @@ export class Navigation implements vscode.Disposable {
    * link on the node's line would. A node the view no longer shows is ignored.
    */
   async nodeCommand(view: NavView, key: string, command: NodeCommand): Promise<void> {
+    // A hidden node is not among the shown ones it would be looked for in.
+    if (command.kind === 'unhide') {
+      return this.run(view, () => {
+        const node = view.state.hidden.get(key);
+        return node && { state: unhideNodes(view.state, [node]) };
+      });
+    }
     const from = this.positionOf(view, key);
     if (!from) return;
     switch (command.kind) {
@@ -1122,6 +1179,8 @@ export class Navigation implements vscode.Disposable {
 
   /** Runs an action on a view as a whole, from its graph's menus. */
   viewCommand(view: NavView, action: ViewAction): Promise<void> {
+    if (action === 'showHiddenNodes' || action === 'hideHiddenNodes')
+      return this.showHidden(view, action === 'showHiddenNodes');
     return this.run(view, () => ({ state: viewActions[action](view) }));
   }
 
@@ -1180,7 +1239,7 @@ export class Navigation implements vscode.Disposable {
    */
   revealNode(view: NavView, key: string): Promise<void> {
     return this.enqueue(view, async () => {
-      const node = visibleNodes(view.graph, view.state).get(key);
+      const node = view.shownNode(key);
       if (!node) return;
       const group = vscode.window.tabGroups.all.find((g) =>
         g.tabs.some(

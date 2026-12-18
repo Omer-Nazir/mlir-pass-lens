@@ -5,7 +5,7 @@ import type {
   NodesAction,
   ViewAction,
 } from '../core/graph/graphMessages';
-import type { GraphNode } from '../core/graph/graphModel';
+import type { GraphModel, GraphNode } from '../core/graph/graphModel';
 import type { SubRegionWay } from '../core/nav/regions';
 
 /** Moves only the drawing in the window, so the page does it itself: no change to the view, nothing to undo. */
@@ -32,9 +32,12 @@ const LEVELS: [string, LevelsChoice][] = [
  * node but the focus; Levels each way on the focus; Pin or Unpin; Add Tag, and Edit Tags on a
  * tagged node (the extension asks for the text); Clear Trace on a traced node; Open
  * or Close Region on a region op, and all the regions in it; Unfocus on the focus.
+ * A hidden node shown faded has only Unhide.
  */
 export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
   const id = node.id;
+  if (node.hidden)
+    return [{ kind: 'action', label: 'Unhide', message: { type: 'act', id, action: 'unhide' } }];
   const entries: MenuEntry[] = [];
   if (node.focus) {
     for (const way of node.ways) {
@@ -169,13 +172,20 @@ function regionEntries(nodes: readonly GraphNode[]): MenuEntry[] {
  * of the op whose box it is in, or outside every box to all of the graph's,
  * then to the view, and where to move the drawing.
  */
-export function viewEntries(nodes: readonly GraphNode[], box?: string): MenuEntry[] {
+export function viewEntries(
+  nodes: readonly GraphNode[],
+  box?: string,
+  hidden: GraphModel['hidden'] = { shown: false, count: 0 },
+): MenuEntry[] {
   const inBox = nodes.find((n) => n.id === box);
   const entries = inBox ? subRegionEntries(inBox) : regionEntries(nodes);
   entries.push(viewEntry('Show Whole Graph', 'showWholeGraph'));
   if (nodes.some((n) => n.focus))
     entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
   if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));
+  if (hidden.shown) entries.push(viewEntry('Hide Hidden Nodes', 'hideHiddenNodes'));
+  else if (hidden.count > 0) entries.push(viewEntry('Show Hidden Nodes', 'showHiddenNodes'));
+  if (hidden.count > 0) entries.push(viewEntry('Unhide All', 'unhideAll'));
   if (nodes.some((n) => n.focus)) entries.push(centerEntry('Center on Focus', 'focus'));
   entries.push(centerEntry('Center on Graph', 'graph'));
   return entries;

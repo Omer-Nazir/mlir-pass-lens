@@ -199,6 +199,27 @@ export async function run(): Promise<void> {
   await until('the op is back', () => sameLines(initial));
   assert.deepEqual(shownLines(), initial);
 
+  // Show Hidden Nodes unfolds a hidden op with only Unhide on it, and no undo step of its own.
+  await click(await hoverText(3), 'Hide');
+  await until('the op folds away', () => !shows('%0 = arith.addf'));
+  const withHidden = api.navigation.activeView()!;
+  await vscode.commands.executeCommand('mlirPassLens.showHiddenNodes');
+  await until('the hidden op shows', () => shows('%0 = arith.addf'));
+  assert.equal(withHidden.state.hidden.size, 1);
+  const hiddenMenu = await hoverText(3);
+  assert.ok(hiddenMenu.includes('Unhide') && !hiddenMenu.includes('Focus'), hiddenMenu);
+  await click(hiddenMenu, 'Unhide');
+  await until('the op is unhidden', () => withHidden.state.hidden.size === 0);
+  assert.deepEqual(shownLines(), initial);
+  // Undo hides it again, still shown while hidden nodes are; then it folds away.
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await until('the op is hidden again', () => withHidden.state.hidden.size === 1);
+  assert.ok(shows('%0 = arith.addf'), 'shown while hidden nodes are');
+  await vscode.commands.executeCommand('mlirPassLens.hideHiddenNodes');
+  await until('the hidden op folds away', () => !shows('%0 = arith.addf'));
+  await vscode.commands.executeCommand('mlirPassLens.undo');
+  await until('the op is back again', () => sameLines(initial));
+
   // A value outside the view offers Focus and Trace only.
   const unusedLine = view.document
     .getText()
@@ -321,6 +342,31 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('workbench.action.focusRightGroup');
   await vscode.commands.executeCommand('mlirPassLens.graphUndo');
   assert.ok(nodeIds().includes(producer.id), 'back after undo in the graph');
+  // With hidden nodes shown, a hidden node is in the graph, marked, and Unhide brings it back.
+  const drawnProducer = () =>
+    graphModel(navView.graph, navView.state, undefined, navView.showsHidden).nodes.find(
+      (n) => n.id === producer.id,
+    );
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'hide' });
+  await api.navigation.viewCommand(navView, 'showHiddenNodes');
+  assert.equal(drawnProducer()?.hidden, true);
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'unhide' });
+  assert.equal(drawnProducer()?.hidden, false);
+  await api.navigation.viewCommand(navView, 'hideHiddenNodes');
+  assert.equal(navView.showsHidden, false);
+  // The graph's title bar button: the command acts on the graph that has the keyboard.
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'hide' });
+  await until('the graph has the keyboard', async () => {
+    await vscode.commands.executeCommand('workbench.action.focusRightGroup');
+    return (
+      vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputWebview
+    );
+  });
+  await vscode.commands.executeCommand('mlirPassLens.showHiddenNodes');
+  assert.equal(navView.showsHidden, true);
+  await vscode.commands.executeCommand('mlirPassLens.hideHiddenNodes');
+  assert.equal(navView.showsHidden, false);
+  await api.navigation.nodeCommand(navView, producer.id, { kind: 'unhide' });
   // Save as SVG writes the whole graph with the theme's colours resolved; the dialog is stubbed.
   const svgFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.svg`);
   const pngFile = join(tmpdir(), `mlir-pass-lens-graph-${process.pid}.png`);

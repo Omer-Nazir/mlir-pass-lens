@@ -16,6 +16,7 @@ import {
   sourcesOf,
   usedValues,
 } from '../nav/dataflow';
+import { shownHidden } from '../nav/hiddenNodes';
 import { type NavState, traceOf, visibleNodes } from '../nav/navState';
 import { nodeTint, type Tint } from '../nav/nodeTint';
 import { enclosingOps, type SubRegionWay, subRegionWays } from '../nav/regions';
@@ -57,6 +58,8 @@ export interface GraphNode {
   loopLevels: { producer: number; consumer: number } | undefined;
   traced: boolean;
   pinned: boolean;
+  /** Hidden, and shown faded while the view shows its hidden nodes: nothing can be done to it but Unhide. */
+  hidden: boolean;
   /** One of the several ops the focus was followed to from another pass. */
   grouped: boolean;
   /** The user's tags, in their order; none on most nodes. */
@@ -159,18 +162,24 @@ export interface GraphModel {
   /** Boxes around some of the nodes, of ops that are not among them; outer ones first. */
   boxes: ContextBox[];
   edges: GraphEdge[];
+  /** Whether the view shows its hidden nodes, and how many it would show. */
+  hidden: { shown: boolean; count: number };
 }
 
 /**
  * The nodes a navigation view shows, in source order, and the data flow
- * between them. `quotedOps` are labelled by the name they wrap.
+ * between them; with `showHidden`, the hidden nodes next to them too. `quotedOps`
+ * are labelled by the name they wrap.
  */
 export function graphModel(
   graph: SsaGraph,
   state: NavState,
   quotedOps: QuotedNameOps = BUILT_IN_QUOTED_NAME_OPS,
+  showHidden = false,
 ): GraphModel {
-  const visible = visibleNodes(graph, state);
+  const hidden = shownHidden(graph, state);
+  const shown = visibleNodes(graph, state);
+  const visible = showHidden && hidden.size > 0 ? new Map([...shown, ...hidden]) : shown;
   const traced = traceOf(graph, state)?.nodes;
   const focusKey = state.focus && nodeKey(state.focus.node);
   const ordered = inOrder(visible);
@@ -181,7 +190,7 @@ export function graphModel(
   const subRegions = subRegionWays(
     graph,
     (op) => state.opened.has(keyOf(op)),
-    (op) => visible.has(keyOf(op)),
+    (op) => shown.has(keyOf(op)),
   );
 
   const around = contextOps(visible);
@@ -194,29 +203,34 @@ export function graphModel(
 
   const nodes = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
-    const ways: BadgeWay[] = nothingToExpand
-      ? []
-      : [
-          ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
-          ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
-        ];
+    const isHidden = !shown.has(id);
+    const ways: BadgeWay[] =
+      nothingToExpand || isHidden
+        ? []
+        : [
+            ...(producerPoints(graph, node).length > 0 ? (['producers'] as const) : []),
+            ...(consumerPoints(graph, node).length > 0 ? (['consumers'] as const) : []),
+          ];
     return {
       id,
       kind: node.kind,
       label: label(graph, node, quotedOps),
       ways,
       expanded: ways.filter((way) => isExpanded(state, node, way)),
-      region: state.opened.has(id)
-        ? 'open'
-        : canOpenRegion(graph, state, node)
-          ? 'closed'
-          : undefined,
-      subRegions: node.kind === 'op' ? [...(subRegions.get(node.op) ?? [])] : [],
+      region: isHidden
+        ? undefined
+        : state.opened.has(id)
+          ? 'open'
+          : canOpenRegion(graph, state, node)
+            ? 'closed'
+            : undefined,
+      subRegions: node.kind === 'op' && !isHidden ? [...(subRegions.get(node.op) ?? [])] : [],
       focus: id === focusKey,
       tint: nodeTint(graph, state, node),
       loopLevels: state.focus && loopLevels(graph, state.focus.node, node),
       traced: traced?.has(id) ?? false,
       pinned: state.pinned.has(id),
+      hidden: isHidden,
       grouped: state.group.has(id),
       tags: [...(state.tags.get(id)?.tags ?? [])],
       summary: summary(graph, node),
@@ -240,7 +254,7 @@ export function graphModel(
     sections: regionNames(graph, node.op),
     operandGroups: operandGroups(graph, node.op),
   }));
-  return { nodes, boxes, edges };
+  return { nodes, boxes, edges, hidden: { shown: showHidden, count: hidden.size } };
 }
 
 type OpNode = Extract<Node, { kind: 'op' }>;

@@ -61,6 +61,7 @@ describe('layoutGraph', () => {
     const model = {
       nodes: [],
       boxes: [],
+      hidden: { shown: false, count: 0 },
       edges: [
         {
           source: 'op:1',
@@ -400,7 +401,7 @@ describe('layoutGraph', () => {
     const shown = nodes.filter((n) => ['%r = scf.for', '%acc'].includes(n.label));
     expect(shown).toHaveLength(2);
     const layout = await layoutGraph(
-      { nodes: shown, boxes: [], edges },
+      { nodes: shown, boxes: [], edges, hidden: { shown: false, count: 0 } },
       () => ({ width: 40, height: 24 }),
       new ELK(),
       () => ({ header: 24, minWidth: 300, strip: 20, portGap: 30 }),

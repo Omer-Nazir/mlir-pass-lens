@@ -2,7 +2,13 @@ import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import * as vscode from 'vscode';
 import type { Navigation } from '../nav/navigation';
-import { type ExportBackground, parseSavedGraph } from '../../core/graph/graphMessages';
+import {
+  type ExportBackground,
+  parseSavedGraph,
+  type ViewAction,
+} from '../../core/graph/graphMessages';
+import { shownHidden } from '../../core/nav/hiddenNodes';
+import { setContext } from '../contextKeys';
 import { errorText } from '../session';
 import { type HoverPosition, hoverPosition } from '../nav/navHover';
 import type { NavView } from '../nav/navView';
@@ -47,6 +53,9 @@ export class GraphPanels implements vscode.Disposable {
         const view = navigation.activeView();
         return view && navigation.viewCommand(view, 'unfocus');
       }),
+      // From a graph's title bar, or from the navigation view.
+      command('mlirPassLens.showHiddenNodes', () => this.viewCommand('showHiddenNodes')),
+      command('mlirPassLens.hideHiddenNodes', () => this.viewCommand('hideHiddenNodes')),
       // The graph's Export menu.
       command('mlirPassLens.saveGraphSvgTransparent', () => this.save('svg', 'transparent')),
       command('mlirPassLens.saveGraphSvgLight', () => this.save('svg', 'light')),
@@ -64,7 +73,10 @@ export class GraphPanels implements vscode.Disposable {
       vscode.commands.registerCommand('mlirPassLens.graphRedo', () =>
         this.activePanel()?.stepHistory('redo'),
       ),
-      navigation.onDidUpdateView((view) => this.panels.get(view)?.update()),
+      navigation.onDidUpdateView((view) => {
+        this.panels.get(view)?.update();
+        this.updateContext();
+      }),
       navigation.onDidReplaceView(({ from, to }) => this.follow(from, to)),
       navigation.onDidSelect((view) => this.panels.get(view)?.showSelection()),
       vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
@@ -94,6 +106,27 @@ export class GraphPanels implements vscode.Disposable {
       where,
     );
     this.panels.set(view, panel);
+    // Disposed with the panel.
+    panel.onDidChangeViewState(() => this.updateContext());
+    this.updateContext();
+  }
+
+  /** A view action from the active graph, else from the active navigation view. */
+  private viewCommand(action: ViewAction): Promise<void> | undefined {
+    const panel = this.activePanel();
+    if (panel) return panel.viewCommand(action);
+    const view = this.navigation.activeView();
+    return view && this.navigation.viewCommand(view, action);
+  }
+
+  /** For the active graph's title bar: whether its view has hidden nodes to show, and shows them. */
+  private updateContext(): void {
+    const view = this.activePanel()?.view;
+    void setContext(
+      'mlirPassLens.graphHasHidden',
+      view !== undefined && shownHidden(view.graph, view.state).size > 0,
+    );
+    void setContext('mlirPassLens.graphHiddenShown', view?.showsHidden ?? false);
   }
 
   /** A view took another's place: its graph goes on with the new one. */

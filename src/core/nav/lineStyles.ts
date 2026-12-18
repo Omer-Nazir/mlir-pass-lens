@@ -68,6 +68,8 @@ export interface LineStyles {
   useSites: (Span & { role: Role })[];
   /** Lines of traced ops, marked in the scrollbar. */
   traceLines: Set<number>;
+  /** Lines of hidden nodes the view shows: faded, as a trace fades what is off it. */
+  hidden: Set<number>;
   /** Runs of document lines off the trace, faded while the colours are about it. */
   faded: { start: number; end: number }[];
   /** Region argument labels (`← %3`): `argument` is the column of the argument's name. */
@@ -101,6 +103,7 @@ export function lineStyles(
     argumentLabels: [],
     modifiedLabels: new Map(),
     traceLines: new Set(),
+    hidden: new Set(),
     faded: [],
   };
 
@@ -176,6 +179,10 @@ export function lineStyles(
   for (const line of state.focus ? lines.context : []) {
     const at = doc(line);
     if (at !== undefined && !styles.roleLines.has(at)) styles.context.add(at);
+  }
+  for (const line of lines.hiddenLines.keys()) {
+    const at = doc(line);
+    if (at !== undefined) styles.hidden.add(at);
   }
   for (const site of lines.useSites) {
     const at = doc(site.line);

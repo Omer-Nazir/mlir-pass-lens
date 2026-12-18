@@ -6,11 +6,17 @@ import { arrowOf, CHANGE_OUT_ARROW } from './scene';
  * Colours a drawn graph by the selection: the selected node, the nodes it
  * marks, and the selected node's edges; every other node and edge in the
  * editor's colours. The focus is outlined in its own colour throughout.
- * While the colours are about a trace, everything off it is faded.
+ * While the colours are about a trace, everything off it is faded; `hidden`
+ * nodes, and their lines, always are.
  */
-export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind): void {
+export function paint(
+  layer: SVGGElement,
+  hood: Neighbourhood,
+  theme: ThemeKind,
+  hidden: ReadonlySet<string> = new Set(),
+): void {
   const off = (id: string | undefined): boolean =>
-    hood.path !== undefined && !hood.path.has(id ?? '');
+    hidden.has(id ?? '') || (hood.path !== undefined && !hood.path.has(id ?? ''));
   for (const node of layer.querySelectorAll<SVGGElement>('.node')) {
     const id = node.dataset['id'] ?? '';
     node.classList.toggle('faded', off(id));
