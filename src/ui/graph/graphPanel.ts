@@ -12,6 +12,7 @@ import { graphModel } from '../../core/graph/graphModel';
 import { type NodeCode, nodeCode } from '../../core/graph/nodeCode';
 import { quotedNameOps } from '../../core/graph/quotedName';
 import { nodeKey } from '../../core/nav/dataflow';
+import { closedGroupOf } from '../../core/graph/groupShape';
 import { isEmpty, visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
 import type { Navigation, NodeCommand } from '../nav/navigation';
@@ -280,12 +281,18 @@ export class GraphPanel implements vscode.Disposable {
     if (this.ready && !this.guarded) this.send({ type: 'selection', selection: this.selection() });
   }
 
-  /** The view's selection, if the graph draws that node; else the focus. */
+  /**
+   * The view's selection, if the graph draws that node; else the focus. An op
+   * a closed group stands for is selected as the group: it never opens by itself.
+   */
   private selection(): Selection {
     const { graph, state, selection } = this.view;
-    if (selection?.id !== undefined && visibleNodes(graph, state).has(selection.id))
-      return selection;
-    return { id: state.focus && nodeKey(state.focus.node), direct: false };
+    const visible = visibleNodes(graph, state);
+    const shown = (id: string): string => closedGroupOf(graph, state, visible, id) ?? id;
+    if (selection?.id !== undefined && visible.has(selection.id))
+      return { ...selection, id: shown(selection.id) };
+    const focus = state.focus && nodeKey(state.focus.node);
+    return { id: focus === undefined ? undefined : shown(focus), direct: false };
   }
 
   /** The view as a graph, or past the limit only its size: the model itself is costly then. */

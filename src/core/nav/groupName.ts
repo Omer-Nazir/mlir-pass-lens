@@ -1,4 +1,4 @@
-import { label } from '../graph/graphModel';
+import { label } from '../graph/nodeLabel';
 import { BUILT_IN_QUOTED_NAME_OPS, type QuotedNameOps } from '../graph/quotedName';
 import type { SsaGraph } from '../ssa/graph';
 import type { OpGroup } from './groups';

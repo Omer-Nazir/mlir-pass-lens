@@ -22,6 +22,7 @@ const MODEL: GraphModel = {
       traced: false,
       pinned: false,
       grouped: false,
+      group: undefined,
       tags: [],
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],
@@ -45,6 +46,7 @@ const MODEL: GraphModel = {
       section: undefined,
       sections: undefined,
       operandGroups: undefined,
+      group: undefined,
     },
   ],
   edges: [
