@@ -531,7 +531,7 @@ them.
 
 ![The hover on a producer's result: the Reached path and the action links](images/guide/12-hover.png)
 
-### Right-click menu
+### Navigation view right-click menu
 
 Right-click in a view and choose MLIR Pass Lens for the actions on the op or value under
 the cursor. Each entry shows only when it applies.
@@ -573,7 +573,7 @@ Nodes_, _Unhide All_, _Clear Trace_ and _Reveal in Source_, each only when it ap
 After a step to another pass the status bar also says how the focus was found for a few
 seconds ([section 6](#6-step-through-passes)).
 
-### Title bar
+### Navigation view title bar
 
 | Button                              | Does                                                                                                             |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
