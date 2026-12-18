@@ -395,8 +395,8 @@ or neither ([roles](#legend-roles-and-colours)), and how many steps away it is
 ([levels](#legend-levels)).
 
 A new view shows the focus with its direct producers and consumers, one step each way.
-Roles and levels are worked out on the whole dump, not only on what the view shows: an op
-the view reaches another way still gets its role and its full distance from the focus.
+Roles and levels are worked out on the whole dump: an op the view reaches another way
+still gets its role and its full distance from the focus.
 
 A view can also have no focus. It then shows the whole IR with nothing marked, as the
 _Navigation View_ button opens it ([Opening a view](#opening-a-view)), and as a view looks
@@ -471,14 +471,15 @@ producers).
 
 ### Expand and collapse
 
-A view grows and shrinks one op at a time:
+A new view starts with the focus expanded one step each way. From there it grows and
+shrinks one op at a time:
 
 - _Expand Producers_ shows where the op's operands come from: the ops that define them,
   the values it captures into its regions, and with [memory flow](#memory-flow) the ops
   that last modified the memrefs it uses.
 - _Expand Consumers_ shows the users of the result under the cursor, or of all the op's
-  results on the op's name; for an op inside a region, the op its values leave to; and the
-  next users of memrefs it modifies.
+  results elsewhere on its line; for an op inside a region, the op its values leave to;
+  and the next users of memrefs it modifies.
 - _Expand This Operand_, with the cursor on one operand, shows only that operand's
   producer. _Collapse This Operand_ takes it away again.
 - _Collapse Producers_ and _Collapse Consumers_ take that expansion away, with everything
@@ -542,10 +543,13 @@ A probe answers "what feeds this op, and what uses it?" without moving the focus
 node (**Space**, the hover's _Probe_ link, _Probe / Clear Probe_ in the right-click menu,
 or a double-click in the graph) and the colours are about it until you clear it:
 
-- the probed node gets ● in the focus's colours;
-- its direct producers get ▲ and its direct consumers ▼, with no level number;
-- everything else is dull: grey badges, no colour ([roles](#legend-roles-and-colours));
-- the focus keeps a green outline, so you can still find it.
+- the probed node gets the probe badge, or keeps its own if it is the focus
+  ([roles](#legend-roles-and-colours));
+- its direct producers and consumers get their badges with no level
+  ([levels](#legend-levels));
+- everything else is dull ([roles](#legend-roles-and-colours));
+- the focus keeps an outline, so you can still find it
+  ([line decorations](#legend-line-decorations), [node marks](#legend-node-marks)).
 
 The navigation view also marks direct producers and consumers it doesn't show, on lines
 that are on screen while all IR shows.
@@ -592,9 +596,9 @@ everything shares them.
 
 While there is a trace, its ops keep their colours and everything else is dull and faded
 ([line decorations](#legend-line-decorations), [graph nodes](#legend-node-marks)). The
-traced ops are always shown. A trace ends when the focus changes, with _Show Only Focus_,
-_Reset View_ and _Unfocus_, and when a _Levels_ choice, _Show Only Producers and
-Consumers_ or a closed region takes one of its ops away.
+traced ops are shown, unless you hide one. A trace ends when the focus changes, with
+_Show Only Focus_, _Reset View_ and _Unfocus_, and when a _Levels_ choice, _Show Only
+Producers and Consumers_ or a closed region takes one of its ops away.
 
 ![A trace in the navigation view: the breadcrumb hover, faded lines off the trace, and teal marks in the scrollbar](images/guide/14-trace.png)
 
@@ -616,9 +620,10 @@ what is inside it go.
 
 _Show Hidden Nodes_ (right-click, the status bar's action picker, or the eye in the
 graph's title bar) draws the hidden nodes the view would otherwise show, faded, where they
-are; not what lies beyond them. Hover one in the view for `Hidden · Unhide`, or right-click
-it for _Unhide_; in the graph its menu has only _Unhide_. _Hide Hidden Nodes_ puts them
-away again. Showing hidden nodes applies to the view and its graph together, changes no
+are ([line decorations](#legend-line-decorations), [node marks](#legend-node-marks)); not
+what lies beyond them. Hover one in the view for `Hidden · Unhide`, or right-click it for
+_Unhide_; in the graph its menu has only _Unhide_. _Hide Hidden Nodes_ puts them away
+again. Showing hidden nodes applies to the view and its graph together, changes no
 state (so it is no undo step), and is off again after a window reload.
 
 ![Show Hidden Nodes in the navigation view: hidden lines faded, with the Unhide hover](images/guide/17-hidden-nodes.png)
@@ -705,8 +710,7 @@ The navigation view marks the co-focus with a bar beside the badges
 ([line decorations](#legend-line-decorations)) and in the scrollbar
 ([scrollbar lanes](#legend-scrollbar-lanes)); the graph with an outline
 ([node marks](#legend-node-marks)). The colour is the theme colour
-`mlirPassLens.groupMark`, white in dark themes and black in light ones
-([theme colours](#theme-colours)).
+`mlirPassLens.groupMark` ([theme colours](#theme-colours)).
 
 ### Undo and redo
 
@@ -727,23 +731,23 @@ is not kept over a window reload.
 
 ### Reset, unfocus and new views
 
-| Action             | Where                                                                      | What it does                                                                                                                                                                                                                                                                                                                                   |
-| ------------------ | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| _Focus Here_       | **Enter**, right-click, the hover's _Focus_ link, graph menu, middle-click | Makes the value under the cursor the focus (on an op's name, its first result, or the op if it has none), expanded one step each way. On an op the view shows, the view keeps everything it showed. A whole graph stays whole. Elsewhere only the expansions still reached stay. The trace ends; the co-focus stays if the new focus is in it. |
-| _Unfocus_          | right-click (with a focus), the status bar's action picker, graph menu     | Drops the focus, its trace and co-focus. The view keeps showing what it did, with nothing marked.                                                                                                                                                                                                                                              |
-| _Reset View_       | title bar, right-click, the status bar's action picker                     | Back to the focus with one step each way: expansions, the trace, hidden ops, open regions, the whole graph and pins all go. The focus, its co-focus and tags stay. Without a focus it only resets a whole graph, to the overview.                                                                                                              |
-| _Show Only Focus_  | graph empty-space menu (with a focus), the graph's size guard              | Leaves the focus and pinned ops. Expansions, the trace, open regions, the whole graph and the co-focus go. The focus's arrows bring its neighbours back.                                                                                                                                                                                       |
-| _Open in New View_ | **Alt+Enter**, right-click                                                 | Opens another navigation view of the same dump, focused on the value under the cursor, with its own state and history.                                                                                                                                                                                                                         |
+| Action             | Where                                                                                   | What it does                                                                                                                                                                                                                                                                                                                                   |
+| ------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _Focus Here_       | **Enter**, right-click, the hover's _Focus_ link, graph menu, middle-click in the graph | Makes the value under the cursor the focus (on an op's name, its first result, or the op if it has none), expanded one step each way. On an op the view shows, the view keeps everything it showed. A whole graph stays whole. Elsewhere only the expansions still reached stay. The trace ends; the co-focus stays if the new focus is in it. |
+| _Unfocus_          | right-click (with a focus), the status bar's action picker, graph menu                  | Drops the focus, its trace and co-focus. The view keeps showing what it did, with nothing marked.                                                                                                                                                                                                                                              |
+| _Reset View_       | title bar, right-click, the status bar's action picker                                  | Back to the focus with one step each way: expansions, the trace, hidden ops, open regions, the whole graph and pins all go. The focus, its co-focus and tags stay. Without a focus it only resets a whole graph, to the overview.                                                                                                              |
+| _Show Only Focus_  | graph empty-space menu (with a focus), the graph's size guard                           | Leaves the focus and pinned ops. Expansions, the trace, open regions, the whole graph and the co-focus go. The focus's arrows bring its neighbours back.                                                                                                                                                                                       |
+| _Open in New View_ | **Alt+Enter**, right-click                                                              | Opens another navigation view of the same dump, focused on the value under the cursor, with its own state and history.                                                                                                                                                                                                                         |
 
 ### Narrowing a graph
 
-These two are in the graph only, and need a focus. Each is one undo step, and the
-navigation view follows.
+These two are in the graph only. Each is one undo step, and the navigation view follows.
 
 _Show Only Producers and Consumers_ (the filter button in the graph's title bar, or its
-empty-space menu) keeps the focus, the producers, consumers and loop ops shown now, the
-co-focus and pinned ops. Related and plain ops go, and the whole graph is whole no more.
-Use it to narrow a graph that opened whole down to what matters for the focus.
+empty-space menu) needs a focus. It keeps the focus, the producers, consumers and loop
+ops shown now, the co-focus and pinned ops. Related and plain ops go, and the whole graph
+is whole no more. Use it to narrow a graph that opened whole down to what matters for the
+focus.
 
 - What is kept hangs from the focus as if you had expanded it from there, so the badges
   and arrows work as usual. Your own expansions that show only kept ops stay.
@@ -767,22 +771,22 @@ shows marked and the rest folded away or dimmed. What its marks mean is in
 
 ![A navigation view: the focus, producers and consumers at two levels, a loop op, related lines, a region bar, a captured use, a closed gap and the scrollbar marks](images/guide/10-navigation-view.png)
 
-| Sample                                 | Meaning                                                                                                                                                                                                                                                     |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Coloured line background               | The line shows an op or argument with a role: green focus, blue producer, orange consumer, purple loop op, grey related, shaded by [level](#legend-levels). Plain and dull ops have none.                                                                   |
-| Badge column                           | One slot before every line, as wide as the widest badge, so the badges and the IR after them line up. An op's badge is on its first line, bold, in its role's colour ([roles](#legend-roles-and-colours), [badges](#legend-expanded-and-chain-end-badges)). |
-| Pointer on a badge                     | The badge is clickable: a click expands that way, or collapses it when it is expanded. A loop op's badge works both ways. A chain's end, and a node the view doesn't show, can't be clicked.                                                                |
-| Badge on an argument line              | A line that declares block arguments (a signature, a block label) carries the badge of its argument nearest the focus.                                                                                                                                      |
-| ●                                      | The [probed](#probe) node.                                                                                                                                                                                                                                  |
-| Grey badge, no background              | A dull node: outside what the colours are about (a probe, a trace or a co-focus).                                                                                                                                                                           |
-| 1px green outline                      | The focus, while another node is probed.                                                                                                                                                                                                                    |
-| Grey `▲1 %arg` before arguments        | Argument tips: each marked block argument's badge and name, in source order, after the symbol they belong to (`@f` in `func.func @f(...)`) or at the start of a block label.                                                                                |
-| 2px bar on the left                    | Region bar: the body lines of a shown region op, in that op's colour (the innermost op's, when they nest); grey when the op is dull.                                                                                                                        |
-| `↳` and an underlined name             | A captured use ([regions](#regions)): `↳` in the indentation, in the colour of the region op that captures the value, and the value's name underlined.                                                                                                      |
-| 2px white or black bar after the badge | The [co-focus](#co-focus): on every line of each of its ops, their regions included.                                                                                                                                                                        |
-| Text at 55% opacity                    | Context lines: the headers, block labels and closing braces of the ops around what is shown. Only while the view has a focus and no trace.                                                                                                                  |
-| Text at 45% opacity                    | Lines off a [trace](#trace-to-focus) while there is one; otherwise the hidden nodes _Show Hidden Nodes_ draws ([hide](#hide-and-unhide)).                                                                                                                   |
-| Brief white or black flash             | The lines an expansion just brought into view or reached. It holds for a quarter of a second, then fades over half a second.                                                                                                                                |
+| Sample                                 | Meaning                                                                                                                                                                                                                                                                                        |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coloured line background               | The line shows an op or argument with a role, in the role's colour ([roles](#legend-roles-and-colours)) shaded by [level](#legend-levels). Plain and dull ops have none.                                                                                                                       |
+| Badge column                           | One slot before every line, as wide as the widest badge, so the badges and the IR after them line up. An op's badge is on its first line, bold, in its role's colour ([roles](#legend-roles-and-colours), [badges](#legend-expanded-and-chain-end-badges)).                                    |
+| Pointer on a badge                     | The badge is clickable: a click expands that way, or collapses it when it is expanded. A loop op's badge works both ways. A chain's end, an argument's badge, and a node the view doesn't show can't be clicked.                                                                               |
+| Badge on an argument line              | A line that declares block arguments carries the badge of its argument nearest the focus. When the line is the first line of a shown op (`func.func @f(%a: f32)`, `scf.for … iter_args(%acc = %init)`), it carries the op's badge instead, and the arguments' badges are in the argument tips. |
+| ●                                      | The [probed](#probe) node.                                                                                                                                                                                                                                                                     |
+| Grey badge, no background              | A dull node: outside what the colours are about (a probe, a trace or a co-focus).                                                                                                                                                                                                              |
+| 1px green outline                      | The focus, while another node is probed.                                                                                                                                                                                                                                                       |
+| Grey `▲1 %arg` before arguments        | Argument tips: each marked block argument's badge and name, in source order, after the symbol they belong to (`@f` in `func.func @f(...)`) or at the start of a block label.                                                                                                                   |
+| 2px bar on the left                    | Region bar: the body lines of a shown region op, in that op's colour (the innermost op's, when they nest); grey when the op is dull.                                                                                                                                                           |
+| `↳` and an underlined name             | A captured use ([regions](#regions)): `↳` in the indentation, in the colour of the region op that captures the value, and the value's name underlined.                                                                                                                                         |
+| 2px white or black bar after the badge | The [co-focus](#co-focus): on every line of each of its ops, their regions included.                                                                                                                                                                                                           |
+| Text at 55% opacity                    | Context lines: the headers, block labels and closing braces of the ops around what is shown. Only while the view has a focus and no trace.                                                                                                                                                     |
+| Text at 45% opacity                    | Lines off a [trace](#trace-to-focus) while there is one; otherwise the hidden nodes _Show Hidden Nodes_ draws ([hide](#hide-and-unhide)).                                                                                                                                                      |
+| Brief white or black flash             | The lines an expansion just brought into view or reached. It holds for a quarter of a second, then fades over half a second.                                                                                                                                                                   |
 
 ### Legend: inline text
 
@@ -823,14 +827,16 @@ list, or another editor in the MLIR language):
 - In a view, _Open in New View_ (**Alt+Enter**) opens another view on the value under the
   cursor ([new views](#reset-unfocus-and-new-views)).
 
-In a file of several dumps, the view holds only the dump around the cursor, from its
-header to the next. A view opens with all IR shown: _Collapse IR_ folds what it doesn't
-show ([gaps](#gaps-and-locations)).
+A view with a focus starts with the focus's direct producers and consumers shown, one step
+each way ([focus](#focus)). In a file of several dumps, the view holds only the dump
+around the cursor, from its header to the next. A view opens with all IR shown:
+_Collapse IR_ folds what it doesn't show ([gaps](#gaps-and-locations)).
 
 The tab is named after the focus and the pass:
 `%17 · iree-dispatch-creation-form-dispatch-regions.mlir`, or `Navigation · …` without a
-focus. The pass is the dump's pass argument, or the file name for a plain file. The document's first line is `// Navigation view`, then the whole dump.
-It is read-only; only the folds and decorations change.
+focus. The pass is the dump's pass argument, or the file name for a plain file. The
+document's first line is `// Navigation view`, then the whole dump. It is read-only; only
+the folds and decorations change.
 
 Open views come back after a window reload with their state: focus, expansions, hidden,
 pinned and tagged ops, open regions, the trace, and whether the IR was collapsed. A probe,
@@ -889,9 +895,9 @@ The steps of a `Reached:` path, such as `Reached: %5 ← %4 ← here`, start at 
 | `⋯ same location ⋯` | Shown because it is in the [co-focus](#co-focus).                                                                |
 | `⋯ trace ⋯`         | Shown because it is on the [trace](#trace-to-focus).                                                             |
 
-The focus itself has no `Reached:` line. Block arguments without an `ins` or `outs`
-binding (a function's arguments, `iter_args`) have no hover: use the right-click menu on
-them.
+The focus itself has no `Reached:` line. A block argument the view shows without an `ins`
+or `outs` binding (a function's arguments, `iter_args`) has no hover: use the right-click
+menu on it.
 
 ![The hover on a producer's result: the Reached path and the action links](images/guide/12-hover.png)
 
@@ -955,16 +961,16 @@ seconds ([section 6](#6-step-through-passes)).
 These work while a navigation view has the keyboard. All keys are listed in
 [Keys](#keys).
 
-| Key                                              | Action                                                                                               |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| **Alt+Up** / **Alt+Down**                        | _Expand Producers_ / _Expand Consumers_ of the op at the cursor (on an operand, only it).            |
-| **Alt+Shift+Up** / **Alt+Shift+Down**            | _Collapse Producers_ / _Collapse Consumers_.                                                         |
-| **Enter**                                        | _Focus Here_.                                                                                        |
-| **Space**                                        | _Probe_ the op at the cursor, or clear the probe.                                                    |
-| **Alt+Enter**                                    | _Open in New View_ (not while the find widget is open).                                              |
-| **F12**, **Ctrl+click** (**Cmd+click** on macOS) | Go to the definition in the view. A hidden definition is expanded into view first, as one undo step. |
-| **Ctrl+Z** (**Cmd+Z**)                           | _Undo_.                                                                                              |
-| **Ctrl+Y**, **Ctrl+Shift+Z** (**Cmd+Shift+Z**)   | _Redo_.                                                                                              |
+| Key                                              | Action                                                                                                               |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| **Alt+Up** / **Alt+Down**                        | _Expand Producers_ / _Expand Consumers_ of the op at the cursor. **Alt+Up** on an operand expands only that operand. |
+| **Alt+Shift+Up** / **Alt+Shift+Down**            | _Collapse Producers_ / _Collapse Consumers_.                                                                         |
+| **Enter**                                        | _Focus Here_.                                                                                                        |
+| **Space**                                        | _Probe_ the op at the cursor, or clear the probe.                                                                    |
+| **Alt+Enter**                                    | _Open in New View_ (not while the find widget is open).                                                              |
+| **F12**, **Ctrl+click** (**Cmd+click** on macOS) | Go to the definition in the view. A hidden definition is expanded into view first, as one undo step.                 |
+| **Ctrl+Z** (**Cmd+Z**)                           | _Undo_.                                                                                                              |
+| **Ctrl+Y**, **Ctrl+Shift+Z** (**Cmd+Shift+Z**)   | _Redo_.                                                                                                              |
 
 ### Navigation view messages
 
