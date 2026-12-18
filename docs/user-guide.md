@@ -397,17 +397,220 @@ Focus_.
 
 ### Legend: line decorations
 
-<!-- 4 decorations: owner guide-b -->
+A navigation view is a read-only editor tab holding the whole dump, with the ops the view
+shows marked and the rest folded away or dimmed. What its marks mean is in
+[section 3](#3-concepts); this section says how the view draws them and how to use it.
+
+![A navigation view: the focus, producers and consumers at two levels, a loop op, related lines, a region bar, a captured use, a closed gap and the scrollbar marks](images/guide/10-navigation-view.png)
+
+| Sample                                 | Meaning                                                                                                                                                                                                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coloured line background               | The line shows an op or argument with a role: green focus, blue producer, orange consumer, purple loop op, grey related, shaded by [level](#legend-levels). Plain and dull ops have none.                                                                   |
+| Badge column                           | One slot before every line, as wide as the widest badge, so the badges and the IR after them line up. An op's badge is on its first line, bold, in its role's colour ([roles](#legend-roles-and-colours), [badges](#legend-expanded-and-chain-end-badges)). |
+| Pointer on a badge                     | The badge is clickable: a click expands that way, or collapses it when it is expanded. A loop op's badge works both ways. A chain's end, and a node the view doesn't show, can't be clicked.                                                                |
+| Badge on an argument line              | A line that declares block arguments (a signature, a block label) carries the badge of its argument nearest the focus.                                                                                                                                      |
+| ●                                      | The [probed](#probe) node.                                                                                                                                                                                                                                  |
+| Grey badge, no background              | A dull node: outside what the colours are about (a probe, a trace or a co-focus).                                                                                                                                                                           |
+| 1px green outline                      | The focus, while another node is probed.                                                                                                                                                                                                                    |
+| Grey `▲1 %arg` before arguments        | Argument tips: each marked block argument's badge and name, in source order, after the symbol they belong to (`@f` in `func.func @f(...)`) or at the start of a block label.                                                                                |
+| 2px bar on the left                    | Region bar: the body lines of a shown region op, in that op's colour (the innermost op's, when they nest); grey when the op is dull.                                                                                                                        |
+| `↳` and an underlined name             | A captured use ([regions](#regions)): `↳` in the indentation, in the colour of the region op that captures the value, and the value's name underlined.                                                                                                      |
+| 2px white or black bar after the badge | The [co-focus](#co-focus): on every line of each of its ops, their regions included.                                                                                                                                                                        |
+| Text at 55% opacity                    | Context lines: the headers, block labels and closing braces of the ops around what is shown. Only while the view has a focus and no trace.                                                                                                                  |
+| Text at 45% opacity                    | Lines off a [trace](#trace-to-focus) while there is one; otherwise the hidden nodes _Show Hidden Nodes_ draws ([hide](#hide-and-unhide)).                                                                                                                   |
+| Brief white or black flash             | The lines an expansion just brought into view or reached. It holds for a quarter of a second, then fades over half a second.                                                                                                                                |
 
 ### Legend: inline text
 
-<!-- 4 inline: owner guide-b -->
+| Sample                  | Meaning                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `%in: f32 ← %3`         | An inlay hint after a region argument that stands for an `ins(…)` operand: here `%3`. **Ctrl+click** it (**Cmd+click** on macOS) to go to `%3`, which shows it if it is hidden. Arguments whose binding is written out in the text (`iter_args(%acc = %init)`) get none.                                                                             |
+| `%out: f32 ← %4 (out)`  | The same for an `outs(…)` operand.                                                                                                                                                                                                                                                                                                                   |
+| `← %m as %s at line 12` | At the end of an op's line, in tan: the op uses memref `%m`, which the op at line 12 last modified under another name, `%s` ([memory flow](#memory-flow)). Up to three are named, then `and N more`. A change in a loop's iteration before gets none. The colour is the theme colour `mlirPassLens.modifiedLabel` ([theme colours](#theme-colours)). |
+| `⋯ 42 lines`            | After a line that has a folded gap under it: how many lines the gap holds ([gaps](#gaps-and-locations)).                                                                                                                                                                                                                                             |
+
+![A memory label at the end of a line, and argument inlay hints](images/guide/15-memory-label.png)
 
 ### Legend: scrollbar lanes
 
-<!-- 4 scrollbar: owner guide-b -->
+The scrollbar shows where the marked ops are in the dump.
 
-<!-- section 4 rest: owner guide-b -->
+| Lane   | Mark                                                                                                                                                                                    |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Centre | The focus, producers, consumers and loop ops, in their role colours ([roles](#legend-roles-and-colours)). Related ops have none. While a node is probed, the focus is marked green too. |
+| Left   | The ops of a [trace](#trace-to-focus), teal: the theme colour `mlirPassLens.traceOutline` ([theme colours](#theme-colours)).                                                            |
+| Right  | The ops of the [co-focus](#co-focus), white or black: the theme colour `mlirPassLens.groupMark`.                                                                                        |
+
+### Opening a view
+
+Open a navigation view from any MLIR editor (a `.mlir` file, a dump opened from the pass
+list, or another editor in the MLIR language):
+
+- _Navigate Value_ (**Ctrl+Alt+N**, **Cmd+Alt+N** on macOS, or right-click → MLIR Pass
+  Lens → _Navigate Value_) opens a view focused on the value under the cursor, else the op
+  on the cursor's line ([focus](#focus)). It opens in a new tab, in the same editor group,
+  or beside it with `mlirPassLens.navigation.openBeside` on ([settings](#settings)).
+- _Navigation View_ in the editor title bar opens a view of the dump at the cursor with no
+  focus. It takes the raw editor's place (unless that has unsaved changes), with the cursor
+  where it was.
+- _Open in Graph_ (right-click) opens a view focused at the cursor and its graph together;
+  _View as Graph_ in the title bar opens a view with no focus and its graph
+  ([section 5](#5-graph-view)).
+- In a view, _Open in New View_ (**Alt+Enter**) opens another view on the value under the
+  cursor ([new views](#reset-unfocus-and-new-views)).
+
+In a file of several dumps, the view holds only the dump around the cursor, from its
+header to the next. A view opens with all IR shown: _Collapse IR_ folds what it doesn't
+show ([gaps](#gaps-and-locations)).
+
+The tab is named after the focus and the pass, `%17 · iree-dispatch-creation-form-dispatch-regions.mlir`
+(`Navigation · …` without a focus); the pass is the dump's pass argument, or the file name
+for a plain file. The document's first line is `// Navigation view`, then the whole dump.
+It is read-only; only the folds and decorations change.
+
+Open views come back after a window reload with their state: focus, expansions, hidden,
+pinned and tagged ops, open regions, the trace, and whether the IR was collapsed. A probe,
+_Show Hidden Nodes_ and the undo history don't. A view whose dump is no longer loaded
+shows `// This navigation view is closed, or its dump is no longer loaded.`
+
+A view on a file you edit follows the edits and keeps its state. If an edit removes the
+focus, the view keeps its last good state, stops following the file and says so
+([messages](#navigation-view-messages)).
+
+### Gaps and locations
+
+With _Collapse IR_ (title bar, right-click, or the status bar's action picker), every run
+of lines the view doesn't show folds under the line above it, which ends in `⋯ N lines`
+([inline text](#legend-inline-text)). A run at the top of the dump folds under the first
+line, `// Navigation view`. A shown region op whose body hides something and shows nothing
+else folds its whole body as one gap. Unfold a gap by hand to read it: it stays open until
+the next _Collapse IR_. _Show All IR_ unfolds every gap. In the title bar, _Collapse IR_
+shows only while the view has a focus.
+
+_Hide Locations_ (title bar or right-click, when the dump has locations) hides every
+`loc(...)`, which then takes no width, and folds the `#loc` alias lines. Only the display
+changes: copy and search still see the text, and passes are still matched by location. An
+op's hover then shows its location ([hovers](#hovers)). It sets
+`mlirPassLens.navigation.hideLocations` ([settings](#settings)), so every navigation view
+follows it; _Show Locations_ turns it off.
+
+### Hovers
+
+Hover a name in a view for what applies to it. The links act on the hovered node.
+
+| Where you hover                            | What the hover shows                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A result name of a shown op                | `Reached:` how the view reached it from the focus, as a path of steps (below), then the lines below, then the action links.                                                                                                                                                                                                                                                                                  |
+| … on a loop op                             | `↻ On a loop through the focus: producer at level 2, consumer at level 1`                                                                                                                                                                                                                                                                                                                                    |
+| … on an op with memory flow                | `Memory: reads %m written by %x; writes %m read by %y`, up to three of each, then `and N more`.                                                                                                                                                                                                                                                                                                              |
+| … with locations hidden                    | `Location: …`, cut at 400 characters.                                                                                                                                                                                                                                                                                                                                                                        |
+| … the action links                         | `▲ Expand` or `▲ Collapse`, `▼ Expand` or `▼ Collapse` (whichever applies), `Focus` · `Trace` · `Hide` (`Graph` instead of `Trace` without a focus), `Probe` or `Clear Probe`, and `Open region (N ops)` or `Close region` on a region op. On the focus: the expand links, `Graph`, `Probe`, the region link, then `▲ Levels: 1 · 3 · 5 · All · Custom…` and `▼ Levels: …` ([levels](#expand-and-collapse)). |
+| … on a traced op                           | Under a rule: `Trace: %a ◀ %b ▶ %c` with `(+N more ops on other paths)`, then `Next Connection` and `Clear Trace` ([trace](#trace-to-focus)).                                                                                                                                                                                                                                                                |
+| An operand (a use)                         | `%x: type`, `Produced by op` (or `a block argument`), with `(hidden)` when the view doesn't show the producer; on a memref `Last modified by op as %s at line N` (`, in the iteration before` for a change a loop's previous iteration made); and `Expand This Operand` when it applies.                                                                                                                     |
+| A region argument bound to `ins` or `outs` | `Stands for %3` (`(out)` for `outs`), the operand's type and producer as above, and `Go to Definition`.                                                                                                                                                                                                                                                                                                      |
+| A value the view doesn't show              | Its location when locations are hidden, then `Focus` · `Trace` (or `Graph` without a focus) · `Probe`.                                                                                                                                                                                                                                                                                                       |
+| A captured use (`↳`)                       | `%v is captured by op` and `Go to owner`, which scrolls to the capturing op.                                                                                                                                                                                                                                                                                                                                 |
+| An op's name                               | On a region op the view shows, `Open region (N ops)` or `Close region`; on an op without results, its location when locations are hidden.                                                                                                                                                                                                                                                                    |
+| A hidden node drawn by _Show Hidden Nodes_ | `Hidden · Unhide`, and nothing else.                                                                                                                                                                                                                                                                                                                                                                         |
+
+The steps of a `Reached:` path, such as `Reached: %5 ← %4 ← here`, start at the focus:
+
+| Step                | Meaning                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `←`                 | To a producer.                                                                                                   |
+| `→`                 | To a consumer.                                                                                                   |
+| `⊞`                 | Into the body of an opened region.                                                                               |
+| `⋯ not connected ⋯` | Shown from another starting point (an earlier focus, or the whole graph), with no data-flow path from the focus. |
+| `⋯ pinned ⋯`        | Shown because it is [pinned](#pin).                                                                              |
+| `⋯ same location ⋯` | Shown because it is in the [co-focus](#co-focus).                                                                |
+| `⋯ trace ⋯`         | Shown because it is on the [trace](#trace-to-focus).                                                             |
+
+The focus itself has no `Reached:` line. Block arguments without an `ins` or `outs`
+binding (a function's arguments, `iter_args`) have no hover: use the right-click menu on
+them.
+
+![The hover on a producer's result: the Reached path and the action links](images/guide/12-hover.png)
+
+### Right-click menu
+
+Right-click in a view and choose MLIR Pass Lens for the actions on the op or value under
+the cursor. Each entry shows only when it applies.
+
+| Entry                                                               | Shows                                                                                  |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| _Expand Producers_, _Expand This Operand_, _Expand Consumers_       | When it would show more. _Expand This Operand_ needs the cursor on an operand.         |
+| _Open Region_                                                       | On a shown region op with a body that is closed.                                       |
+| _Collapse Producers_, _Collapse This Operand_, _Collapse Consumers_ | When there is an expansion to take away.                                               |
+| _Close Region_                                                      | On an open region op.                                                                  |
+| _Focus Here_                                                        | On any node but the focus.                                                             |
+| _Unfocus_                                                           | When the view has a focus.                                                             |
+| _Probe / Clear Probe_                                               | On any op or value.                                                                    |
+| _Open in Graph_                                                     | On any op or value: focuses it and opens the graph.                                    |
+| _Hide_ / _Unhide_                                                   | _Hide_ on any node but the focus; _Unhide_ on a hidden node _Show Hidden Nodes_ draws. |
+| _Open in New View_, _Reset View_                                    | Always.                                                                                |
+| _Trace to Focus_                                                    | On any node but the focus.                                                             |
+| _Next Connection_                                                   | When a common-source or meeting-point trace has another candidate.                     |
+| _Clear Trace_                                                       | While there is a trace.                                                                |
+| _Collapse IR_ / _Show All IR_                                       | Always, whichever applies.                                                             |
+| _Hide Locations_ / _Show Locations_                                 | When the dump has locations.                                                           |
+| _Show Hidden Nodes_ / _Hide Hidden Nodes_, _Unhide All_             | When the view has hidden nodes it could show.                                          |
+| _Undo_, _Redo_                                                      | Always.                                                                                |
+| _Reveal in Source_                                                  | Always: opens the dump or file the view was made from, at the cursor's line.           |
+
+In other MLIR editors the menu has _Navigate Value_ and _Open in Graph_, and _Open as Dump
+File_ on a file on disk with dump headers that isn't loaded yet ([section 1](#1-open-a-dump)).
+
+![The MLIR Pass Lens submenu in a navigation view](images/guide/18-context-menu.png)
+
+### Status bar
+
+While a view with a focus is active, the status bar shows `◆` and the focus's op name,
+such as `◆ linalg.matmul` (for a block argument, the op that owns its region). Click it for
+the _Navigation View_ picker: _Undo_, _Redo_, _Unfocus_, _Reset View_, _Collapse IR_ or
+_Show All IR_, _Hide Locations_ or _Show Locations_, _Show Hidden Nodes_ or _Hide Hidden
+Nodes_, _Unhide All_, _Clear Trace_ and _Reveal in Source_, each only when it applies.
+
+After a step to another pass the status bar also says how the focus was found for a few
+seconds ([section 6](#6-step-through-passes)).
+
+### Title bar
+
+| Button                              | Does                                                                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| ← _Previous Pass_, → _Next Pass_    | Opens the view on the neighbouring pass ([section 6](#6-step-through-passes)).                                   |
+| _View as Graph_                     | Opens the view's graph beside it ([section 5](#5-graph-view)).                                                   |
+| _Raw Dump_                          | Puts the dump the view was made from in the view's place, at the same line.                                      |
+| _Collapse IR_ / _Show All IR_       | Folds what the view doesn't show, or unfolds it ([gaps](#gaps-and-locations)). _Collapse IR_ needs a focus here. |
+| _Hide Locations_ / _Show Locations_ | When the dump has locations ([gaps](#gaps-and-locations)).                                                       |
+| _Reset View_                        | [Reset](#reset-unfocus-and-new-views).                                                                           |
+| _Clear Trace_                       | While there is a [trace](#trace-to-focus).                                                                       |
+| `…` menu                            | _Undo_, _Redo_, _Reveal in Source_.                                                                              |
+
+### Navigation view keys
+
+These work while a navigation view has the keyboard. All keys are listed in
+[Keys](#keys).
+
+| Key                                              | Action                                                                                               |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| **Alt+Up** / **Alt+Down**                        | _Expand Producers_ / _Expand Consumers_ of the op at the cursor (on an operand, only it).            |
+| **Alt+Shift+Up** / **Alt+Shift+Down**            | _Collapse Producers_ / _Collapse Consumers_.                                                         |
+| **Enter**                                        | _Focus Here_.                                                                                        |
+| **Space**                                        | _Probe_ the op at the cursor, or clear the probe.                                                    |
+| **Alt+Enter**                                    | _Open in New View_ (not while the find widget is open).                                              |
+| **F12**, **Ctrl+click** (**Cmd+click** on macOS) | Go to the definition in the view. A hidden definition is expanded into view first, as one undo step. |
+| **Ctrl+Z** (**Cmd+Z**)                           | _Undo_.                                                                                              |
+| **Ctrl+Y**, **Ctrl+Shift+Z** (**Cmd+Shift+Z**)   | _Redo_.                                                                                              |
+
+### Navigation view messages
+
+| Message                                                                                      | When                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| _Put the cursor on an SSA value or an op line first._                                        | _Navigate Value_ with the cursor on no value and no op.                                                                                                             |
+| _Put the cursor on an SSA value or an op first._                                             | _Open in Graph_ in a view with the cursor on no value and no op.                                                                                                    |
+| _The focus of a navigation view no longer exists in its source._ (_Close_, _Pick new focus_) | An edit to the view's file removed the focus. _Close_ closes the view; _Pick new focus_ opens the file and says _Put the cursor on a value and run Navigate Value._ |
+| _No connection to the focus._                                                                | _Trace to Focus_ found no path, common source or meeting point.                                                                                                     |
+| _Navigation view update failed: …_                                                           | A change to the view failed; the view keeps working.                                                                                                                |
 
 ## 5. Graph view
 
