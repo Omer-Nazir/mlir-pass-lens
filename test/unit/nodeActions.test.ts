@@ -16,6 +16,7 @@ const NODE: GraphNode = {
   loopLevels: undefined,
   traced: false,
   pinned: false,
+  hidden: false,
   grouped: false,
   tags: [],
   summary: '',
@@ -112,6 +113,32 @@ describe('node actions', () => {
       'Unpin All',
       'Center on Graph',
     ]);
+  });
+
+  it('offers only Unhide on a hidden node the view shows', () => {
+    expect(menuEntries({ ...NODE, hidden: true, pinned: true }, true)).toEqual([
+      { kind: 'action', label: 'Unhide', message: { type: 'act', id: 'op:4', action: 'unhide' } },
+    ]);
+  });
+
+  it('offers to show hidden nodes, put them away and unhide them all, when the view has some', () => {
+    const on = (shown: boolean, count: number) =>
+      viewEntries([NODE], undefined, { shown, count }).map((e) => e.label);
+    expect(on(false, 0)).toEqual(['Show Whole Graph', 'Center on Graph']);
+    expect(on(false, 2)).toEqual([
+      'Show Whole Graph',
+      'Show Hidden Nodes',
+      'Unhide All',
+      'Center on Graph',
+    ]);
+    expect(on(true, 2)).toEqual([
+      'Show Whole Graph',
+      'Hide Hidden Nodes',
+      'Unhide All',
+      'Center on Graph',
+    ]);
+    // Shown, it can always be put away again.
+    expect(on(true, 0)).toEqual(['Show Whole Graph', 'Hide Hidden Nodes', 'Center on Graph']);
   });
 
   it('centers without a message to the view', () => {

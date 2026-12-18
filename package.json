@@ -322,6 +322,26 @@
         "category": "MLIR Pass Lens"
       },
       {
+        "command": "mlirPassLens.unhide",
+        "title": "Unhide",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.unhideAll",
+        "title": "Unhide All",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.showHiddenNodes",
+        "title": "Show Hidden Nodes",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.hideHiddenNodes",
+        "title": "Hide Hidden Nodes",
+        "category": "MLIR Pass Lens"
+      },
+      {
         "command": "mlirPassLens.toggleSelect",
         "title": "Probe / Clear Probe",
         "category": "MLIR Pass Lens"
@@ -628,6 +648,22 @@
         {
           "command": "mlirPassLens.hide",
           "when": "resourceScheme == mlir-pass-lens-nav"
+        },
+        {
+          "command": "mlirPassLens.unhide",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.hidden"
+        },
+        {
+          "command": "mlirPassLens.unhideAll",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasHidden"
+        },
+        {
+          "command": "mlirPassLens.showHiddenNodes",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasHidden && !mlirPassLens.hiddenShown"
+        },
+        {
+          "command": "mlirPassLens.hideHiddenNodes",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hiddenShown"
         },
         {
           "command": "mlirPassLens.toggleSelect",
@@ -1087,7 +1123,12 @@
         },
         {
           "command": "mlirPassLens.hide",
-          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.notFocus && !mlirPassLens.cursor.hidden",
+          "group": "3_focus@4"
+        },
+        {
+          "command": "mlirPassLens.unhide",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.cursor.hidden",
           "group": "3_focus@4"
         },
         {
@@ -1119,6 +1160,21 @@
           "command": "mlirPassLens.showLocations",
           "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasLocations && mlirPassLens.locationsHidden",
           "group": "5_view@1.5"
+        },
+        {
+          "command": "mlirPassLens.showHiddenNodes",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasHidden && !mlirPassLens.hiddenShown",
+          "group": "5_view@1.7"
+        },
+        {
+          "command": "mlirPassLens.hideHiddenNodes",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.hiddenShown",
+          "group": "5_view@1.7"
+        },
+        {
+          "command": "mlirPassLens.unhideAll",
+          "when": "resourceScheme == mlir-pass-lens-nav && mlirPassLens.viewHasHidden",
+          "group": "5_view@1.8"
         },
         {
           "command": "mlirPassLens.undo",

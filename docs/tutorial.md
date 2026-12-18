@@ -112,7 +112,9 @@ Hover a result name for its actions. Here, on the producer `%16`: the first
 line says how it reaches the focus, then ▲ / ▼ _Expand_ (or _Collapse_),
 _Focus_, _Trace_ (every op on the paths between it and the focus; the rest
 fades until _Clear Trace_), _Hide_ (fold it away until an expansion reaches
-it again) and _Probe_. On the focus, the hover opens the graph and shows
+it again) and _Probe_. To see what you hid, right-click and choose _Show
+Hidden Nodes_: hidden ops show faded where they were, in the view and its
+graph, and their hover, or their menu in the graph, has _Unhide_. On the focus, the hover opens the graph and shows
 producers or consumers up to a level: 1, 3, 5, All or a number you enter;
 farther ones collapse, and ops that are neither go (except with All).
 

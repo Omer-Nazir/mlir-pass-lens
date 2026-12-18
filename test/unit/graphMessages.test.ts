@@ -21,6 +21,7 @@ const MODEL: GraphModel = {
       loopLevels: undefined,
       traced: false,
       pinned: false,
+      hidden: false,
       grouped: false,
       tags: [],
       summary: '%0 = arith.negf %a : f32',
@@ -35,6 +36,7 @@ const MODEL: GraphModel = {
       argumentGroup: undefined,
     },
   ],
+  hidden: { shown: false, count: 0 },
   boxes: [
     {
       id: 'op:0',
@@ -92,6 +94,16 @@ describe('graph messages', () => {
     expect(show(tagged)?.type).toBe('show');
     expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], tags: undefined }] })).toBeUndefined();
     expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], tags: ['a', 2] }] })).toBeUndefined();
+  });
+
+  it('drops a model without what it says about hidden nodes', () => {
+    const show = (model: unknown) => parseToWebview({ type: 'show', model, selection: SELECTION });
+    const hiddenNode = { ...MODEL, nodes: [{ ...MODEL.nodes[0]!, hidden: true }] };
+    expect(show({ ...hiddenNode, hidden: { shown: true, count: 1 } })?.type).toBe('show');
+    expect(show({ ...MODEL, nodes: [{ ...MODEL.nodes[0], hidden: undefined }] })).toBeUndefined();
+    expect(show({ ...MODEL, hidden: undefined })).toBeUndefined();
+    expect(show({ ...MODEL, hidden: { shown: true, count: -1 } })).toBeUndefined();
+    expect(show({ ...MODEL, hidden: { shown: 'yes', count: 1 } })).toBeUndefined();
   });
 
   it('accepts the ins and outs of an op and of an argument, and nothing malformed', () => {
@@ -186,6 +198,9 @@ describe('graph messages', () => {
     expect(parseFromWebview(unfocus)).toEqual(unfocus);
     for (const action of [
       'showOnlyFocus',
+      'showHiddenNodes',
+      'hideHiddenNodes',
+      'unhideAll',
       'collapseRegions',
       'collapseAllRegions',
       'expandRegions',
@@ -195,6 +210,7 @@ describe('graph messages', () => {
       expect(parseFromWebview(message)).toEqual(message);
     }
     for (const action of [
+      'unhide',
       'collapseSubRegions',
       'collapseAllSubRegions',
       'expandSubRegions',

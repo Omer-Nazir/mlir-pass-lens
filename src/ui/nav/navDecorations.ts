@@ -155,6 +155,11 @@ export class NavDecorations implements vscode.Disposable {
     isWholeLine: true,
     opacity: '0.45',
   });
+  /** Hidden nodes, while the view shows them: as faded as the text off a trace. */
+  private readonly hiddenNode = vscode.window.createTextEditorDecorationType({
+    isWholeLine: true,
+    opacity: '0.45',
+  });
   /** `← %m as %s at line 3` after an op using a memref last modified under another name. */
   private readonly modified = vscode.window.createTextEditorDecorationType({});
   /** The `⋯ 42 lines` summary after the line a gap folds under. */
@@ -295,6 +300,11 @@ export class NavDecorations implements vscode.Disposable {
       this.faded,
       styles.faded.map((run) => new vscode.Range(run.start, 0, run.end, 0)),
     );
+    // Off a trace they are faded already.
+    editor.setDecorations(
+      this.hiddenNode,
+      (styles.faded.length > 0 ? [] : [...styles.hidden]).map(whole),
+    );
     editor.setDecorations(this.outlined, [...styles.outlined].map(whole));
     editor.setDecorations(this.group, [...styles.group].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
@@ -348,6 +358,7 @@ export class NavDecorations implements vscode.Disposable {
       this.useSiteName,
       this.context,
       this.faded,
+      this.hiddenNode,
       this.modified,
       this.gapSummary,
       this.hidden,

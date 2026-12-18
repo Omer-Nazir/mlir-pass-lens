@@ -20,6 +20,8 @@ interface UseSite {
 export interface ViewLines {
   /** Lines that show a visible node, with the node. */
   nodeLines: Map<number, Node>;
+  /** Lines that show a hidden node, shown faded while the view shows hidden nodes. */
+  hiddenLines: Map<number, Node>;
   /** Visible block arguments: several can share a line, of which `nodeLines` keeps one. */
   arguments: Node[];
   /** Structure lines of enclosing ops and blocks: no role, dimmed. */
@@ -35,10 +37,15 @@ export interface ViewLines {
   foldedBodies: Set<number>;
 }
 
-/** Works out which source lines a view shows and why. */
-export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
+/** Works out which source lines a view shows and why; `hidden` are hidden nodes it shows faded. */
+export function viewLines(
+  graph: SsaGraph,
+  state: NavState,
+  hidden: ReadonlyMap<string, Node> = new Map(),
+): ViewLines {
   const visible = visibleNodes(graph, state);
   const byLine = new Map<number, Node>();
+  const hiddenLines = new Map<number, Node>();
   const args: Node[] = [];
   const context = new Set<number>();
   const useSites: UseSite[] = [];
@@ -46,6 +53,10 @@ export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
   for (const node of visible.values()) {
     for (const line of nodeLines(node)) if (!byLine.has(line)) byLine.set(line, node);
     if (node.kind === 'argument') args.push(node);
+    addContext(context, node.kind === 'op' ? node.op.block : argumentBlock(node));
+  }
+  for (const node of hidden.values()) {
+    for (const line of nodeLines(node)) if (!byLine.has(line)) hiddenLines.set(line, node);
     addContext(context, node.kind === 'op' ? node.op.block : argumentBlock(node));
   }
 
@@ -66,12 +77,13 @@ export function viewLines(graph: SsaGraph, state: NavState): ViewLines {
     }
   }
 
-  const shown = new Set<number>([...byLine.keys(), ...context]);
+  const shown = new Set<number>([...byLine.keys(), ...hiddenLines.keys(), ...context]);
   for (const site of useSites) shown.add(site.line);
-  for (const line of byLine.keys()) context.delete(line);
+  for (const line of [...byLine.keys(), ...hiddenLines.keys()]) context.delete(line);
   for (const line of usedAliases(graph, shown)) shown.add(line);
   return {
     nodeLines: byLine,
+    hiddenLines,
     arguments: args,
     context,
     useSites,
@@ -100,12 +112,13 @@ function foldedBodies(
   return folded;
 }
 
-/** Renders a view's document from its state. */
+/** Renders a view's document from its state, with the hidden nodes it shows faded. */
 export function layoutView(
   graph: SsaGraph,
   state: NavState,
+  hidden?: ReadonlyMap<string, Node>,
 ): { lines: ViewLines; rendered: RenderedView } {
-  const lines = viewLines(graph, state);
+  const lines = viewLines(graph, state, hidden);
   const visible = new Set([...lines.shown].filter((line) => !lines.foldedBodies.has(line)));
   return { lines, rendered: renderView(graph.structure.scanned.lines, visible) };
 }

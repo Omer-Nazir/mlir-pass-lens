@@ -134,6 +134,20 @@ export function hideNodes(graph: SsaGraph, state: NavState, nodes: readonly Node
   );
 }
 
+/**
+ * Unhide: the nodes come back as they were before Hide, with what was reached
+ * only through them.
+ */
+export function unhideNodes(state: NavState, nodes: readonly Node[]): NavState {
+  const unhiding = new Set(nodes.map(nodeKey));
+  const hidden = new Map([...state.hidden].filter(([key]) => !unhiding.has(key)));
+  return hidden.size === state.hidden.size ? state : { ...state, hidden };
+}
+
+export function unhideAll(state: NavState): NavState {
+  return state.hidden.size === 0 ? state : { ...state, hidden: new Map() };
+}
+
 /** The nodes a view shows, other than by a pin alone, that `keep` asks for. */
 function shownBut(
   graph: SsaGraph,

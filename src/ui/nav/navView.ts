@@ -1,8 +1,9 @@
 import type * as vscode from 'vscode';
 import { emphasisOf } from '../../core/nav/emphasis';
+import { shownHidden } from '../../core/nav/hiddenNodes';
 import { History } from '../../core/nav/history';
 import { type LineStyles, lineStyles } from '../../core/nav/lineStyles';
-import type { NavState } from '../../core/nav/navState';
+import { type NavState, visibleNodes } from '../../core/nav/navState';
 import {
   type Gap,
   gapsWithoutAliases,
@@ -13,7 +14,7 @@ import {
 import { keptSelection } from '../../core/nav/selectedNodes';
 import type { Selection } from '../../core/nav/selection';
 import { layoutView, type ViewLines } from '../../core/nav/viewLines';
-import { nodeKey } from '../../core/nav/dataflow';
+import { type Node, nodeKey } from '../../core/nav/dataflow';
 import type { SsaGraph } from '../../core/ssa/graph';
 import type { GraphCache } from '../../core/ssa/graphCache';
 import type { GapFolds } from './gapFolds';
@@ -47,6 +48,8 @@ export class NavView {
   collapsed = false;
   /** Location text is hidden: `loc(...)` by decorations, `#loc` alias lines by folds. */
   hidesLocations = false;
+  /** Hidden nodes next to what the view shows are shown faded. Not saved: off after a window reload. */
+  private showingHidden = false;
   /** The op the colours are about, here and in the graph; none: the focus, with all its producers and consumers. */
   private selected: Selection | undefined;
 
@@ -77,6 +80,24 @@ export class NavView {
     const changed = this.rendered.text !== text;
     if (changed) this.shownVersion = undefined;
     return changed;
+  }
+
+  get showsHidden(): boolean {
+    return this.showingHidden;
+  }
+
+  /** Shows the hidden nodes faded, or puts them away. The text stays; only folds and colours change. */
+  showHidden(shows: boolean): void {
+    this.showingHidden = shows;
+    this.rendered = this.render();
+  }
+
+  /** A node the view shows, by node key: one of its nodes, or a hidden one it shows faded. */
+  shownNode(key: string): Node | undefined {
+    return (
+      visibleNodes(this.graph, this.state).get(key) ??
+      (this.showingHidden ? shownHidden(this.graph, this.state).get(key) : undefined)
+    );
   }
 
   get selection(): Selection | undefined {
@@ -120,7 +141,8 @@ export class NavView {
   private renderedGraph!: SsaGraph;
 
   private render(): RenderedView {
-    const { lines, rendered } = layoutView(this.graph, this.state);
+    const hidden = this.showingHidden ? shownHidden(this.graph, this.state) : undefined;
+    const { lines, rendered } = layoutView(this.graph, this.state, hidden);
     this.lines = lines;
     this.renderedGraph = this.graph;
     this.baseStyles = lineStyles(this.graph, this.state, lines, rendered);
