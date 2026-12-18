@@ -463,9 +463,9 @@ In a file of several dumps, the view holds only the dump around the cursor, from
 header to the next. A view opens with all IR shown: _Collapse IR_ folds what it doesn't
 show ([gaps](#gaps-and-locations)).
 
-The tab is named after the focus and the pass, `%17 · iree-dispatch-creation-form-dispatch-regions.mlir`
-(`Navigation · …` without a focus); the pass is the dump's pass argument, or the file name
-for a plain file. The document's first line is `// Navigation view`, then the whole dump.
+The tab is named after the focus and the pass:
+`%17 · iree-dispatch-creation-form-dispatch-regions.mlir`, or `Navigation · …` without a
+focus. The pass is the dump's pass argument, or the file name for a plain file. The document's first line is `// Navigation view`, then the whole dump.
 It is read-only; only the folds and decorations change.
 
 Open views come back after a window reload with their state: focus, expansions, hidden,
@@ -630,7 +630,70 @@ These work while a navigation view has the keyboard. All keys are listed in
 
 ## 6. Step through passes
 
-<!-- section 6: owner guide-b -->
+_Previous Pass_ (←) and _Next Pass_ (→), in the title bar of a navigation view or of its
+graph, open the same view on the neighbouring pass, focused on what the focus became
+there. The new view takes the old one's place in its tab group. It shows as many levels
+of producers and consumers as the old one did, stays whole if the graph was whole, and
+keeps the IR collapsed if it was. An open graph goes along and shows the new pass; a step
+from the graph gives the keyboard back to it, ready for the next step.
+
+![Before and after Next Pass: the same dispatch region, renumbered, with the status bar message](images/guide/30-next-pass.png)
+
+### Which pass is next
+
+A step skips the passes that would show nothing new for the op:
+
+- From a dump opened from the pass list, it walks the pass list's entries and skips
+  containers and unchanged passes ([section 2](#2-pass-list-and-diffs)). With
+  `mlirPassLens.showUnchangedPasses` on (_Show Unchanged Passes_ in the pass list), it
+  stops at unchanged passes too.
+- From a file of dumps opened as a plain file, it walks the dumps between its headers and
+  skips those whose text is the same as the current one, apart from locations and trailing
+  whitespace.
+- Either way it stops only at a pass that ran on the same op, on an op around it, or on an
+  op inside it (a module and a function in it), never on a sibling, such as another
+  function.
+
+With nothing left that way, the message is _No later pass changed this IR._ or _No
+earlier pass changed this IR._
+
+### How the focus is followed
+
+The new view's focus is found in this order:
+
+1. By location: the op with the same `loc(...)` in the new dump. This needs a dump printed
+   with `--mlir-print-debuginfo`, and finds an op that was renamed or moved.
+2. By fused location: the op is gone, and its location is part of a `loc(fused[...])` in
+   the new dump; or the other way round, the op has a fused location and the new dump has
+   ops at its parts.
+3. By op name and position: the op of the same name in the same place among the ops of
+   that name, when the pass kept their number; otherwise the op of that name nearest to
+   the same place in the text.
+
+A focused value maps to the same result of the op found, or to the same argument of its
+region. When the focus was nested in an op at the same location and the new dump has
+nothing that deep there, the op around it stands for it.
+
+When the pass turned the op into several at its location, or stepping back finds several
+ops that one fused op was made of, they all become the [co-focus](#co-focus), drawn as in
+[line decorations](#legend-line-decorations) and [node marks](#legend-node-marks).
+
+For eight seconds the status bar says how the focus was found, naming the pass the step
+came from:
+
+| Status bar                                                      | How                                                                     |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `Focus followed from <pass> by location`                        | One op at the same location.                                            |
+| `Focus followed from <pass> by fused location`                  | One op at a location fused with the focus's.                            |
+| `Focus followed from <pass> by op name and position`            | No location to go by; matched by name and place.                        |
+| `Focus followed from <pass>: 3 ops at this location`            | A co-focus of three ops, all the ops at the location.                   |
+| `Focus followed from <pass>: 2 of 4 ops at this location`       | A co-focus of two; the other two ops there were left alone by the pass. |
+| `Focus followed from <pass>: 3 of 4 ops at this fused location` | The same, for a fused location.                                         |
+
+When no op has the focus's location or name, the message is _`<pass>` has no op matching
+`<focus>`._, naming the new pass and the focus, with _Open Without Focus_, which opens the
+new pass in a view with no focus. A view without a focus steps to the next pass without a
+focus, and the status bar says nothing.
 
 ## 7. Reference
 
