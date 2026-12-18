@@ -223,34 +223,37 @@ that follow only SSA values.
 
 ## Keys
 
-Ctrl+Alt+N works in any `.mlir` editor; the rest work in a navigation view.
-On macOS, use Cmd for undo and redo.
+Ctrl+Alt+N works in any `.mlir` editor; the rest work in a navigation view,
+and undo and redo in its graph too. On macOS, use Cmd+Alt+N, Cmd+Z and
+Cmd+Shift+Z.
 
-| Key                 | Action                         |
-| ------------------- | ------------------------------ |
-| Ctrl+Alt+N          | Follow the value at the cursor |
-| Alt+Up / Alt+Down   | Expand producers / consumers   |
-| Alt+Shift+Up / Down | Collapse producers / consumers |
-| Enter               | Make this op the focus         |
-| Alt+Enter           | Open in a new view             |
-| Space               | Probe the op, or clear it      |
-| F12 or Ctrl+click   | Go to definition               |
-| Ctrl+Z / Ctrl+Y     | Undo / redo                    |
+| Key                             | Action                         |
+| ------------------------------- | ------------------------------ |
+| Ctrl+Alt+N                      | Follow the value at the cursor |
+| Alt+Up / Alt+Down               | Expand producers / consumers   |
+| Alt+Shift+Up / Down             | Collapse producers / consumers |
+| Enter                           | Make this op the focus         |
+| Alt+Enter                       | Open in a new view             |
+| Space                           | Probe the op, or clear it      |
+| F12 or Ctrl+click               | Go to definition               |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo                    |
 
 ## Settings
 
-| Setting                                 | What it does                                              |
-| --------------------------------------- | --------------------------------------------------------- |
-| `mlirPassLens.passListGrouping`         | How the pass list is grouped                              |
-| `mlirPassLens.showUnchangedPasses`      | Show passes that changed nothing                          |
-| `mlirPassLens.phaseProfiles`            | Your own phase rules                                      |
-| `mlirPassLens.diff.stripLocations`      | Hide `loc(...)` in diffs                                  |
-| `mlirPassLens.navigation.openBeside`    | Open navigation views beside the source                   |
-| `mlirPassLens.navigation.memoryFlow`    | Follow data through memref buffers                        |
-| `mlirPassLens.navigation.hideLocations` | Hide `loc(...)` and `#loc` lines in navigation views      |
-| `mlirPassLens.trace.skipTrivialSources` | Ignore constants and function arguments as common sources |
-| `mlirPassLens.graph.quotedNameOps`      | Ops the graph labels by the name they wrap                |
-| `mlirPassLens.graph.insAndOuts`         | Where the lines into an op with `ins` and `outs` end      |
+| Setting                                 | Default   | What it does                                                            |
+| --------------------------------------- | --------- | ----------------------------------------------------------------------- |
+| `mlirPassLens.passListGrouping`         | `auto`    | How the pass list is grouped; `auto` uses phases when a profile applies |
+| `mlirPassLens.showUnchangedPasses`      | `false`   | Show passes that changed nothing, dimmed                                |
+| `mlirPassLens.phaseProfiles`            | `[]`      | Your own phase rules; one named as a built-in one replaces it           |
+| `mlirPassLens.diff.stripLocations`      | `true`    | Hide `loc(...)` and `#loc` lines in diffs                               |
+| `mlirPassLens.navigation.openBeside`    | `false`   | Open navigation views beside the source                                 |
+| `mlirPassLens.navigation.memoryFlow`    | `true`    | Follow data through memref buffers, in views opened later               |
+| `mlirPassLens.navigation.hideLocations` | `false`   | Hide `loc(...)` and `#loc` lines in navigation views                    |
+| `mlirPassLens.trace.skipTrivialSources` | `true`    | Ignore constants and function arguments as common sources               |
+| `mlirPassLens.graph.quotedNameOps`      | five ops  | Ops the graph labels by the name they wrap                              |
+| `mlirPassLens.graph.insAndOuts`         | `grouped` | Where the lines into an op with `ins` and `outs` end                    |
+
+The _Strip Locations_ and _Hide Locations_ buttons change their settings too.
 
 ## Runtime dependency
 
