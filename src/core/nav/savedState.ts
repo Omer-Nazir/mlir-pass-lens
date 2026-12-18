@@ -2,6 +2,8 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { isRecord } from '../typeGuards';
+import { groupKey, makeGroup, type OpGroup } from './groups';
+import { groupBlocker } from './groupRules';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { otherOpsWithBody } from './regions';
@@ -28,6 +30,8 @@ export interface SavedState {
   whole: boolean;
   pinned: SavedNode[];
   group: SavedNode[];
+  /** Left out while there are no groups, as in states saved before there were any. */
+  groups?: { ops: string[]; name?: string; open?: boolean }[];
   /** Left out while no node has tags, as in states saved before there were any. */
   tags?: { node: SavedNode; tags: string[] }[];
 }
@@ -72,6 +76,13 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
     whole: state.whole,
     pinned: [...state.pinned.values()].map(node),
     group: [...state.group.values()].map(node),
+    ...(state.groups.size > 0 && {
+      groups: [...state.groups.values()].map((g) => ({
+        ops: keys(g.ops),
+        ...(g.name !== undefined && { name: g.name }),
+        ...(g.open && { open: true }),
+      })),
+    }),
     ...(state.tags.size > 0 && {
       tags: [...state.tags.values()].map((t) => ({ node: node(t.node), tags: [...t.tags] })),
     }),
@@ -146,6 +157,7 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
     focus,
     pinned: collect(saved['pinned'], node, nodeKey),
     group: collect(saved['group'], node, nodeKey),
+    groups: loadGroups(graph, saved['groups'], op),
     tags: collect(saved['tags'], tagged, (t) => nodeKey(t.node)),
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),
@@ -196,4 +208,25 @@ function collect<T>(
     if (it) found.set(key(it), it);
   }
   return found;
+}
+
+/** The saved groups whose ops still resolve to a group the rules allow; the others are dropped. */
+function loadGroups(
+  graph: SsaGraph,
+  saved: unknown,
+  op: (key: unknown) => Op | undefined,
+): NavState['groups'] {
+  const groups = new Map<string, OpGroup>();
+  for (const item of Array.isArray(saved) ? saved : []) {
+    if (!isRecord(item) || !Array.isArray(item['ops'])) continue;
+    const name = item['name'];
+    const group = makeGroup(
+      item['ops'].flatMap((key) => op(key) ?? []),
+      typeof name === 'string' ? name : undefined,
+      item['open'] === true,
+    );
+    if (groupBlocker(graph, groups, group.ops) === undefined)
+      groups.set(groupKey(group.ops), group);
+  }
+  return groups;
 }

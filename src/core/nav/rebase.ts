@@ -4,6 +4,8 @@ import type { Op } from '../ssa/structure';
 import { type Node, nodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { otherOpsWithBody, overviewOps } from './regions';
+import { groupKey, makeGroup, type OpGroup } from './groups';
+import { groupBlocker } from './groupRules';
 import type { Tagged } from './tags';
 import { computeTrace, type TraceSpec } from './trace';
 
@@ -80,6 +82,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     anchors,
     pinned,
     group,
+    groups: rebaseGroups(to, state.groups, op),
     tags,
     trace: focus && rebaseTrace(to, focus, state.trace, node),
   };
@@ -157,7 +160,27 @@ export function rebaseFocus(from: SsaGraph, to: SsaGraph, focus: Focus): Focus {
     whole: false,
     pinned: new Map(),
     group: new Map(),
+    groups: new Map(),
     tags: new Map(),
   };
   return rebaseState(from, to, bare)?.focus ?? focus;
+}
+
+/**
+ * The groups with the ops that match in the other graph, as pins are carried
+ * over; one with fewer than two left is dropped. Name and openness are kept.
+ */
+export function rebaseGroups(
+  to: SsaGraph,
+  groups: NavState['groups'],
+  op: (o: Op) => Op | undefined,
+): NavState['groups'] {
+  const moved = new Map<string, OpGroup>();
+  for (const group of groups.values()) {
+    const ops = group.ops.flatMap((o) => op(o) ?? []);
+    const next = makeGroup(ops, group.name, group.open);
+    // The text may have moved ops apart, or made groups overlap in part.
+    if (groupBlocker(to, moved, next.ops) === undefined) moved.set(groupKey(next.ops), next);
+  }
+  return moved;
 }
