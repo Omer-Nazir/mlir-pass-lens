@@ -183,7 +183,194 @@ line, or the pass's own file in a tree folder.
 
 ### Legend: pass list icons
 
-<!-- section 2: owner guide-a -->
+Icons are VS Code's own (codicons); the name is given for each. Grey text on a row means it
+is shown only because _Show Unchanged Passes_ is on.
+
+| Icon                                        | Row                                                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `extensions`, teal                          | A phase. The colour is [`mlirPassLens.phaseIconForeground`](#theme-colours).                          |
+| `layers`, blue                              | A run: passes on several ops, run between two passes on the op above.                                 |
+| `symbol-method` (the theme's method colour) | An op that holds code: its name after the dialect ends in `func` or is `function` or `initializer`.   |
+| `symbol-class` (the theme's class colour)   | Any other op.                                                                                         |
+| `circle-small-filled`, a dot                | A pass on an op below the top level.                                                                  |
+| `list-tree`                                 | A pass on the top-level op, or with no scope: it saw the whole program.                               |
+| `file-code`                                 | The input: IR before the first header.                                                                |
+| `package`                                   | A container pass. Shown only with _Show Unchanged Passes_ on.                                         |
+| `error`, red                                | A failed pass.                                                                                        |
+| `circle-small`, a hollow dot, grey text     | An unchanged pass, shown only with _Show Unchanged Passes_ on. On the top level it keeps `list-tree`. |
+| `output`                                    | The **Log** row: text in the file that isn't IR.                                                      |
+| The file icon theme's file or folder icon   | A dump's header row ([Several dumps](#several-dumps)).                                                |
+
+![The pass list grouped by phase then scope, filtered, with a hollow unchanged pass](images/guide/04-pass-list.png)
+
+### Rows
+
+- A pass is labelled by its argument (`cse`), or by its class name when the header has no
+  argument. Beside it is its scope (`util.func @mlp`), left out when the pass ran on the
+  top-level op or when the group it is in is that scope.
+- A group's description counts what is in it: `3 ops · 42 passes · 17 hidden`. The op count
+  is there only on a run, and the hidden count only when unchanged passes are hidden.
+- A run is labelled by the kinds of op it covers, in the order they first ran:
+  `util.initializer, util.func`.
+- When a dump holds several runs of the pipeline, phase groups are labelled
+  `Run 2 › flow`.
+
+The view's description line, beside the _Passes_ title, names the phase profile in use
+(`IREE profile`), the filter (`filter: dispatch`) and how many unchanged passes are hidden
+(`120 unchanged hidden`).
+
+### Tooltips
+
+Hover a pass for:
+
+| Line                                                  | Shown                                               |
+| ----------------------------------------------------- | --------------------------------------------------- |
+| The class name, in bold                               | Always                                              |
+| `Pass 12 of 340`                                      | For every pass but the input                        |
+| `Options: {…}`                                        | When the header has options                         |
+| `Scope: util.func @mlp`                               | Always; `top level` when it has none                |
+| `File: <path>`                                        | Always                                              |
+| `Number path: 102_137`                                | In a tree folder                                    |
+| `Phase: flow (…)`                                     | When a phase profile applies; see the reasons below |
+| `Container: repeats the changes of its nested passes` | For a container                                     |
+| `Unchanged`                                           | For an unchanged pass                               |
+| `Failed`                                              | For a failed pass                                   |
+
+The reason after the phase is one of:
+
+- ``rule `^iree-stream-` ``: a rule matched the pass and set its phase;
+- `inherited`: no rule moved the phase, so the pass is in the phase of the passes before it;
+- ``inherited; rule `^iree-stream-` matched stream, but look-ahead held it back``: a rule for a later
+  phase matched, but the passes after it still belong to an earlier one (see `lookAhead`
+  under [Settings](#settings)).
+
+![A pass tooltip with its phase and the reason for it](images/guide/05-pass-tooltip.png)
+
+A group's tooltip says what it is (`Phase flow`, `Passes on util.func @mlp`, or
+`Passes on 3 ops (util.initializer, util.func), run between two passes on the op above`)
+and how many passes it holds.
+
+### Grouping
+
+_Group By…_, in the `…` menu, sets how the list is grouped. It writes
+[`mlirPassLens.passListGrouping`](#settings).
+
+| Choice                 | List                                                                                                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Flat                   | Every pass in the order it ran.                                                                                                                                                              |
+| By scope, in run order | Passes in the order they ran. Passes on nested ops that ran between two passes of the outer op are grouped by op, under a run when there are several ops. A nested pipeline reads as it ran. |
+| By phase               | A group per phase, passes in order inside.                                                                                                                                                   |
+| By phase, then scope   | Phase groups, each grouped by scope inside.                                                                                                                                                  |
+
+![The Group By picker](images/guide/07-group-by.png)
+
+The phase choices are offered only when a phase profile applies to an open dump. A dump with
+no profile is listed flat under a phase choice. The setting's default, `auto`, is _By
+phase, then scope_ when a profile applies, and _By scope, in run order_ otherwise.
+
+### Phases
+
+A phase profile splits a dump into the phases of a compiler pipeline. The built-in profile
+is for IREE: it applies when a pass argument starts with `iree-`, and has these phases, in
+order:
+
+`input` · `abi` · `preprocessing` · `global-optimization` · `dispatch-creation` · `flow` ·
+`stream` · `executable-sources` · `executable-configurations` · `executable-targets` ·
+`hal` · `vm`
+
+Rules match pass arguments and only name passes that belong to one phase. A pass that no
+rule matches, such as `canonicalize` or `iree-util-*`, stays in the phase of the passes
+before it. Passes before the first match are in a phase called `start`. Phases only move
+forward, except that a dump of several compiles starts a new run when it goes back to the
+start of the pipeline: its groups then read `Run 2 › input` and so on.
+
+Add profiles for other pipelines, or replace the IREE one, with
+[`mlirPassLens.phaseProfiles`](#settings). The list regroups as soon as the setting changes.
+
+### Unchanged passes and containers
+
+A pass is unchanged when its IR is the same as the IR it started from:
+
+| The dump has          | Unchanged when                                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| A Before and an After | the After equals the Before.                                                                                                  |
+| Only an After         | it equals the previous After on the same op.                                                                                  |
+| Only a Before         | the dump has After dumps for other passes: with `--mlir-print-ir-after-change`, a pass that printed no After changed nothing. |
+
+Locations (`loc(...)` and `#loc` lines) and trailing whitespace don't count as changes.
+
+A container is a pass that runs other passes, such as IREE's `iree-op-pipeline-adaptor`:
+its dump only repeats what its nested passes changed. In a tree folder a pass is a container
+when other files' numbers start with its number. In a single file, the phase profile names
+container passes (`containerPasses`), and one counts only when its nested passes were dumped
+too.
+
+Unchanged passes and containers are hidden. _Show Unchanged Passes_ (the eye in the title
+bar) shows them, in grey, with the icons in the [legend](#legend-pass-list-icons);
+_Hide Unchanged Passes_ hides them again. Both write
+[`mlirPassLens.showUnchangedPasses`](#settings).
+
+### Filter
+
+_Filter_ (the search icon in the title bar) opens a box; the list follows as you type. Terms
+separated by spaces must all match, ignoring case, somewhere in a pass's argument, class
+name or scope: `flow dispatch` finds `iree-flow-outline-dispatch-regions`. Passes that
+don't match are left out, and every group opens so the matches show. _Clear Filter_ (title
+bar) brings back the groups as you had them. Opening a dump when none is open, or closing
+the last one, clears the filter.
+
+### Open a pass
+
+Click a pass to open its After, or its Before when it has no After, as a
+[dump document](#dump-documents). Its right-click menu also has _Open After_ and, for a pass
+with both, _Open Before_.
+
+### Diffs
+
+All diffs open in VS Code's diff editor, the earlier IR on the left.
+
+| Command                                            | Where                                                    | Compares                                                                                          |
+| -------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| _Diff with Previous_                               | Button on every pass, right-click                        | The pass's IR with the previous After on the same op.                                             |
+| _Diff Before / After_                              | Button on a pass with a Before and an After, right-click | The pass's Before with its After.                                                                 |
+| _Compare Selected_                                 | Right-click, with two passes selected                    | The two passes. **Ctrl+click** (**Cmd+click** on macOS) or **Shift+click** selects a second pass. |
+| _Select for Compare_, then _Compare with Selected_ | Right-click                                              | Any two passes, also from two open dumps.                                                         |
+
+_Diff with Previous_ looks for the last After on the same op. When there is none, as for the
+first pass on a function in a single file, it takes the last After of an op that encloses
+it, such as the module, and cuts the op out of it. When there is nothing earlier, it says
+`No earlier dump of <scope> to compare with.` When the enclosing op doesn't hold it, the
+message goes on `: <pass> doesn't contain it.`
+
+_Select for Compare_ marks a pass; _Compare with Selected_ then appears on every pass and
+compares it with the marked one. The mark is forgotten when its dump is closed or reloaded.
+
+The diff's title names both sides:
+
+| Title                                      | From                                                                        |
+| ------------------------------------------ | --------------------------------------------------------------------------- |
+| `canonicalize ↔ cse (util.func @mlp)`      | _Diff with Previous_ and comparing two passes; the scope when both share it |
+| `cse Before ↔ After (util.func @mlp)`      | _Diff Before / After_                                                       |
+| `o2/ir: cse ↔ o3/ir: cse (util.func @mlp)` | Comparing passes of two dumps: each side names its dump                     |
+
+![Diff with Previous, with the Strip Locations button in the title bar](images/guide/06-diff-with-previous.png)
+
+_Strip Locations_ in the diff's title bar removes every `loc(...)` and `#loc` line from both
+sides, so renumbered locations don't show as changes; _Show Locations_ puts them back. The
+button shows only when a side has locations. It writes
+[`mlirPassLens.diff.stripLocations`](#settings), which is on by default and applies to
+every diff the extension opens.
+
+### Title bar
+
+| Button or menu item                                             | Shown                                                    |
+| --------------------------------------------------------------- | -------------------------------------------------------- |
+| _Filter_                                                        | With a dump open                                         |
+| _Clear Filter_                                                  | While filtering                                          |
+| _Show Unchanged Passes_ / _Hide Unchanged Passes_               | With a dump open                                         |
+| _Reload_, _Close Dump_                                          | With one dump open; with several they are on each header |
+| `…` _Open Dump File…_, _Open Dump Folder…_, _Open Recent Dump…_ | With a dump open                                         |
+| `…` _Group By…_, _Collapse All_                                 | With a dump open                                         |
 
 ## 3. Concepts
 
