@@ -39,6 +39,9 @@ export type NodeAction =
 /** What the menu of several marked nodes can do to all of them. */
 export type NodesAction = Extract<NodeAction, 'hide' | 'pin' | 'unpin'>;
 
+/** What a group's menu can do to it; the extension asks for a new name. */
+export type GroupAction = 'rename' | 'ungroup' | 'hide' | 'pin';
+
 /** What the graph's menus can do to the view as a whole. */
 export type ViewAction =
   | 'showWholeGraph'
@@ -79,7 +82,8 @@ export type ToWebview =
   | { type: 'tooLarge'; nodes: number; limit: number; hasFocus: boolean }
   | ({ type: 'export' } & ExportRequest)
   | { type: 'code'; code: NodeCode | undefined; colors?: CodeColors }
-  | { type: 'recolor'; id: string; colors: CodeColors };
+  | { type: 'recolor'; id: string; colors: CodeColors }
+  | { type: 'canGroup'; ids: string[]; ok: boolean };
 
 /** A node's code and its alias definitions, coloured. */
 export interface CodeColors {
@@ -103,6 +107,9 @@ export type FromWebview =
   | { type: 'act'; id: string; action: NodeAction }
   | { type: 'actOnAll'; ids: string[]; action: NodesAction }
   | { type: 'view'; action: ViewAction }
+  | { type: 'canGroup'; ids: string[] }
+  | { type: 'group'; ids: string[] }
+  | { type: 'groupAct'; key: string; action: GroupAction }
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
   | ({ type: 'exported'; data: string } & ExportRequest)
@@ -148,6 +155,8 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
   }
   if (data['type'] === 'recolor' && typeof data['id'] === 'string' && isCodeColors(data['colors']))
     return { type: 'recolor', id: data['id'], colors: data['colors'] };
+  if (data['type'] === 'canGroup' && isIds(data['ids']))
+    return { type: 'canGroup', ids: data['ids'], ok: data['ok'] === true };
   return undefined;
 }
 
@@ -167,6 +176,15 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
     return { type: 'actOnAll', ids: data['ids'], action: data['action'] };
   if (data['type'] === 'view' && isViewAction(data['action']))
     return { type: 'view', action: data['action'] };
+  if (data['type'] === 'canGroup' && isIds(data['ids']))
+    return { type: 'canGroup', ids: data['ids'] };
+  if (data['type'] === 'group' && isIds(data['ids'])) return { type: 'group', ids: data['ids'] };
+  if (
+    data['type'] === 'groupAct' &&
+    typeof data['key'] === 'string' &&
+    isGroupAction(data['action'])
+  )
+    return { type: 'groupAct', key: data['key'], action: data['action'] };
   if (
     data['type'] === 'levels' &&
     typeof data['id'] === 'string' &&
@@ -230,6 +248,17 @@ const VIEW_ACTIONS: readonly unknown[] = [
   'unfocus',
   'unpinAll',
 ] satisfies ViewAction[];
+
+const GROUP_ACTIONS: readonly unknown[] = [
+  'rename',
+  'ungroup',
+  'hide',
+  'pin',
+] satisfies GroupAction[];
+
+function isGroupAction(value: unknown): value is GroupAction {
+  return GROUP_ACTIONS.includes(value);
+}
 
 function isViewAction(value: unknown): value is ViewAction {
   return VIEW_ACTIONS.includes(value);

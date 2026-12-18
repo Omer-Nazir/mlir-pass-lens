@@ -18,7 +18,13 @@ import { exportSvg } from './exportSvg';
 import { type BoundName, type Layout, layoutGraph, placeOf, type Point } from './layout';
 import { themeKind, type ThemeKind } from './nodeColors';
 import { clickKind, Marks } from './marks';
-import { type CenterOn, markedEntries, menuEntries, viewEntries } from './nodeActions';
+import {
+  type CenterOn,
+  groupEntries,
+  markedEntries,
+  menuEntries,
+  viewEntries,
+} from './nodeActions';
 import { NodeMenu } from './nodeMenu';
 import { paint } from './paint';
 import { LineBox } from './lineBox';
@@ -477,6 +483,9 @@ svg.addEventListener('pointermove', (e) => {
   const text = way ? wayTooltip(node, way) : bound ? boundTooltip(bound, node) : tooltipText(node);
   tooltip.show(text, e.clientX, e.clientY);
 });
+/** The marked nodes whose menu is open, and where, until the extension says whether they can be grouped. */
+let asked: { ids: string[]; marked: GraphNode[]; at: Point } | undefined;
+
 // A node's own menu, not the page's.
 svg.addEventListener('contextmenu', (e) => {
   e.preventDefault();
@@ -486,13 +495,22 @@ svg.addEventListener('contextmenu', (e) => {
   const { model } = shown ?? {};
   if (!model) return;
   const marked = node && marks.has(node.id) ? marks.among(model.nodes) : [];
+  const context = node ? undefined : contextAt(e.target);
   const entries =
     marked.length > 1
       ? markedEntries(marked)
       : node
         ? menuEntries(node, focusOf(model) !== undefined)
-        : viewEntries(model.nodes, boxAt(e));
+        : context?.group
+          ? groupEntries(context.group.key)
+          : viewEntries(model.nodes, boxAt(e));
   menu.show(entries, e.clientX, e.clientY);
+  // Whether the marked nodes can be grouped takes the whole graph's structure: the extension says, and the entry joins the open menu.
+  if (marked.length > 1) {
+    const ids = marked.map((n) => n.id);
+    asked = { ids, marked, at: { x: e.clientX, y: e.clientY } };
+    api.postMessage({ type: 'canGroup', ids });
+  }
 });
 svg.addEventListener('pointerleave', () => {
   tooltip.hide();
@@ -509,6 +527,11 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     unpick();
     selection = message.selection;
     drawing = show(message.model, message.insAndOuts);
+  } else if (message?.type === 'canGroup') {
+    const pending = asked;
+    asked = undefined;
+    if (pending && message.ok && menu.open && pending.ids.join() === message.ids.join())
+      menu.show(markedEntries(pending.marked, true), pending.at.x, pending.at.y);
   } else if (message?.type === 'selection') {
     select(message.selection);
   } else if (message?.type === 'tooLarge') {

@@ -15,6 +15,7 @@ import { nodeKey } from '../../core/nav/dataflow';
 import { closedGroupOf } from '../../core/graph/groupShape';
 import { isEmpty, visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
+import { canGroupNodes, groupCommand, groupNodes } from '../nav/groupCommands';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { readSetting } from '../settings';
@@ -106,6 +107,14 @@ export class GraphPanel implements vscode.Disposable {
         } else if (message?.type === 'actOnAll') {
           const { ids, action } = message;
           void this.afterChange(() => this.navigation.nodesCommand(this.view, ids, action));
+        } else if (message?.type === 'canGroup') {
+          const { ids } = message;
+          this.send({ type: 'canGroup', ids, ok: canGroupNodes(this.view, ids) });
+        } else if (message?.type === 'group') {
+          void this.afterChange(() => groupNodes(this.navigation, this.view, message.ids));
+        } else if (message?.type === 'groupAct') {
+          const { key, action } = message;
+          void this.afterChange(() => groupCommand(this.navigation, this.view, key, action));
         } else if (message?.type === 'view') {
           void this.viewCommand(message.action);
         } else if (message?.type === 'levels') {
