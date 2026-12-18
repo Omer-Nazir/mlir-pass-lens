@@ -198,6 +198,7 @@ describe('graph messages', () => {
     expect(parseFromWebview(unfocus)).toEqual(unfocus);
     for (const action of [
       'showOnlyFocus',
+      'showOnlyProducersAndConsumers',
       'showHiddenNodes',
       'hideHiddenNodes',
       'unhideAll',
@@ -211,6 +212,7 @@ describe('graph messages', () => {
     }
     for (const action of [
       'unhide',
+      'showOnlyThis',
       'collapseSubRegions',
       'collapseAllSubRegions',
       'expandSubRegions',

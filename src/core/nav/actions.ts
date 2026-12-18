@@ -27,10 +27,12 @@ import {
   initialState,
   isEmpty,
   type NavState,
+  sameKeys,
   sameState,
   traceOf,
   visibleNodes,
 } from './navState';
+import { nodeTint, type TintRole } from './nodeTint';
 import { candidatesOf, computeTrace, type Question, type TraceSpec } from './trace';
 
 /** What the cursor is on, for the view actions. */
@@ -631,6 +633,62 @@ export function focusOnly(state: NavState): NavState {
     whole: false,
     coFocus: new Map(),
   };
+}
+
+/**
+ * Show Only This Node: the node becomes the focus and everything else goes but
+ * pins, in one change. On the focus itself, Show Only Focus.
+ */
+export function nodeOnly(graph: SsaGraph, state: NavState, target: Target): NavState {
+  if (state.focus && nodeKey(state.focus.node) === nodeKey(target.node)) return focusOnly(state);
+  return focusOnly(focusHere(graph, state, focusOfTarget(graph, target)));
+}
+
+/** The roles Show Only Producers and Consumers keeps. */
+const KEPT_ROLES: ReadonlySet<TintRole> = new Set(['focus', 'producer', 'consumer', 'loop']);
+
+/**
+ * Show Only Producers and Consumers: the focus and the producers, consumers
+ * and loop nodes shown stay, with pins; related nodes go, and the whole graph
+ * is whole no more. What is kept hangs from the focus as if it had been
+ * expanded from there. A region stays open while a node on the data's path
+ * through it is kept, as only the open region shows that node; other kept
+ * nodes show in the boxes of the ops around them. The same state when nothing
+ * would go.
+ */
+export function producersAndConsumersOnly(graph: SsaGraph, state: NavState): NavState {
+  if (!state.focus) return state;
+  const shown = visibleNodes(graph, state);
+  const kept = new Map(
+    [...shown].filter(
+      ([, node]) => inCoFocus(state, node) || KEPT_ROLES.has(nodeTint(graph, state, node).role),
+    ),
+  );
+  const keeps = (node: Node): boolean => kept.has(nodeKey(node)) || state.hidden.has(nodeKey(node));
+  // Points that show only kept nodes are the user's own expansions: they stay, to collapse as before.
+  const points = new Map(
+    [...state.points].filter(
+      ([, p]) => p.kind !== 'link' && keeps(pointOwner(p)) && pointTargets(graph, p).every(keeps),
+    ),
+  );
+  const onPath = new Set(
+    [...kept.values()].flatMap((node) =>
+      nodeTint(graph, state, node).steps ? enclosingOps(node).slice(0, 1) : [],
+    ),
+  );
+  const opened = new Map([...state.opened].filter(([key, op]) => kept.has(key) && onPath.has(op)));
+  const traced = traceOf(graph, state);
+  const base: NavState = {
+    ...state,
+    points,
+    opened,
+    trace: traced && [...traced.nodes.keys()].every((k) => kept.has(k)) ? state.trace : undefined,
+    anchors: new Map(),
+    whole: false,
+  };
+  const next = onlyReached(graph, connect(graph, base, kept));
+  if (!state.whole && sameKeys(visibleNodes(graph, next), shown)) return state;
+  return next;
 }
 
 /**

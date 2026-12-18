@@ -18,6 +18,8 @@ import {
   focusOfTarget,
   hideNode,
   hideNodes,
+  nodeOnly,
+  producersAndConsumersOnly,
   openRegion,
   closeRegion,
   collapseRegions,
@@ -129,6 +131,7 @@ const viewActions: Record<
 > = {
   showWholeGraph: (v) => wholeGraph(v.graph, v.state),
   showOnlyFocus: (v) => focusOnly(v.state),
+  showOnlyProducersAndConsumers: (v) => producersAndConsumersOnly(v.graph, v.state),
   collapseRegions: (v) => collapseRegions(v.graph, v.state, 'one'),
   collapseAllRegions: (v) => collapseRegions(v.graph, v.state, 'all'),
   expandRegions: (v) => expandRegions(v.graph, v.state, 'one'),
@@ -1098,6 +1101,8 @@ export class Navigation implements vscode.Disposable {
       }
       case 'traceToFocus':
         return this.traceToFocus(from);
+      case 'showOnlyThis':
+        return this.runAction(view, (v, t) => nodeOnly(v.graph, v.state, t), from);
       case 'clearTrace':
         return this.run(view, () => ({ state: clearTrace(view.state) }));
       case 'collapseSubRegions':

@@ -792,6 +792,34 @@ export async function run(): Promise<void> {
   await api.navigation.stepHistory(wholeView, 'undo');
   await api.navigation.stepHistory(wholeView, 'undo');
   assert.equal(drawn().length, everything, 'the whole graph again');
+  // Show Only Producers and Consumers leaves out what is neither, Show Only This Node all but
+  // the node, and each is one undo step.
+  await api.navigation.nodeCommand(wholeView, mulfNode.id, { kind: 'focusHere' });
+  await api.navigation.viewCommand(wholeView, 'showOnlyProducersAndConsumers');
+  const around = drawn();
+  assert.deepEqual(around, [
+    '%arg0',
+    '%0 = arith.addf',
+    '%c = arith.constant',
+    '%1 = arith.mulf',
+    '%2 = arith.subf',
+    '%3 = arith.negf',
+    'memref.store',
+    'func.return',
+  ]);
+  assert.equal(wholeView.state.whole, false, 'no longer the whole graph');
+  const negfNode = graphModel(wholeView.graph, wholeView.state).nodes.find((n) =>
+    n.label.startsWith('%3 = '),
+  )!;
+  await api.navigation.nodeCommand(wholeView, negfNode.id, { kind: 'showOnlyThis' });
+  assert.deepEqual(drawn(), [negfNode.label]);
+  assert.equal(wholeView.state.focus?.value?.name, '%3', 'the node is the focus');
+  await api.navigation.stepHistory(wholeView, 'undo');
+  assert.deepEqual(drawn(), around, 'one undo step');
+  await api.navigation.stepHistory(wholeView, 'undo');
+  assert.equal(drawn().length, everything, 'one undo step back to the whole graph');
+  await api.navigation.stepHistory(wholeView, 'undo');
+  assert.equal(wholeView.state.focus, undefined, 'and to no focus');
   // Read through a function: an assertion would narrow the property for the rest of the test.
   const wholeFocus = () => wholeView.state.focus?.value?.name;
   // Pinned, the op stays when the focus moves away, and after Unfocus and the next focus.
@@ -814,6 +842,11 @@ export async function run(): Promise<void> {
   await until('everything is shown', () => drawn().length === everything);
   assert.equal(drawn().length, everything, 'everything around the focus');
   assert.equal(wholeFocus(), '%unused', 'the focus stays');
+  // From the title bar: an op nothing uses, and the pinned op.
+  await vscode.commands.executeCommand('mlirPassLens.showOnlyProducersAndConsumers');
+  await until('only the focus and the pin are shown', () => drawn().length === 2);
+  assert.deepEqual(drawn(), [unused.label, mulfNode.label]);
+  await undoInGraph('everything is back', () => drawn().length === everything);
   await vscode.commands.executeCommand('mlirPassLens.unfocus');
   await until('the focus is gone', () => wholeFocus() === undefined);
   assert.equal(wholeFocus(), undefined, 'unfocused from the graph');

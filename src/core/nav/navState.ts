@@ -86,7 +86,11 @@ export function sameState(a: NavState, b: NavState): boolean {
   );
 }
 
-function sameKeys(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean {
+/** Whether two maps have the same keys. */
+export function sameKeys(
+  a: ReadonlyMap<string, unknown>,
+  b: ReadonlyMap<string, unknown>,
+): boolean {
   return a.size === b.size && [...a.keys()].every((k) => b.has(k));
 }
 

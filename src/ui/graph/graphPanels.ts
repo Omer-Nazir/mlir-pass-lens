@@ -46,6 +46,9 @@ export class GraphPanels implements vscode.Disposable {
       command('mlirPassLens.showWholeGraph', () =>
         this.activePanel()?.viewCommand('showWholeGraph'),
       ),
+      command('mlirPassLens.showOnlyProducersAndConsumers', () =>
+        this.activePanel()?.viewCommand('showOnlyProducersAndConsumers'),
+      ),
       // From a graph's title bar, or from the navigation view.
       command('mlirPassLens.unfocus', () => this.viewCommand('unfocus')),
       command('mlirPassLens.showHiddenNodes', () => this.viewCommand('showHiddenNodes')),
@@ -109,9 +112,13 @@ export class GraphPanels implements vscode.Disposable {
     return view && this.navigation.viewCommand(view, action);
   }
 
-  /** For the active graph's title bar: whether its view has hidden nodes to show, and shows them. */
+  /**
+   * For the active graph's title bar: whether its view has a focus, whether it
+   * has hidden nodes to show, and whether it shows them.
+   */
   private updateContext(): void {
     const view = this.activePanel()?.view;
+    void setContext('mlirPassLens.graphHasFocus', view?.state.focus !== undefined);
     void setContext(
       'mlirPassLens.graphHasHidden',
       view !== undefined && shownHidden(view.graph, view.state).size > 0,

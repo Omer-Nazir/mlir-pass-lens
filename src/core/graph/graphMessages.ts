@@ -21,6 +21,7 @@ import { type InsAndOuts, isInsAndOuts, type OperandGroups } from './operandGrou
 /** What a node's menu can do; each is the navigation view action of that name. */
 export type NodeAction =
   | 'focusHere'
+  | 'showOnlyThis'
   | 'traceToFocus'
   | 'clearTrace'
   | 'hide'
@@ -43,6 +44,7 @@ export type NodesAction = Extract<NodeAction, 'hide' | 'pin' | 'unpin'>;
 export type ViewAction =
   | 'showWholeGraph'
   | 'showOnlyFocus'
+  | 'showOnlyProducersAndConsumers'
   | 'collapseRegions'
   | 'collapseAllRegions'
   | 'expandRegions'
@@ -199,6 +201,7 @@ const isBackground = oneOf<ExportBackground>(['transparent', 'light', 'dark']);
 
 const isAction = oneOf<NodeAction>([
   'focusHere',
+  'showOnlyThis',
   'traceToFocus',
   'clearTrace',
   'hide',
@@ -220,6 +223,7 @@ const isNodesAction = oneOf<NodesAction>(['hide', 'pin', 'unpin']);
 const isViewAction = oneOf<ViewAction>([
   'showWholeGraph',
   'showOnlyFocus',
+  'showOnlyProducersAndConsumers',
   'collapseRegions',
   'collapseAllRegions',
   'expandRegions',

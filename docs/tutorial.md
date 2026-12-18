@@ -208,8 +208,8 @@ In the graph:
 - In an open `scf.for`, `start`, `step` and `end` stand for the values they are
   set to. Hover one to read which value (`step = %c1`); click,
   double-click, middle-click or right-click it as you would that value's node.
-- Right-click a node for _Focus Here_, _Trace to Focus_, _Clear Trace_,
-  _Hide_ and the region actions.
+- Right-click a node for _Focus Here_, _Show Only This Node_, _Trace to Focus_,
+  _Clear Trace_, _Hide_ and the region actions.
 - _Collapse Sub-Regions_ and _Expand Sub-Regions_ close or open the regions
   directly inside an op, and leave those nested in them as they are. _Collapse
   All Sub-Regions_ and _Expand All Sub-Regions_ do it at any depth. Right-click
@@ -235,6 +235,15 @@ In the graph:
   when you focus another op.
 - _Show Only Focus_, by right-clicking empty space, leaves just the focus and
   pinned ops. Expand from there with the focus's arrows.
+- _Show Only Producers and Consumers_, in the title bar (the filter icon) or by
+  right-clicking empty space, keeps the focus, the producers, consumers and
+  loop ops shown, and pinned ops. The rest goes, and the graph is no longer
+  whole. It is the graph you would get by expanding only those from the
+  navigation view, so their arrows work as usual. A region stays open while it
+  shows the data's path through it; otherwise what is kept inside it shows in
+  its box. Use it to narrow a whole graph down to what matters for the focus.
+- _Show Only This Node_, by right-clicking a node, makes it the focus and
+  leaves just it and pinned ops: _Focus Here_ and _Show Only Focus_ in one step.
 - _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
   producer and consumer colours.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.

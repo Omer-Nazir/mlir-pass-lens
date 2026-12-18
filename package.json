@@ -446,6 +446,12 @@
         "icon": "$(map)"
       },
       {
+        "command": "mlirPassLens.showOnlyProducersAndConsumers",
+        "title": "Show Only Producers and Consumers",
+        "category": "MLIR Pass Lens",
+        "icon": "$(filter)"
+      },
+      {
         "command": "mlirPassLens.unfocus",
         "title": "Unfocus",
         "category": "MLIR Pass Lens"
@@ -744,6 +750,10 @@
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'"
         },
         {
+          "command": "mlirPassLens.showOnlyProducersAndConsumers",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasFocus"
+        },
+        {
           "command": "mlirPassLens.unfocus",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph' || resourceScheme == mlir-pass-lens-nav && mlirPassLens.hasFocus"
         },
@@ -1033,6 +1043,11 @@
           "command": "mlirPassLens.showWholeGraph",
           "when": "activeWebviewPanelId == 'mlirPassLens.graph'",
           "group": "navigation@0"
+        },
+        {
+          "command": "mlirPassLens.showOnlyProducersAndConsumers",
+          "when": "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasFocus",
+          "group": "navigation@0.25"
         },
         {
           "command": "mlirPassLens.showHiddenNodes",

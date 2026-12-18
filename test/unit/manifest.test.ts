@@ -74,6 +74,8 @@ const EXPECTED_COMMANDS = [
   'Strip Locations',
   'View as Graph',
   'Open in Graph',
+  'Show Whole Graph',
+  'Show Only Producers and Consumers',
   'Save as SVG (Transparent)…',
   'Save as SVG (Light)…',
   'Save as SVG (Dark)…',
@@ -149,12 +151,13 @@ describe('package.json contributions', () => {
     expect(menus['explorer/context']!.map((m) => m.submenu)).toEqual(['mlirPassLens.explorer']);
   });
 
-  it('puts the pass arrows, Show Whole Graph, hidden nodes and one menu of exports in the title bar of a graph', () => {
+  it('puts the pass arrows, Show Whole Graph, Show Only Producers and Consumers, hidden nodes and one menu of exports in the title bar of a graph', () => {
     const titleBar = menus['editor/title']!.filter((m) => m.when?.includes('mlirPassLens.graph'));
     expect(titleBar.map((m) => m.command ?? m.submenu)).toEqual([
       'mlirPassLens.previousPass',
       'mlirPassLens.nextPass',
       'mlirPassLens.showWholeGraph',
+      'mlirPassLens.showOnlyProducersAndConsumers',
       'mlirPassLens.showHiddenNodes',
       'mlirPassLens.hideHiddenNodes',
       'mlirPassLens.graphExport',
@@ -165,6 +168,11 @@ describe('package.json contributions', () => {
       "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasHidden && !mlirPassLens.graphHiddenShown",
       "activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHiddenShown",
     ]);
+    // Only with a focus, which it keeps with its producers and consumers.
+    for (const menu of ['editor/title', 'commandPalette'])
+      expect(
+        menus[menu]!.find((m) => m.command === 'mlirPassLens.showOnlyProducersAndConsumers')?.when,
+      ).toBe("activeWebviewPanelId == 'mlirPassLens.graph' && mlirPassLens.graphHasFocus");
     for (const id of ['mlirPassLens.showHiddenNodes', 'mlirPassLens.hideHiddenNodes'])
       expect(commands.find((c) => c.command === id)?.icon).toMatch(/^\$\(eye/);
     expect(menus['mlirPassLens.graphExport']!.map((m) => m.command).sort()).toEqual(
