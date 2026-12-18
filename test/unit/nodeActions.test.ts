@@ -17,6 +17,7 @@ const NODE: GraphNode = {
   traced: false,
   pinned: false,
   grouped: false,
+  group: undefined,
   tags: [],
   summary: '',
   types: [],
