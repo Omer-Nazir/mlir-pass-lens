@@ -3,22 +3,22 @@ import type { ContextBox, GraphNode } from '../core/graph/graphModel';
 import { badgeText } from '../ui/nav/badgeText';
 import type { BoundName } from './layout';
 
-const GROUPED = 'One of the ops the focus became in this pass';
+const CO_FOCUS = 'Co-focus: one of the ops the focus became in this pass';
 
 /**
- * A node's tooltip: where it stands to the focus, whether it is in the focus's group or pinned,
+ * A node's tooltip: where it stands to the focus, whether it is in the co-focus or pinned,
  * every one of its tags in full (its tag line may cut some, or leave them out), its full
  * summary, its `ins` and `outs`, then each value's type on a line of its own.
  */
 export function tooltipText(
   node: Pick<
     GraphNode,
-    'summary' | 'types' | 'operandGroups' | 'tint' | 'loopLevels' | 'pinned' | 'grouped' | 'tags'
+    'summary' | 'types' | 'operandGroups' | 'tint' | 'loopLevels' | 'pinned' | 'coFocus' | 'tags'
   >,
 ): string {
   const first = [
     standing(node),
-    node.grouped ? GROUPED : '',
+    node.coFocus ? CO_FOCUS : '',
     node.pinned ? 'Pinned' : '',
     node.tags.length > 0 ? `Tags: ${node.tags.join(' · ')}` : '',
   ]

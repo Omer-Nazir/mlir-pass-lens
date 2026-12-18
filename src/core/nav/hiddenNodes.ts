@@ -21,7 +21,7 @@ export function shownHidden(graph: SsaGraph, state: NavState): Map<string, Node>
     if (state.hidden.has(key)) found.set(key, node);
   };
   for (const node of traceOf(graph, state)?.nodes.values() ?? []) add(node);
-  for (const node of [...state.group.values(), ...state.anchors.values()]) add(node);
+  for (const node of [...state.coFocus.values(), ...state.anchors.values()]) add(node);
   if (state.whole) for (const node of topLevel(graph)) add(node);
   for (const node of visibleNodes(graph, state).values())
     for (const step of reachedFrom(graph, state, node)) add(step.node);

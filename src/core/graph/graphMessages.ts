@@ -319,7 +319,7 @@ function isNode(v: unknown): v is GraphNode {
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
     typeof v['hidden'] === 'boolean' &&
-    typeof v['grouped'] === 'boolean' &&
+    typeof v['coFocus'] === 'boolean' &&
     isNames(v['tags']) &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&

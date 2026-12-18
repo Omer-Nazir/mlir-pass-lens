@@ -62,7 +62,7 @@ export interface GraphNode {
   /** Hidden, and shown faded while the view shows its hidden nodes: nothing can be done to it but Unhide. */
   hidden: boolean;
   /** One of the several ops the focus was followed to from another pass. */
-  grouped: boolean;
+  coFocus: boolean;
   /** The user's tags, in their order; none on most nodes. */
   tags: string[];
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
@@ -231,7 +231,7 @@ export function graphModel(
       traced: traced?.has(id) ?? false,
       pinned: state.pinned.has(id),
       hidden: isHidden,
-      grouped: state.group.has(id),
+      coFocus: state.coFocus.has(id),
       tags: [...(state.tags.get(id)?.tags ?? [])],
       summary: summary(graph, node),
       types: definedTyped(graph, node),

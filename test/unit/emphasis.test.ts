@@ -119,9 +119,9 @@ describe('the colours of a trace', () => {
   });
 });
 
-describe('the colours of a group', () => {
-  const grouped: NavState = { ...state, group: new Map([1, 3].map((l) => [key(l), node(l)])) };
-  const { lines, rendered } = layoutView(graph, grouped);
+describe('the colours of a co-focus', () => {
+  const coFocus: NavState = { ...state, coFocus: new Map([1, 3].map((l) => [key(l), node(l)])) };
+  const { lines, rendered } = layoutView(graph, coFocus);
   const of = (at: NavState, selected?: number) =>
     lineStyles(
       graph,
@@ -136,18 +136,18 @@ describe('the colours of a group', () => {
     );
 
   it('keep those of its ops, and dull the rest without fading it', () => {
-    const all = of(grouped);
+    const all = of(coFocus);
     expect(all.roleLines.get(2)).toEqual({ role: 'producer', level: 1 });
     expect(all.roleLines.get(4)).toEqual({ role: 'focus', level: undefined });
     expect(all.roleLines.get(5)).toMatchObject({ role: 'consumer', dull: true });
     expect(all.faded).toEqual([]);
-    expect([...all.group].sort()).toEqual([2, 4]);
+    expect([...all.coFocus].sort()).toEqual([2, 4]);
   });
 
-  it('give way to a selection, which leaves the group marked', () => {
-    const all = of(grouped, 4);
+  it('give way to a selection, which leaves the co-focus marked', () => {
+    const all = of(coFocus, 4);
     expect(all.roleLines.get(5)).toMatchObject({ role: 'selected' });
-    expect([...all.group].sort()).toEqual([2, 4]);
+    expect([...all.coFocus].sort()).toEqual([2, 4]);
   });
 });
 

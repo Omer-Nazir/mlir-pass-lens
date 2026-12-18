@@ -284,7 +284,7 @@ const REACHED_BY: Record<ReturnType<typeof reachedPath>[number]['direction'], st
   region: '⊞',
   anchor: '⋯ not connected ⋯',
   pin: '⋯ pinned ⋯',
-  group: '⋯ same location ⋯',
+  coFocus: '⋯ same location ⋯',
   trace: '⋯ trace ⋯',
 };
 

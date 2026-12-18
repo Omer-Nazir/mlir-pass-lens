@@ -105,8 +105,8 @@ const [BEFORE, SPLIT, RENAMED] = (() => {
 
 const focusOn = (g: SsaGraph, name: string) => focusOnValue(g.values.find((v) => v.name === name)!);
 const focusName = (match: FocusMatch | undefined) => match?.focus.value?.name;
-const groupNames = (g: SsaGraph, match: FocusMatch | undefined) =>
-  [...(match?.group.values() ?? [])].map((n) => nodeLabel(g, n));
+const coFocusNames = (g: SsaGraph, match: FocusMatch | undefined) =>
+  [...(match?.coFocus.values() ?? [])].map((n) => nodeLabel(g, n));
 
 describe('a focus a pass split into several ops', () => {
   const EIGHT = ['%0', '%1', '%2', '%3', '%4', '%5', '%6', '%7'];
@@ -114,14 +114,14 @@ describe('a focus a pass split into several ops', () => {
   it('becomes all of them, with the one used outside them in focus', () => {
     const match = matchFocus(BEFORE, focusOn(BEFORE, '%2'), SPLIT)!;
     expect(focusName(match)).toBe('%7');
-    expect(groupNames(SPLIT, match)).toEqual(EIGHT);
+    expect(coFocusNames(SPLIT, match)).toEqual(EIGHT);
     expect(match.atLocation).toBe(8);
   });
 
   it('leaves out what an independent op at another location became', () => {
     const match = matchFocus(BEFORE, focusOn(BEFORE, '%5'), SPLIT)!;
     expect(focusName(match)).toBe('%15');
-    expect(groupNames(SPLIT, match)).toEqual(EIGHT.map((_, i) => `%${i + 8}`));
+    expect(coFocusNames(SPLIT, match)).toEqual(EIGHT.map((_, i) => `%${i + 8}`));
   });
 
   it('is found again from any of them', () => {
@@ -129,20 +129,20 @@ describe('a focus a pass split into several ops', () => {
       expect(focusName(matchFocus(SPLIT, focusOn(SPLIT, name), BEFORE)), name).toBe('%2');
   });
 
-  it('is followed as a group by later steps, back and forth', () => {
-    const { group } = matchFocus(BEFORE, focusOn(BEFORE, '%2'), SPLIT)!;
-    const next = matchFocus(SPLIT, focusOn(SPLIT, '%7'), RENAMED, group)!;
+  it('is followed as a co-focus by later steps, back and forth', () => {
+    const { coFocus } = matchFocus(BEFORE, focusOn(BEFORE, '%2'), SPLIT)!;
+    const next = matchFocus(SPLIT, focusOn(SPLIT, '%7'), RENAMED, coFocus)!;
     expect(focusName(next)).toBe('%17');
-    expect(groupNames(RENAMED, next)).toEqual(EIGHT.map((n) => `%1${n.slice(1)}`));
-    // The pass left the group alone: another op of it in focus stays that op.
-    const other = matchFocus(SPLIT, focusOn(SPLIT, '%2'), RENAMED, group)!;
+    expect(coFocusNames(RENAMED, next)).toEqual(EIGHT.map((n) => `%1${n.slice(1)}`));
+    // The pass left the co-focus alone: another op of it in focus stays that op.
+    const other = matchFocus(SPLIT, focusOn(SPLIT, '%2'), RENAMED, coFocus)!;
     expect(focusName(other)).toBe('%12');
-    expect(other.group.size).toBe(8);
-    const back = matchFocus(RENAMED, next.focus, SPLIT, next.group)!;
-    expect(groupNames(SPLIT, back)).toEqual(EIGHT);
-    const start = matchFocus(SPLIT, back.focus, BEFORE, back.group)!;
+    expect(other.coFocus.size).toBe(8);
+    const back = matchFocus(RENAMED, next.focus, SPLIT, next.coFocus)!;
+    expect(coFocusNames(SPLIT, back)).toEqual(EIGHT);
+    const start = matchFocus(SPLIT, back.focus, BEFORE, back.coFocus)!;
     expect(focusName(start)).toBe('%2');
-    expect(groupNames(BEFORE, start)).toEqual(['%0', '%1', '%2']);
+    expect(coFocusNames(BEFORE, start)).toEqual(['%0', '%1', '%2']);
   });
 
   it('leaves out ops that were at the location already and are still there', () => {
@@ -162,15 +162,15 @@ describe('a focus a pass split into several ops', () => {
     ]);
     const match = matchFocus(before, focusOn(before, '%conv'), after)!;
     expect(focusName(match)).toBe('%b');
-    expect(groupNames(after, match)).toEqual(['%a', '%b']);
+    expect(coFocusNames(after, match)).toEqual(['%a', '%b']);
     expect(match.atLocation).toBe(4);
     // One the pass left alone is followed by itself.
     const sum = matchFocus(before, focusOn(before, '%sum'), after)!;
     expect(focusName(sum)).toBe('%s');
-    expect(sum.group.size).toBe(0);
-    const back = matchFocus(after, match.focus, before, match.group)!;
+    expect(sum.coFocus.size).toBe(0);
+    const back = matchFocus(after, match.focus, before, match.coFocus)!;
     expect(focusName(back)).toBe('%conv');
-    expect(back.group.size).toBe(0);
+    expect(back.coFocus.size).toBe(0);
   });
 
   it('counts ops in a region as part of the op around them, unless the focus is in it', () => {
@@ -198,10 +198,10 @@ describe('a focus a pass split into several ops', () => {
     ]);
     const match = matchFocus(named, focusOn(named, '%r'), generics)!;
     expect(focusName(match)).toBe('%r');
-    expect(groupNames(generics, match)).toEqual(['%g', '%r']);
+    expect(coFocusNames(generics, match)).toEqual(['%g', '%r']);
     // In a region: the ops in regions, whose yield is no op to focus.
     const inside = matchFocus(generics, focusOn(generics, '%m'), scalar)!;
-    expect(groupNames(scalar, inside)).toEqual(['%m', '%e']);
+    expect(coFocusNames(scalar, inside)).toEqual(['%m', '%e']);
     expect(focusName(matchFocus(generics, focusOn(generics, '%m'), named))).toBe('%r');
   });
 
@@ -224,7 +224,7 @@ describe('a focus a pass split into several ops', () => {
     ]);
     const op = before.structure.ops.find((o) => o.name === 'linalg.matmul')!;
     const match = matchFocus(before, { node: { kind: 'op', op }, value: undefined }, after)!;
-    expect(match.group.size).toBe(4);
+    expect(match.coFocus.size).toBe(4);
     expect(nodeLine(match.focus.node)).toBe(3);
   });
 
@@ -247,7 +247,7 @@ describe('a focus merged with other ops, at a fused location', () => {
     return focusOnValue(g.info[op.id]!.results[0]!);
   };
   const targets = (g: SsaGraph, match: FocusMatch | undefined) =>
-    [...(match?.group.values() ?? [])].map(
+    [...(match?.coFocus.values() ?? [])].map(
       (n) => /dispatch_\d/.exec(g.structure.scanned.lines[nodeLine(n)]!)?.[0],
     );
 
@@ -265,15 +265,15 @@ describe('a focus merged with other ops, at a fused location', () => {
       const match = matchFocus(LOOSE, dispatch(LOOSE, n), EXECUTED)!;
       expect(match.focus.node).toEqual(dispatch(EXECUTED, n).node);
       expect(match.by).toBe('location');
-      expect(match.group.size).toBe(0);
+      expect(match.coFocus.size).toBe(0);
     }
   });
 
-  it('is followed as a group whose ops have their own locations', () => {
+  it('is followed as a co-focus whose ops have their own locations', () => {
     const two = matchFocus(CONCURRENT, focusOn(CONCURRENT, '%4#0'), EXECUTED)!;
     const first = { ...two, focus: dispatch(EXECUTED, 0) };
     for (const to of [LOOSE, CONCURRENT]) {
-      const next = matchFocus(EXECUTED, first.focus, to, two.group)!;
+      const next = matchFocus(EXECUTED, first.focus, to, two.coFocus)!;
       expect(targets(to, next)).toEqual(['dispatch_0', 'dispatch_1']);
       expect(next.focus.node).toEqual(dispatch(to, 0).node);
     }
@@ -304,11 +304,11 @@ describe('a focus merged with other ops, at a fused location', () => {
     const match = matchFocus(ADDS, focusOn(ADDS, '%1'), ADDED)!;
     expect(match.by).toBe('fused');
     expect(focusName(match)).toBe('%0');
-    expect(groupNames(ADDED, match)).toEqual(['%c7', '%0']);
-    const back = matchFocus(ADDED, match.focus, ADDS, match.group)!;
-    expect(groupNames(ADDS, back)).toEqual(['%c3', '%1']);
+    expect(coFocusNames(ADDED, match)).toEqual(['%c7', '%0']);
+    const back = matchFocus(ADDED, match.focus, ADDS, match.coFocus)!;
+    expect(coFocusNames(ADDS, back)).toEqual(['%c3', '%1']);
     expect(focusName(back)).toBe('%1');
-    expect(focusName(matchFocus(ADDS, back.focus, ADDED, back.group))).toBe('%0');
+    expect(focusName(matchFocus(ADDS, back.focus, ADDED, back.coFocus))).toBe('%0');
     // The location doesn't name the first add: only its op name is left to go by.
     expect(matchFocus(ADDS, focusOn(ADDS, '%0'), ADDED)?.by).toBe('position');
     expect(focusName(matchFocus(ADDS, focusOn(ADDS, '%2'), ADDED))).toBe('%1');
@@ -340,7 +340,7 @@ describe('a focus merged with other ops, at a fused location', () => {
     ]);
     const after = wrap(generic('%b', ['"m":1:1', '"m":2:2'], 'fused["m":1:1, "m":2:2]'));
     expect(focusName(matchFocus(before, focusOn(before, '%a'), after))).toBe('%b');
-    expect(groupNames(before, matchFocus(after, focusOn(after, '%b'), before))).toEqual([
+    expect(coFocusNames(before, matchFocus(after, focusOn(after, '%b'), before))).toEqual([
       '%a',
       '%b',
     ]);
@@ -348,9 +348,9 @@ describe('a focus merged with other ops, at a fused location', () => {
   });
 });
 
-describe('the group in a view', () => {
+describe('the co-focus in a view', () => {
   const match = matchFocus(BEFORE, focusOn(BEFORE, '%2'), SPLIT)!;
-  const state: NavState = { ...initialState(SPLIT, match.focus), group: match.group };
+  const state: NavState = { ...initialState(SPLIT, match.focus), coFocus: match.coFocus };
   const target = (name: string) => ({
     node: focusOn(SPLIT, name).node,
     value: undefined,
@@ -360,15 +360,19 @@ describe('the group in a view', () => {
     visibleNodes(SPLIT, s).has(nodeKey(target(name).node));
 
   it('is shown, and marked in the editor and the graph', () => {
-    expect([...match.group.keys()].every((key) => visibleNodes(SPLIT, state).has(key))).toBe(true);
+    expect([...match.coFocus.keys()].every((key) => visibleNodes(SPLIT, state).has(key))).toBe(
+      true,
+    );
     const { lines, rendered } = layoutView(SPLIT, state);
-    const { group } = lineStyles(SPLIT, state, lines, rendered);
-    const marked = [...group].map((line) => sourceAt(rendered, line)!).sort((a, b) => a - b);
-    expect(marked).toEqual([...match.group.values()].map(nodeLine));
-    const grouped = graphModel(SPLIT, state).nodes.filter((n) => n.grouped);
-    expect(grouped.map((n) => n.id).sort()).toEqual([...match.group.keys()].sort());
+    const styles = lineStyles(SPLIT, state, lines, rendered);
+    const marked = [...styles.coFocus]
+      .map((line) => sourceAt(rendered, line)!)
+      .sort((a, b) => a - b);
+    expect(marked).toEqual([...match.coFocus.values()].map(nodeLine));
+    const coFocus = graphModel(SPLIT, state).nodes.filter((n) => n.coFocus);
+    expect(coFocus.map((n) => n.id).sort()).toEqual([...match.coFocus.keys()].sort());
     const fill = { kind: 'op', op: SPLIT.structure.ops.find((o) => o.name === 'linalg.fill')! };
-    expect(reachedPath(SPLIT, state, fill as Node).map((s) => s.direction)).toEqual(['group']);
+    expect(reachedPath(SPLIT, state, fill as Node).map((s) => s.direction)).toEqual(['coFocus']);
   });
 
   it('does not make the next pass show more levels', () => {
@@ -377,18 +381,18 @@ describe('the group in a view', () => {
 
   it('stays while the focus is in it', () => {
     const inside = focusHere(SPLIT, state, focusOn(SPLIT, '%2'));
-    expect(inside.group).toBe(state.group);
+    expect(inside.coFocus).toBe(state.coFocus);
     const outside = focusHere(SPLIT, state, focusOn(SPLIT, '%s'));
-    expect(outside.group.size).toBe(0);
+    expect(outside.coFocus.size).toBe(0);
     // What was shown stays shown, as on any change of focus.
     expect(shows(outside, '%4')).toBe(true);
-    expect(resetView(SPLIT, inside).group.size).toBe(8);
+    expect(resetView(SPLIT, inside).coFocus.size).toBe(8);
   });
 
   it('goes with Show Only Focus and Unfocus, and its ops can be hidden', () => {
     expect(visibleNodes(SPLIT, focusOnly(state)).size).toBe(1);
     const unfocused = unfocus(SPLIT, state);
-    expect(unfocused.group.size).toBe(0);
+    expect(unfocused.coFocus.size).toBe(0);
     expect(shows(unfocused, '%4')).toBe(true);
     expect(shows(hideNode(SPLIT, state, target('%4')), '%4')).toBe(false);
   });
@@ -396,12 +400,12 @@ describe('the group in a view', () => {
   it('outlives a window reload and a source edit', () => {
     const saved = JSON.parse(JSON.stringify(saveState(SPLIT, state))) as unknown;
     expect(sameState(loadState(SPLIT, saved)!, state)).toBe(true);
-    expect(sameState({ ...state, group: new Map() }, state)).toBe(false);
+    expect(sameState({ ...state, coFocus: new Map() }, state)).toBe(false);
     const { lines } = SPLIT.structure.scanned;
     const edited = graph(['', ...lines]);
     const moved = rebaseState(SPLIT, edited, state)!;
-    expect([...moved.group.values()].map(nodeLine)).toEqual(
-      [...state.group.values()].map((n) => nodeLine(n) + 1),
+    expect([...moved.coFocus.values()].map(nodeLine)).toEqual(
+      [...state.coFocus.values()].map((n) => nodeLine(n) + 1),
     );
   });
 });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { graphHtml } from '../../src/ui/graph/graphHtml';
 import {
-  GROUP_WIDTH,
-  groupOutlineOf,
+  CO_FOCUS_WIDTH,
+  coFocusOutlineOf,
   MARK_WIDTH,
   markOutlineOf,
   type Rounded,
@@ -45,9 +45,11 @@ describe('a mark outline', () => {
     expect(innerEdge(markOutlineOf(round, undefined), MARK_WIDTH)).toEqual(round);
   });
 
-  it('lies against a group outline, outside it, so both show', () => {
-    const group = groupOutlineOf(box);
-    expect(innerEdge(markOutlineOf(box, group), MARK_WIDTH)).toEqual(outerEdge(group, GROUP_WIDTH));
+  it('lies against a co-focus outline, outside it, so both show', () => {
+    const coFocus = coFocusOutlineOf(box);
+    expect(innerEdge(markOutlineOf(box, coFocus), MARK_WIDTH)).toEqual(
+      outerEdge(coFocus, CO_FOCUS_WIDTH),
+    );
   });
 
   it('is a solid line of its width in the focus border colour, shown only while marked', () => {
@@ -57,7 +59,7 @@ describe('a mark outline', () => {
     expect(style).toContain('display: none;');
     expect(style).not.toMatch(/dash/);
     expect(rule('#graph .marked > .mark-outline')).toContain('display: inline;');
-    expect(rule('#graph .group-outline')).toContain(`stroke-width: ${GROUP_WIDTH};`);
+    expect(rule('#graph .co-focus-outline')).toContain(`stroke-width: ${CO_FOCUS_WIDTH};`);
     expect(page).not.toMatch(/outline-offset/);
   });
 });
