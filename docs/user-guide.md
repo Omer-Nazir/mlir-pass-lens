@@ -126,12 +126,12 @@ While a dump loads, a bar moves at the top of the pass list. If loading takes lo
 half a second, a notification says `Loading pass dumps from <name>…` as well, which you see
 when the pass list is hidden.
 
-| Message                                                                                          | Cause                                                           |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `No pass dumps found in <path>.`                                                                 | The file has no dump in it, or the folder holds no tree folder. |
-| `Could not read <path>: <error>`                                                                 | The file or folder couldn't be read.                            |
-| `Only files on disk can be opened as dumps.`                                                     | The editor's document isn't a file on disk.                     |
-| `Dumps for different scopes interleave. Run with --mlir-disable-threading for a reliable order.` | The dump was made with threading on. Shown once per dump.       |
+| Message                                                                                          | Cause                                                                        |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| `No pass dumps found in <path>.`                                                                 | The file holds no dump header and no IR, or the folder holds no tree folder. |
+| `Could not read <path>: <error>`                                                                 | The file or folder couldn't be read.                                         |
+| `Only files on disk can be opened as dumps.`                                                     | The editor's document isn't a file on disk.                                  |
+| `Dumps for different scopes interleave. Run with --mlir-disable-threading for a reliable order.` | The dump was made with threading on. Shown once per dump.                    |
 
 ### Several dumps
 
@@ -227,10 +227,6 @@ is shown only because _Show Unchanged Passes_ is on.
 - When a dump holds several runs of the pipeline, phase groups are labelled
   `Run 2 › flow`.
 
-The view's description line, beside the _Passes_ title, names the phase profile in use
-(`IREE profile`), the filter (`filter: dispatch`) and how many unchanged passes are hidden
-(`120 unchanged hidden`).
-
 ### Tooltips
 
 Hover a pass for:
@@ -318,7 +314,7 @@ container passes (`containerPasses`), and one counts only when its nested passes
 too.
 
 Unchanged passes and containers are hidden. _Show Unchanged Passes_ (the eye in the title
-bar) shows them, in grey, with the icons in the [legend](#legend-pass-list-icons);
+bar) shows them, drawn as the [legend](#legend-pass-list-icons) shows;
 _Hide Unchanged Passes_ hides them again. Both write
 [`mlirPassLens.showUnchangedPasses`](#settings).
 
@@ -1414,10 +1410,12 @@ focus, and the status bar says nothing.
 
 ### Commands
 
-Every command is in the _MLIR Pass Lens_ category of the Command Palette. The tables give
+The commands are in the _MLIR Pass Lens_ category of the Command Palette. The tables give
 each command's title as it appears, where its buttons and menu items are, and when the
 palette offers it. "A navigation view" means its editor is the active one, "a graph" that its
 tab is active, and "an MLIR editor" any editor on a `.mlir` file or in the MLIR language.
+"Right-click" in a navigation view means the _MLIR Pass Lens_ submenu of its right-click
+menu.
 The graph's own right-click menus are in [section 5](#5-graph-view).
 
 #### Commands for opening and the pass list
@@ -1518,23 +1516,23 @@ The macOS column is empty where the key is the same. All keys but **Ctrl+Alt+N**
 with the keyboard focus in a navigation view's text, or in a graph where the table says
 so.
 
-| Key                | macOS            | Command               | Where                                                            |
-| ------------------ | ---------------- | --------------------- | ---------------------------------------------------------------- |
-| **Ctrl+Alt+N**     | **Cmd+Alt+N**    | _Navigate Value_      | An MLIR editor with the keyboard focus, outside navigation views |
-| **Alt+Up**         |                  | _Expand Producers_    | Navigation view                                                  |
-| **Alt+Down**       |                  | _Expand Consumers_    | Navigation view                                                  |
-| **Alt+Shift+Up**   |                  | _Collapse Producers_  | Navigation view                                                  |
-| **Alt+Shift+Down** |                  | _Collapse Consumers_  | Navigation view                                                  |
-| **Enter**          |                  | _Focus Here_          | Navigation view                                                  |
-| **Space**          |                  | _Probe / Clear Probe_ | Navigation view                                                  |
-| **Alt+Enter**      |                  | _Open in New View_    | Navigation view, while the find box is closed                    |
-| **F12**            |                  | _Go to Definition_    | Navigation view                                                  |
-| **Ctrl+Z**         | **Cmd+Z**        | _Undo_                | Navigation view                                                  |
-| **Ctrl+Y**         | **Cmd+Shift+Z**  | _Redo_                | Navigation view                                                  |
-| **Ctrl+Shift+Z**   | **Ctrl+Shift+Z** | _Redo_                | Navigation view                                                  |
-| **Ctrl+Z**         | **Cmd+Z**        | _Undo in Graph_       | A graph                                                          |
-| **Ctrl+Y**         | **Cmd+Shift+Z**  | _Redo in Graph_       | A graph                                                          |
-| **Ctrl+Shift+Z**   | **Ctrl+Shift+Z** | _Redo in Graph_       | A graph                                                          |
+| Key                | macOS           | Command               | Where                                                            |
+| ------------------ | --------------- | --------------------- | ---------------------------------------------------------------- |
+| **Ctrl+Alt+N**     | **Cmd+Alt+N**   | _Navigate Value_      | An MLIR editor with the keyboard focus, outside navigation views |
+| **Alt+Up**         |                 | _Expand Producers_    | Navigation view                                                  |
+| **Alt+Down**       |                 | _Expand Consumers_    | Navigation view                                                  |
+| **Alt+Shift+Up**   |                 | _Collapse Producers_  | Navigation view                                                  |
+| **Alt+Shift+Down** |                 | _Collapse Consumers_  | Navigation view                                                  |
+| **Enter**          |                 | _Focus Here_          | Navigation view                                                  |
+| **Space**          |                 | _Probe / Clear Probe_ | Navigation view                                                  |
+| **Alt+Enter**      |                 | _Open in New View_    | Navigation view, while the find box is closed                    |
+| **F12**            |                 | _Go to Definition_    | Navigation view                                                  |
+| **Ctrl+Z**         | **Cmd+Z**       | _Undo_                | Navigation view                                                  |
+| **Ctrl+Y**         | **Cmd+Shift+Z** | _Redo_                | Navigation view                                                  |
+| **Ctrl+Shift+Z**   |                 | _Redo_                | Navigation view                                                  |
+| **Ctrl+Z**         | **Cmd+Z**       | _Undo in Graph_       | A graph                                                          |
+| **Ctrl+Y**         | **Cmd+Shift+Z** | _Redo in Graph_       | A graph                                                          |
+| **Ctrl+Shift+Z**   |                 | _Redo in Graph_       | A graph                                                          |
 
 Undo and redo in a graph act on its navigation view's history ([Undo and redo](#undo-and-redo)).
 Mouse actions and **Esc** in the graph are in [section 5](#5-graph-view). Rebind any of
@@ -1583,7 +1581,7 @@ regroups when the setting changes.
 
 | Field             | Type and default                           | Meaning                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`            | String, required                           | Shown in the pass list's description (`Linalg to LLVM profile`).                                                                                                                                                                                                                                                              |
+| `name`            | String, required                           | Names the profile in warnings. A profile named `IREE` replaces the built-in one.                                                                                                                                                                                                                                              |
 | `detect`          | Regex, required                            | The profile applies to a dump in which some pass argument matches.                                                                                                                                                                                                                                                            |
 | `phases`          | List of strings, required, not empty       | The phase names, in pipeline order.                                                                                                                                                                                                                                                                                           |
 | `rules`           | List of `{ "match", "phase" }`, required   | `match` is a regex tested against each pass argument; the first rule that matches wins. `phase` must be in `phases`. A pass no rule matches stays in the current phase, and a rule for an earlier phase than the current one is ignored, unless it starts a new run (`restart`). Before the first match the phase is `start`. |
@@ -1603,8 +1601,8 @@ profile with a mistake is skipped, with one warning `Ignoring phase profile: <er
 | `profile "<name>": "detect" must be a valid regex`                     | `detect` is missing or doesn't compile.                     |
 | `profile "<name>": "rules" must be a list`                             | `rules` is missing or not a list.                           |
 | `profile "<name>": each rule must be an object`                        | A rule isn't `{ … }`.                                       |
-| `profile "<name>": invalid rule regex <match>`                         | A rule's `match` is missing or doesn't compile.             |
-| `profile "<name>": rule phase <phase> is not in "phases"`              | A rule names a phase `phases` doesn't list.                 |
+| `profile "<name>": invalid rule regex "<match>"`                       | A rule's `match` is missing or doesn't compile.             |
+| `profile "<name>": rule phase "<phase>" is not in "phases"`            | A rule names a phase `phases` doesn't list.                 |
 | `profile "<name>": "nestedPriority" must list phases from "phases"`    | `nestedPriority` names an unknown phase.                    |
 | `profile "<name>": "containerPasses" must be a valid regex`            | `containerPasses` doesn't compile.                          |
 | `profile "<name>": "lookAhead" must be an integer of at least 1`       | `lookAhead` is 0, negative or not a whole number.           |
@@ -1615,7 +1613,7 @@ profile with a mistake is skipped, with one warning `Ignoring phase profile: <er
 
 #### `mlirPassLens.showUnchangedPasses`
 
-Boolean. Default `false`. Lists unchanged passes and containers, in grey
+Boolean. Default `false`. Lists unchanged passes and containers
 ([Unchanged passes and containers](#unchanged-passes-and-containers)). The eye in the pass
 list's title bar writes it.
 
@@ -1740,11 +1738,11 @@ Override them in your settings; a block named after a theme applies only to that
 }
 ```
 
-The producer (blue), consumer (orange) and loop (purple) colours are fixed: each fades with
-its level ([Legend: levels](#legend-levels)), which a theme colour can't express, so each has
-one value for dark themes and one for light ones. Graph nodes that are not the focus, a producer, a
-consumer or a loop node take the editor's background and its description text colour. A graph exported with a _Light_ or
-_Dark_ background in the other kind of theme than the current one uses the defaults above,
+The producer, consumer and loop colours
+([Legend: roles and colours](#legend-roles-and-colours)) are fixed: they change with the
+level ([Legend: levels](#legend-levels)), which a theme colour can't express, so each has one
+value for dark themes and one for light ones. The other graph nodes use the editor's colours
+([Legend: nodes](#legend-nodes)). A graph exported with a _Light_ or _Dark_ background in the other kind of theme than the current one uses the defaults above,
 not your overrides.
 
 ### Syntax colours in the code panel
