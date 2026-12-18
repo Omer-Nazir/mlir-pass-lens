@@ -5,7 +5,7 @@ Everything MLIR Pass Lens does, feature by feature. For a first look, follow the
 
 Each symbol, colour and line style is explained once, in a section headed "Legend", and
 the other sections link to it. The pictures are from the extension itself, on real IREE
-dumps.
+dumps and the extension's test files.
 
 ## Contents
 
@@ -226,6 +226,8 @@ is shown only because _Show Unchanged Passes_ is on.
   `util.initializer, util.func`.
 - When a dump holds several runs of the pipeline, phase groups are labelled
   `Run 2 › flow`.
+- A line above the passes names the phase profile in use (`IREE profile`), the filter
+  (`filter: dispatch`) and how many unchanged passes are hidden (`120 unchanged hidden`).
 
 ### Tooltips
 
@@ -1136,7 +1138,7 @@ draws each one.
 | Click a line                                     | Nothing.                                                                                                                                                                                                                              |
 | Double-click a node                              | [Probes](#probe) it.                                                                                                                                                                                                                  |
 | Double-click a line                              | Picks it, or lets go of it if it is picked (see [Line box](#line-box)).                                                                                                                                                               |
-| Middle-click a node                              | _Focus Here_. Nothing on the focus itself.                                                                                                                                                                                            |
+| Middle-click a node                              | _Focus Here_. Nothing on the focus or a hidden node.                                                                                                                                                                                  |
 | **Ctrl+click** (**Cmd+click** on macOS)          | Marks a node, or unmarks it. Right-click a marked node to act on all of them. On macOS, **Ctrl+click** opens the menu.                                                                                                                |
 | Right-click                                      | Opens a [menu](#right-click-menus).                                                                                                                                                                                                   |
 | Drag                                             | Pans.                                                                                                                                                                                                                                 |
@@ -1267,7 +1269,7 @@ closes it.
   no hints.
 - The code is coloured as the editor colours MLIR when an MLIR language
   extension is installed, and follows theme changes (see
-  [Theme colours](#theme-colours)).
+  [Syntax colours in the code panel](#syntax-colours-in-the-code-panel)).
 
 The panel closes when its node is no longer drawn.
 
@@ -1583,7 +1585,7 @@ regroups when the setting changes.
 
 | Field             | Type and default                           | Meaning                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`            | String, required                           | Names the profile in warnings. A profile named `IREE` replaces the built-in one.                                                                                                                                                                                                                                              |
+| `name`            | String, required                           | Names the profile in warnings and in the line above the passes. A profile named `IREE` replaces the built-in one.                                                                                                                                                                                                             |
 | `detect`          | Regex, required                            | The profile applies to a dump in which some pass argument matches.                                                                                                                                                                                                                                                            |
 | `phases`          | List of strings, required, not empty       | The phase names, in pipeline order.                                                                                                                                                                                                                                                                                           |
 | `rules`           | List of `{ "match", "phase" }`, required   | `match` is a regex tested against each pass argument; the first rule that matches wins. `phase` must be in `phases`. A pass no rule matches stays in the current phase, and a rule for an earlier phase than the current one is ignored, unless it starts a new run (`restart`). Before the first match the phase is `start`. |
