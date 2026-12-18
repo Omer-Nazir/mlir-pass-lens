@@ -1,9 +1,8 @@
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 
 /**
- * The IR of each case the memref design of #56 names, by its number there:
- * https://github.com/omernazir-10xe/mlir-pass-lens/issues/56. Line 1 of a case
- * is the line after the function's header, as in the design's numbering.
+ * The IR of each memref case, by number. Line 1 of a case is the line after
+ * the function's header.
  */
 const T = 'memref<8xf32>';
 const V = 'memref<4xf32, strided<[1], offset: ?>>';
