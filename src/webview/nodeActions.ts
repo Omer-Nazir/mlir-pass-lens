@@ -29,7 +29,7 @@ const LEVELS: [string, LevelsChoice][] = [
 
 /**
  * A node's menu: Focus Here, Trace to Focus (if there is a focus) and Hide on any
- * node but the focus; Levels each way on the focus; Pin or Unpin; Add Tag, and Edit Tags on a
+ * node but the focus; Levels each way on the focus; Show Only This Node; Pin or Unpin; Add Tag, and Edit Tags on a
  * tagged node (the extension asks for the text); Clear Trace on a traced node; Open
  * or Close Region on a region op, and all the regions in it; Unfocus on the focus.
  * A hidden node shown faded has only Unhide.
@@ -49,8 +49,9 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
         })),
       });
     }
+    entries.push(act('Show Only This Node', 'showOnlyThis'));
   } else {
-    entries.push(act('Focus Here', 'focusHere'));
+    entries.push(act('Focus Here', 'focusHere'), act('Show Only This Node', 'showOnlyThis'));
     if (hasFocus) entries.push(act('Trace to Focus', 'traceToFocus'));
     entries.push(act('Hide', 'hide'));
   }
@@ -141,7 +142,11 @@ export function viewEntries(
   const entries = inBox ? subRegionEntries(inBox) : regionEntries(nodes);
   entries.push(viewEntry('Show Whole Graph', 'showWholeGraph'));
   if (nodes.some((n) => n.focus))
-    entries.push(viewEntry('Show Only Focus', 'showOnlyFocus'), viewEntry('Unfocus', 'unfocus'));
+    entries.push(
+      viewEntry('Show Only Focus', 'showOnlyFocus'),
+      viewEntry('Show Only Producers and Consumers', 'showOnlyProducersAndConsumers'),
+      viewEntry('Unfocus', 'unfocus'),
+    );
   if (nodes.some((n) => n.pinned)) entries.push(viewEntry('Unpin All', 'unpinAll'));
   if (hidden.shown) entries.push(viewEntry('Hide Hidden Nodes', 'hideHiddenNodes'));
   else if (hidden.count > 0) entries.push(viewEntry('Show Hidden Nodes', 'showHiddenNodes'));
