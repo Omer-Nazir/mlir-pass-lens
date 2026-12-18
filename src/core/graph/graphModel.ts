@@ -4,13 +4,14 @@ import {
   carriedFrom,
   consumerPoints,
   loopLevels,
+  memoryExit,
+  modifiedInPlace,
   type Node,
   nodeKey,
-  memoryExit,
   nodeLine,
   nodeOfValue,
   nodeOpName,
-  modifiedInPlace,
+  opNodeKey,
   producerPoints,
   regionEnds,
   sourcesOf,
@@ -188,8 +189,8 @@ export function graphModel(
 
   const subRegions = subRegionWays(
     graph,
-    (op) => state.opened.has(keyOf(op)),
-    (op) => shown.has(keyOf(op)),
+    (op) => state.opened.has(opNodeKey(op)),
+    (op) => shown.has(opNodeKey(op)),
   );
 
   const around = contextOps(visible);
@@ -356,7 +357,7 @@ function edgesOf(
   const loopAround = (from: Node, user: Op): string | undefined =>
     enclosingOps(from)
       .filter((op) => hasNextIteration(op) && isInside(user.block.region, op))
-      .map(keyOf)
+      .map(opNodeKey)
       .find((key) => visible.has(key) || around.has(key));
   /** From where `user` gets a value: for a memref, the op that last modified it. */
   const add = (value: Value, user: Op, target: string, kind: EdgeKind): void => {
@@ -375,7 +376,7 @@ function edgesOf(
       );
       let linked = false;
       for (const { op: from, way, as } of inside) {
-        const source = keyOf(from!);
+        const source = opNodeKey(from!);
         link(source, id, way === 'link' ? 'memory' : 'leave', name, { as });
         linked ||= way === 'link' && visible.has(source);
       }
@@ -391,7 +392,7 @@ function edgesOf(
     written?.names.forEach((name, i) => {
       if (ended?.includes(name)) return;
       const operand = graph.info[op.id]!.operands[i];
-      link(id, keyOf(written.owner), 'leave', name, { operand });
+      link(id, opNodeKey(written.owner), 'leave', name, { operand });
     });
   };
   for (const node of ordered) {
@@ -404,7 +405,7 @@ function edgesOf(
       if (carried) {
         // Drawn from the terminator passing it, when shown: the yield carrying it back
         // round the loop, the condition passing it on into a while loop's body.
-        const from = keyOf(carried.terminator);
+        const from = opNodeKey(carried.terminator);
         if (visible.has(from)) link(from, id, 'carry', carried.value, { operand: carried.value });
         else add(carried.value, carried.terminator, id, 'carry');
       }
@@ -522,14 +523,10 @@ function definedTyped(graph: SsaGraph, node: Node): TypedName[] {
 
 function enclosingVisible(visible: ReadonlyMap<string, Node>, node: Node): string | undefined {
   for (let owner = regionOf(node).owner; owner; owner = owner.block.region.owner) {
-    const key = keyOf(owner);
+    const key = opNodeKey(owner);
     if (visible.has(key)) return key;
   }
   return undefined;
-}
-
-function keyOf(op: Op): string {
-  return nodeKey({ kind: 'op', op });
 }
 
 /** The region a node sits in directly: an op's block's, or an argument's. */

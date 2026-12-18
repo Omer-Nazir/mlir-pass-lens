@@ -18,6 +18,7 @@ import {
   nodeLabel,
   nodeLine,
   nodeOfValue,
+  opNodeKey,
   producerPoints,
 } from '../../core/nav/dataflow';
 import { nameAt, opAtLine } from '../../core/nav/focusAt';
@@ -184,9 +185,7 @@ function appendLastModified(
   value: Value,
   visible: ReadonlyMap<string, Node>,
 ): void {
-  const changes = lastModified(view.graph, user, value, (op) =>
-    visible.has(nodeKey({ kind: 'op', op })),
-  );
+  const changes = lastModified(view.graph, user, value, (op) => visible.has(opNodeKey(op)));
   if (changes.length === 0) return;
   const named = changes.slice(0, MEMORY_NAMED).map(({ op, as, way }) => {
     const name = as === value ? '' : ` as \`${as.name}\``;
@@ -336,7 +335,7 @@ function opNameHover(
   if (!op || op.startLine !== line) return undefined;
   const start = view.graph.structure.scanned.clean[line]?.indexOf(op.name) ?? -1;
   if (start < 0 || column < start || column > start + op.name.length) return undefined;
-  const isShown = visibleNodes(view.graph, view.state).has(nodeKey({ kind: 'op', op }));
+  const isShown = visibleNodes(view.graph, view.state).has(opNodeKey(op));
   const region =
     op.regions.length > 0 && isShown ? regionLink(view, { kind: 'op', op }, at) : undefined;
   const hasResult = view.graph.info[op.id]!.results.length > 0;

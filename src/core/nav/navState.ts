@@ -7,6 +7,7 @@ import {
   type Node,
   nodeKey,
   nodeOfValue,
+  opNodeKey,
   type Point,
   pointKey,
   pointOwner,
@@ -64,7 +65,7 @@ export function focusOnValue(value: Value): Focus {
 export function inGroup(state: NavState, node: Node): boolean {
   return (
     state.group.has(nodeKey(node)) ||
-    enclosingOps(node).some((op) => state.group.has(nodeKey({ kind: 'op', op })))
+    enclosingOps(node).some((op) => state.group.has(opNodeKey(op)))
   );
 }
 

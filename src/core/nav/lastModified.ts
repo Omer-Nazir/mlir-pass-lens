@@ -2,7 +2,7 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { isInside } from '../ssa/buffers';
 import type { SourceWay } from '../ssa/memory';
 import type { Op } from '../ssa/structure';
-import { type Node, nodeKey, regionEnds, sourcesOf, usedValues } from './dataflow';
+import { type Node, opNodeKey, regionEnds, sourcesOf, usedValues } from './dataflow';
 
 /** An op that last modified a memref another op uses. */
 export interface Modification {
@@ -61,7 +61,7 @@ export function modifiedLabels(
   lineNumber: (line: number) => number | undefined,
 ): ModifiedLabel[] {
   const labels: ModifiedLabel[] = [];
-  const isShown = (op: Op): boolean => shown.has(nodeKey({ kind: 'op', op }));
+  const isShown = (op: Op): boolean => shown.has(opNodeKey(op));
   for (const node of shown.values()) {
     if (node.kind !== 'op') continue;
     const { op } = node;

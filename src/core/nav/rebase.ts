@@ -1,7 +1,7 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
-import { type Node, nodeKey, type Point, pointKey } from './dataflow';
+import { type Node, nodeKey, opNodeKey, type Point, pointKey } from './dataflow';
 import { type Focus, initialState, type NavState } from './navState';
 import { otherOpsWithBody, overviewOps } from './regions';
 import type { Tagged } from './tags';
@@ -49,7 +49,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     const closed = new Set(otherOpsWithBody(from, state.opened.values()).map(op));
     openOps.push(...overviewOps(to).filter((o) => !closed.has(o)));
   }
-  for (const moved of openOps) if (moved) opened.set(nodeKey({ kind: 'op', op: moved }), moved);
+  for (const moved of openOps) if (moved) opened.set(opNodeKey(moved), moved);
   const tags = new Map<string, Tagged>();
   for (const tagged of state.tags.values()) {
     const moved = node(tagged.node);

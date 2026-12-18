@@ -2,7 +2,7 @@ import { locationParts } from '../dump/opLocation';
 import type { SsaGraph } from '../ssa/graph';
 import { regionExit } from '../ssa/regionExit';
 import type { Op } from '../ssa/structure';
-import { consumerNeighbours, type Node, nodeKey } from './dataflow';
+import { consumerNeighbours, type Node, opNodeKey } from './dataflow';
 import { type Focus, focusOnValue, type NavState } from './navState';
 import { locations } from './opLocations';
 import { enclosingOps } from './regions';
@@ -48,7 +48,7 @@ export function matchFocus(
     return {
       focus: mapFocus(to, focus, there.op),
       by: there.by,
-      group: new Map(several.map((o) => [keyOf(o), { kind: 'op', op: o }])),
+      group: new Map(several.map((o) => [opNodeKey(o), { kind: 'op', op: o }])),
       atLocation: there.atLocation,
     };
   }
@@ -76,7 +76,7 @@ function matchLocation(
 ): { op: Op; ops: Op[]; by: 'location' | 'fused'; atLocation: number } | undefined {
   const loc = locations(from).of(op.endLine);
   if (loc === undefined) return undefined;
-  const grouped = group.has(keyOf(op));
+  const grouped = group.has(opNodeKey(op));
   const exact = (l: string) => l === loc;
   const oursHere = [...opsAt(from, exact).keys()];
   const theirsHere = [...opsAt(to, exact).keys()];
@@ -132,7 +132,7 @@ function matchLocation(
   const wasInGroup = (o: Op) => {
     const kind = kindOf(to, o);
     const old = leftAlone(kind) ? twin(kind, o, after, before) : undefined;
-    return old !== undefined && group.has(keyOf(old));
+    return old !== undefined && group.has(opNodeKey(old));
   };
   const found = (one: Op, ops: Op[]) => ({
     op: one,
@@ -272,10 +272,6 @@ function matchPosition(from: SsaGraph, op: Op, to: SsaGraph): Op | undefined {
   // As many of its kind as before: most passes keep their order.
   const same = mine.length === theirs.length ? theirs[mine.indexOf(op)] : undefined;
   return same ?? theirs.reduce((best, o) => (away(o) < away(best) ? o : best));
-}
-
-function keyOf(op: Op): string {
-  return nodeKey({ kind: 'op', op });
 }
 
 function mapFocus(to: SsaGraph, focus: Focus, op: Op): Focus {

@@ -17,7 +17,11 @@ import type { Op } from '../ssa/structure';
 export type Node = { kind: 'op'; op: Op } | { kind: 'argument'; value: Value };
 
 export function nodeKey(node: Node): string {
-  return node.kind === 'op' ? `op:${node.op.id}` : `arg:${node.value.id}`;
+  return node.kind === 'op' ? opNodeKey(node.op) : `arg:${node.value.id}`;
+}
+
+export function opNodeKey(op: Op): string {
+  return `op:${op.id}`;
 }
 
 /** The node that defines a value: its op, or the argument itself. */

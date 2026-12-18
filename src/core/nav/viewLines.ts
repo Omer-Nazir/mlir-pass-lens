@@ -1,7 +1,7 @@
 import type { SsaGraph, Value } from '../ssa/graph';
 import { ALIAS_USE } from '../ssa/statements';
 import type { Block, Op } from '../ssa/structure';
-import { definedValues, type Node, nodeKey } from './dataflow';
+import { definedValues, type Node, nodeKey, opNodeKey } from './dataflow';
 import { type NavState, visibleNodes } from './navState';
 import { blockLabelLines, nodeLines, opFrameLines, range } from './nodeLines';
 import { type RenderedView, renderView } from './render';
@@ -63,7 +63,7 @@ export function viewLines(
   for (const node of visible.values()) {
     for (const value of definedValues(graph, node)) {
       for (const use of value.uses) {
-        if (!use.captured || !visible.has(nodeKey({ kind: 'op', op: use.op }))) continue;
+        if (!use.captured || !visible.has(opNodeKey(use.op))) continue;
         useSites.push({
           line: use.slot.line,
           start: use.slot.start,

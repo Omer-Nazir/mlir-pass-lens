@@ -2,7 +2,7 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { isRecord } from '../typeGuards';
-import { type Node, nodeKey, type Point, pointKey } from './dataflow';
+import { type Node, nodeKey, opNodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { otherOpsWithBody } from './regions';
 import { cleanTags, type Tagged } from './tags';
@@ -136,7 +136,6 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
         return undefined;
     }
   };
-  const regionKey = (o: Op): string => nodeKey({ kind: 'op', op: o });
   const tagged = (t: unknown): Tagged | undefined => {
     if (!isRecord(t) || !Array.isArray(t['tags'])) return undefined;
     const [found, tags] = [node(t['node']), cleanTags(t['tags'])];
@@ -152,10 +151,10 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
     hidden: collect(saved['hidden'], node, nodeKey),
     opened:
       saved['closed'] === undefined
-        ? collect(saved['opened'], op, regionKey)
+        ? collect(saved['opened'], op, opNodeKey)
         : new Map(
-            otherOpsWithBody(graph, collect(saved['closed'], op, regionKey).values()).map((o) => [
-              regionKey(o),
+            otherOpsWithBody(graph, collect(saved['closed'], op, opNodeKey).values()).map((o) => [
+              opNodeKey(o),
               o,
             ]),
           ),

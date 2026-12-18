@@ -12,6 +12,7 @@ import {
   memoryReaders,
   type Node,
   nodeKey,
+  opNodeKey,
   pointOwner,
   pointTargets,
   producerNeighbours,
@@ -57,7 +58,7 @@ export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
   // Expanding a body node's producers or consumers asks to see them marked.
   const inOpened =
     !expandedTargets(graph, state).has(key) &&
-    enclosingOps(node).some((op) => state.opened.has(nodeKey({ kind: 'op', op })));
+    enclosingOps(node).some((op) => state.opened.has(opNodeKey(op)));
   return inOpened ? PLAIN : { role: 'related', level: undefined };
 }
 

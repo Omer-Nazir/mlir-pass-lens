@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
 import { hideNodes, wholeGraph } from '../../src/core/nav/actions';
-import { nodeKey } from '../../src/core/nav/dataflow';
+import { opNodeKey } from '../../src/core/nav/dataflow';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { opsWithBody } from '../../src/core/nav/regions';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
@@ -17,7 +17,7 @@ function load(fixture: string): SsaGraph {
 /** The whole graph without a focus, every region expanded. */
 function expanded(graph: SsaGraph): NavState {
   const whole = wholeGraph(graph, initialState(graph, undefined));
-  const opened = new Map(opsWithBody(graph).map((op) => [nodeKey({ kind: 'op', op }), op]));
+  const opened = new Map(opsWithBody(graph).map((op) => [opNodeKey(op), op]));
   return { ...whole, opened };
 }
 /** Each edge as `kind source -> target value`, by the nodes' labels. */
