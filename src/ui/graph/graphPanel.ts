@@ -33,7 +33,7 @@ const INS_AND_OUTS_SETTING = 'graph.insAndOuts';
  * Graphs with more nodes than this are not drawn unless asked: on real dumps
  * opening one takes over a second, during which the panel does not respond.
  */
-export const NODE_LIMIT = 1000;
+const NODE_LIMIT = 1000;
 
 /**
  * Where a graph opens: beside its view, which keeps the keyboard, or as a

@@ -242,20 +242,7 @@ function appendMenu(
   if (path.length > 0 && focus) {
     const parts = [nodeLabel(view.graph, focus.node)];
     path.forEach((step, i) => {
-      const arrow =
-        step.direction === 'producer'
-          ? '←'
-          : step.direction === 'consumer'
-            ? '→'
-            : step.direction === 'region'
-              ? '⊞'
-              : step.direction === 'anchor'
-                ? '⋯ not connected ⋯'
-                : step.direction === 'pin'
-                  ? '⋯ pinned ⋯'
-                  : step.direction === 'group'
-                    ? '⋯ same location ⋯'
-                    : '⋯ trace ⋯';
+      const arrow = REACHED_BY[step.direction];
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
@@ -290,6 +277,17 @@ function appendMenu(
   md.appendMarkdown(links.join(' · '));
   if (!applicable.notFocus) appendLevels(md, view, target, at);
 }
+
+/** How each step of the Reached path was taken. */
+const REACHED_BY: Record<ReturnType<typeof reachedPath>[number]['direction'], string> = {
+  producer: '←',
+  consumer: '→',
+  region: '⊞',
+  anchor: '⋯ not connected ⋯',
+  pin: '⋯ pinned ⋯',
+  group: '⋯ same location ⋯',
+  trace: '⋯ trace ⋯',
+};
 
 /** Probe, or Clear Probe on the probed node. */
 function probeLink(view: NavView, node: Node, at: HoverPosition): string {

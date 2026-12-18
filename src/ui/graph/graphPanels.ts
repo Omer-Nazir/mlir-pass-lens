@@ -35,25 +35,19 @@ export class GraphPanels implements vscode.Disposable {
       }),
       // From the editor title the view's URI comes along; from the palette, the active view.
       // On a raw dump, its navigation view opens first.
-      vscode.commands.registerCommand('mlirPassLens.viewAsGraph', async (uri?: unknown) => {
+      command('mlirPassLens.viewAsGraph', async (uri?: unknown) => {
         const view = uri instanceof vscode.Uri ? navigation.documents.get(uri) : undefined;
         this.open(view ?? navigation.activeView() ?? (await navigation.openUnfocused()));
       }),
       // Right-click or a hover's Graph link: the op becomes the focus, then the graph shows.
-      vscode.commands.registerCommand('mlirPassLens.openInGraph', (from?: unknown) =>
+      command('mlirPassLens.openInGraph', (from?: unknown) =>
         this.openInGraph(hoverPosition(from)),
       ),
       command('mlirPassLens.showWholeGraph', () =>
         this.activePanel()?.viewCommand('showWholeGraph'),
       ),
-      // From a graph, or from the navigation view.
-      command('mlirPassLens.unfocus', () => {
-        const panel = this.activePanel();
-        if (panel) return panel.viewCommand('unfocus');
-        const view = navigation.activeView();
-        return view && navigation.viewCommand(view, 'unfocus');
-      }),
       // From a graph's title bar, or from the navigation view.
+      command('mlirPassLens.unfocus', () => this.viewCommand('unfocus')),
       command('mlirPassLens.showHiddenNodes', () => this.viewCommand('showHiddenNodes')),
       command('mlirPassLens.hideHiddenNodes', () => this.viewCommand('hideHiddenNodes')),
       // The graph's Export menu.
@@ -67,12 +61,8 @@ export class GraphPanels implements vscode.Disposable {
       command('mlirPassLens.copyGraphPngLight', () => this.copy('light')),
       command('mlirPassLens.copyGraphPngDark', () => this.copy('dark')),
       // Ctrl+Z / Ctrl+Y while a graph has the keyboard: its view's undo and redo.
-      vscode.commands.registerCommand('mlirPassLens.graphUndo', () =>
-        this.activePanel()?.stepHistory('undo'),
-      ),
-      vscode.commands.registerCommand('mlirPassLens.graphRedo', () =>
-        this.activePanel()?.stepHistory('redo'),
-      ),
+      command('mlirPassLens.graphUndo', () => this.activePanel()?.stepHistory('undo')),
+      command('mlirPassLens.graphRedo', () => this.activePanel()?.stepHistory('redo')),
       navigation.onDidUpdateView((view) => {
         this.panels.get(view)?.update();
         this.updateContext();

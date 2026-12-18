@@ -68,11 +68,15 @@ export class GapFolds implements vscode.Disposable {
         'editor.removeManualFoldingRanges',
       );
     }
+    this.forget();
+    this.dirty = false;
+    this.restoring = false;
+  }
+
+  private forget(): void {
     this.folded.clear();
     this.stale.clear();
     this.open.clear();
-    this.dirty = false;
-    this.restoring = false;
   }
 
   /** Makes the active editor's folds match `gaps`. */
@@ -84,20 +88,11 @@ export class GapFolds implements vscode.Disposable {
       const returning = (this.editor !== undefined || this.reloaded) && !this.dirty;
       this.editor = editor;
       if (returning) this.awaitRestore(editor);
-      else {
-        this.folded.clear();
-        this.stale.clear();
-        this.open.clear();
-      }
+      else this.forget();
     }
     if (this.dirty) await this.clear(editor);
-    // VS Code opens a fold to reveal a cursor inside it; after a text swap the
-    // old cursor can land on a gap's hidden lines, so park it on the gap's line.
-    const parked = editor.selections.map((s) => {
-      const g = gaps.find((g) => s.active.line > g.line && s.active.line <= g.end);
-      return g ? atLine(g.line) : s;
-    });
-    if (parked.some((s, i) => s !== editor.selections[i])) editor.selections = parked;
+    // After a text swap the old cursor can land on a gap's hidden lines.
+    parkCursors(editor, gaps);
     const plan = planFolds([...this.folded.values()], [...this.stale.values()], gaps);
     if (plan.create.length > 0) {
       const doc = editor.document;
@@ -151,9 +146,7 @@ export class GapFolds implements vscode.Disposable {
         const gaps = [...this.folded.values()];
         // Part of them may be back after a reload: drop those first.
         if (reloaded) this.dirty = true;
-        this.folded.clear();
-        this.stale.clear();
-        this.open.clear();
+        this.forget();
         await this.sync(editor, gaps);
       });
     }, RESTORE_WAIT_MS);
@@ -192,13 +185,7 @@ export class GapFolds implements vscode.Disposable {
   async foldAll(editor: vscode.TextEditor): Promise<void> {
     if (editor !== this.editor || this.dirty || this.folded.size === 0) return;
     const gaps = [...this.folded.values()];
-    // A cursor a fold would hide is moved to the end of the gap's first line,
-    // scrolling sideways when that line is long: put it at the line's start.
-    const parked = editor.selections.map((s) => {
-      const g = gaps.find((g) => s.active.line > g.line && s.active.line <= g.end);
-      return g ? atLine(g.line) : s;
-    });
-    if (parked.some((s, i) => s !== editor.selections[i])) editor.selections = parked;
+    parkCursors(editor, gaps);
     await vscode.commands.executeCommand('editor.fold', {
       levels: 1,
       selectionLines: gaps.map((g) => g.line),
@@ -248,6 +235,19 @@ export class GapFolds implements vscode.Disposable {
 
 function key(gap: FoldGap): string {
   return `${gap.line}:${gap.end}`;
+}
+
+/**
+ * Moves each cursor a gap's fold would hide to the start of the gap's first
+ * line. Else VS Code opens the fold to reveal it, or moves it to the end of
+ * that line, scrolling sideways when the line is long.
+ */
+function parkCursors(editor: vscode.TextEditor, gaps: readonly FoldGap[]): void {
+  const parked = editor.selections.map((s) => {
+    const g = gaps.find((g) => s.active.line > g.line && s.active.line <= g.end);
+    return g ? atLine(g.line) : s;
+  });
+  if (parked.some((s, i) => s !== editor.selections[i])) editor.selections = parked;
 }
 
 function atLine(line: number): vscode.Selection {
