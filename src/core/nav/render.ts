@@ -46,9 +46,22 @@ export function renderView(source: readonly string[], visible: ReadonlySet<numbe
     docLineOf.set(i, i + 1);
     lines.push({ kind: visible.has(i) ? 'source' : 'hidden', source: i });
   }
-  const gaps = gapsOf(source.length, (line) => visible.has(line));
+  const gaps = gapsOf(foldableLines(source.length, source[source.length - 1] === ''), (line) =>
+    visible.has(line),
+  );
   // The text is the header and the whole source whatever is shown: join it once.
   return { lines, text: wholeText(source), gaps, docLineOf };
+}
+
+/**
+ * The source lines a gap may cover: all but an empty last line, the one after
+ * the text's final newline. VS Code can't fold it: a fold made from a selection
+ * that ends at the start of a line leaves that line out. A gap that counted it
+ * would never look folded, and after a window reload the view would take its
+ * folds for lost and make them all again.
+ */
+function foldableLines(count: number, endsEmpty: boolean): number {
+  return endsEmpty ? count - 1 : count;
 }
 
 /** The gaps for the source lines not shown. */
@@ -102,7 +115,7 @@ export function gapsWithoutAliases(
 ): Gap[] {
   // The document is the header and then the source, line by line.
   return gapsOf(
-    view.lines.length - 1,
+    foldableLines(view.lines.length - 1, view.text.endsWith('\n')),
     (line) => !aliasLines.has(line) && (!collapsed || view.lines[line + 1]!.kind === 'source'),
   );
 }
