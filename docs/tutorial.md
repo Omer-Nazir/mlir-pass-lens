@@ -262,15 +262,15 @@ With `--mlir-print-debuginfo` in the dump, ops are matched by their
 
 A pass can also turn one op into several at the same location, as when it
 rewrites a `linalg.matmul` into a few `linalg.generic`s. The view then shows all
-of them, with a white bar beside them in the editor and a white outline in the
+of them, the _co-focus_, with a white bar beside them in the editor and a white outline in the
 graph (black in light themes). Every other op turns grey; probe one to see its
 own producers and consumers in colour. The status bar says how many ops there
 are. The focus goes to the one that stands for the original: its result is used
-outside the group. ← from any op of the group goes back to the `linalg.matmul`.
+outside the co-focus. ← from any op of the co-focus goes back to the `linalg.matmul`.
 An op nested in another op's region counts as part of that op. Ops that were at
 the location before the pass and are still there, such as the padding of a
 convolution, are left out, and the status bar says so: _2 of 4 ops at this
-location_. The marks stay while the focus is in the group.
+location_. The marks stay while the focus is in the co-focus.
 
 It works the other way round too, when a pass makes one op of several and gives
 it all their locations: `loc(fused["a.mlir":4:8, "a.mlir":5:8])`. IREE does this
