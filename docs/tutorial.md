@@ -125,25 +125,24 @@ back into the plain file.
 
 ## 6. Act from the hover
 
-Hover a result name for its actions. Here, on the producer `%16`: the first
-line says how it reaches the focus (`Reached: %17 ← here`), then ▲ / ▼
-_Expand_ (or _Collapse_), _Focus_, _Trace_ (every op on the paths between it
-and the focus; the rest fades until _Clear Trace_), _Hide_ (fold it away until
-an expansion reaches it again), _Probe_ and, on an op with a region, _Open
-region_ (step 7). To see what you hid, right-click and choose _MLIR Pass Lens_
-› _Show Hidden Nodes_: hidden ops show faded where they were, in the view and
-its graph, and their hover, or their menu in the graph, has _Unhide_.
+Hover a result name for its actions. Here, on the producer `%16`:
 
-On the focus, the hover has _Graph_, which opens the graph, in place of
-_Focus_, _Trace_ and _Hide_. Below it, ▲ _Levels_ and ▼ _Levels_ show the
-producers or consumers up to a level: 1, 3, 5, All, or a number you enter
-with _Custom…_. Farther ones go, and so do ops that are neither, except with
-All, which only adds.
+- The first line says how it reaches the focus (`Reached: %17 ← here`).
+- ▲ / ▼ _Expand_ (or _Collapse_) shows its producers or consumers.
+- _Focus_ makes it the focus.
+- _Trace_ keeps every op on the paths between it and the focus; the rest fades
+  until _Clear Trace_.
+- _Hide_ folds it away until an expansion reaches it again. Right-click →
+  _MLIR Pass Lens_ › _Show Hidden Nodes_ shows hidden ops faded, with _Unhide_
+  in their hover.
+- _Probe_ answers "what feeds this op, and who uses it?" without moving the
+  focus: only its direct producers and consumers are coloured, and the focus
+  keeps a green outline. _Clear Probe_, or Space, brings the colours back.
+- _Open region_, on an op with a region (step 7).
 
-_Probe_ answers "what feeds this op, and who uses it?" without moving the
-focus: only the op's direct producers and consumers are coloured, and the
-focus keeps a green outline. _Clear Probe_ brings the colours back. Space does
-both for the op at the cursor.
+On the focus, the hover has _Graph_ in place of _Focus_, _Trace_ and _Hide_,
+and ▲ / ▼ _Levels_ to show producers or consumers up to a level: 1, 3, 5, All
+or _Custom…_.
 
 ![The hover on %16 with its actions](images/hover.png)
 
@@ -177,106 +176,21 @@ graph together.
 In the graph:
 
 - The colours are the navigation view's: the focus green, its producers blue
-  and its consumers orange, fading with each step.
-- Click a node to see its code: the navigation view's cursor goes to it, or the
-  code shows below the graph if the view isn't visible. No colours change.
-- The code below the graph has the same `← %23` labels on region arguments as
-  the navigation view. _Wrap_ above the code wraps long lines; copied code keeps
-  its lines, and has no labels.
-- Double-click a node to _Probe_ it: it turns green, its direct producers blue
-  and its direct consumers orange, in the navigation view too. The focus keeps a
-  green outline. It stays probed while you click other nodes.
-- Click empty space to clear the probe, which also clears a trace. Empty space
-  in the probed op's own box does nothing, so you can look around in it. While
-  lines are picked, the click only lets go of them.
-- Double-click the focus to see only its direct producers and consumers, and
-  again for all of them.
+  and its consumers orange.
+- Click a node to see its code: the navigation view's cursor goes to it.
+- Double-click a node to _Probe_ it; click empty space to clear the probe.
 - Middle-click a node to make it the focus.
-- Hover a node to read how many steps before or after the focus it is.
-- Each result of an op leaves it as one line, which branches to its uses: a dot
-  shows where. An op with several results has a line for each one used, with its
-  name beside it (`%r#0`, `%r#1`).
-- A dotted line goes to an op that uses the value inside its closed region,
-  not as an operand: here `%cst` into `%16`, and `%17` into `%20`. Open the
-  region and the line goes on to the op inside that uses it.
-- Double-click a line to see what it links: it and the nodes at its two ends
-  stand out and everything else fades. On a line that splits, the part before
-  the dot picks every branch, and a branch picks itself and the part back to
-  the producer. Double-click another line to pick it too, and a picked line
-  again to let go of it alone. While the pointer is on a picked line, a box
-  beside it names the producer, the value and each consumer; a line into an
-  open region names the argument, the op inside or the loop's `start`, `step`
-  or `end` it ends at. On a part two picked lines share, the box is for the one
-  picked first. The lines stay picked until you click empty space or press
-  Escape; nothing else changes, and an export shows them picked, without the
-  box. A plain click on a line does nothing.
-- The small arrow above a node expands its producers; the one below expands
-  its consumers.
-- A › chevron opens a region; its ⌄ chevron closes it.
-- When an argument of a region is shown, it sits on the box of the op that owns
-  the region, with the region's other shown ops inside. If that op isn't in the
-  view itself, its box has no chevron and a dimmed name. It is only there to show
-  where the argument belongs: you can't select it, and it goes when the argument
-  does.
-- On an op written with `ins(…)` or `outs(…)` (`linalg.generic`, `linalg.matmul`,
-  `iree_codegen.ukernel.generic` and the like), a short tick crosses the top
-  edge. The `ins` lines end left of it and the `outs` lines right of it. In each
-  group they come in the order that crosses fewest lines. A group with no
-  operands still gets a little room, so the tick shows it is empty. Operands in
-  neither group end past a second tick. A value in both groups has one line,
-  which forks at a dot just above the op to both sides of the tick. Opened, the
-  tick stays on the top edge, over the argument strip, and each line comes
-  straight down to its argument. Hover the op to read which values are in each
-  group (`ins: %A, %B`, `outs: %f`). Set `mlirPassLens.graph.insAndOuts` to
-  `ordered` to keep each group in operand order, or to `free` to drop the tick
-  and let the lines end anywhere.
-- In an open `scf.for`, `start`, `step` and `end` stand for the values they are
-  set to. Hover one to read which value (`step = %c1`); click,
-  double-click, middle-click or right-click it as you would that value's node.
-- Right-click a node for _Focus Here_, _Show Only This Node_, _Trace to Focus_,
-  _Clear Trace_, _Hide_ and the region actions.
-- _Collapse Sub-Regions_ and _Expand Sub-Regions_ close or open the regions
-  directly inside an op, and leave those nested in them as they are. _Collapse
-  All Sub-Regions_ and _Expand All Sub-Regions_ do it at any depth. Right-click
-  the op, or empty space in its box.
-- Outside every box, _Collapse Regions_, _Expand Regions_ and their _All_
-  versions do the same for the whole graph, starting at the outermost ops.
-- _Pin_ in that menu keeps a node in the graph whatever you focus, collapse or
-  close next, until you _Unpin_ it. What it was expanded to doesn't stay with it.
-- _Add Tag…_ in that menu asks for a tag, or several separated by commas, and
-  writes them on a second, smaller line under the node's label (`check · bug 12`).
-  On an open region, the line goes under the name in its box's header. Only as
-  many tags as fit are shown, then how many more (`+1`), and a long one is cut;
-  hover the node to read them all. _Edit Tags…_ changes them, and leaves the
-  node without any when you clear the text. The view keeps them over a window
-  reload, like pins, and undo takes a change back.
-- Ctrl+click nodes (Cmd+click on macOS) to mark several, which get a solid
-  outline against their border, in an exported image too; again takes one out. Right-click a marked one to _Hide_, _Pin_ or
-  _Unpin_ them all in one step, which one undo takes back. The focus can't be
-  hidden, so it is skipped. A plain click clears the marks.
-- _Show Whole Graph_, in the title bar or by right-clicking empty space, adds
-  the rest of the IR around the focus. Open regions stay open, the ones around
-  what was already drawn open too, and the others are closed. It stays whole
-  when you focus another op.
-- _Show Only Focus_, by right-clicking empty space, leaves just the focus and
-  pinned ops. Expand from there with the focus's arrows.
-- _Show Only Producers and Consumers_, in the title bar (the filter icon) or by
-  right-clicking empty space, keeps the focus, the producers, consumers and
-  loop ops shown, and pinned ops. The rest goes, and the graph is no longer
-  whole. It is the graph you would get by expanding only those from the
-  navigation view, so their arrows work as usual. A region stays open while it
-  shows the data's path through it; otherwise what is kept inside it shows in
-  its box. Use it to narrow a whole graph down to what matters for the focus.
-- _Show Only This Node_, by right-clicking a node, makes it the focus and
-  leaves just it and pinned ops: _Focus Here_ and _Show Only Focus_ in one step.
-- _Unfocus_ on the focus drops it. The graph keeps the same ops, without the
-  producer and consumer colours.
+- The small arrows above and below a node expand its producers and consumers.
+- A › chevron opens a region; ⌄ closes it.
+- A dotted line goes to an op that uses the value inside its closed region:
+  here `%cst` into `%16`.
+- Right-click a node or empty space for more: _Hide_, _Pin_, _Add Tag…_,
+  _Show Whole Graph_, _Center on Graph_ and others.
 - Drag to pan, scroll to zoom, Ctrl+Z / Ctrl+Y to undo and redo.
-- Lost after panning? Right-click empty space: _Center on Focus_ moves the focus
-  to the middle and keeps the zoom, _Center on Graph_ fits the whole graph in the
-  window. A graph too large for that goes to its top, at normal size.
-- The _Export Graph_ button in the graph's title bar saves the whole graph as
-  SVG or PNG, or copies it as PNG: transparent, light or dark.
+- _Export Graph_ in the title bar saves it as SVG or PNG.
+
+The [user guide's graph section](user-guide.md#5-graph-view) explains every
+node, line and menu.
 
 ## 9. Step through the passes
 
