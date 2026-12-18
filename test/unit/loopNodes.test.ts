@@ -16,6 +16,7 @@ import { shownLevels } from '../../src/core/nav/shownLevels';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { badgeText } from '../../src/ui/nav/badgeText';
 import { levelColors } from '../../src/ui/nav/levelColors';
+import { opAt } from './fixture';
 
 const LOOP = [
   'func.func @f(%init: f32, %x: f32, %lb: index, %ub: index, %s: index) -> f32 {', // 0
@@ -28,10 +29,6 @@ const LOOP = [
   '}', // 7
 ];
 
-const opAt = (graph: SsaGraph, line: number): Node => ({
-  kind: 'op',
-  op: graph.structure.ops.find((o) => o.startLine === line)!,
-});
 const argNamed = (graph: SsaGraph, name: string): Node => ({
   kind: 'argument',
   value: graph.values.find((v) => v.name === name)!,
