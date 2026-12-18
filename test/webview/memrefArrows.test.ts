@@ -134,6 +134,30 @@ describe('the arrowheads of a memref an op modifies', () => {
     expect(out.classList.contains('linked')).toBe(true);
   });
 
+  it('ends the next iteration’s line in an arrowhead, and draws the memref out of a region solid', () => {
+    draw();
+    const paths = (index: number) => [
+      ...layer.querySelectorAll<SVGPathElement>(`.edge[data-index="${index}"]`),
+    ];
+    const next = layout.edges.findIndex((e) => e.kind === 'next');
+    expect(layout.edges[next]!.open).toBe(true);
+    const [line] = paths(next);
+    expect(line!.classList.contains('edge-next')).toBe(true);
+    expect(line!.getAttribute('marker-end')).toBe('url(#arrow)');
+    // %buf out of the loop, and the yield's out of linalg.generic.
+    const leaving = layout.edges.flatMap((e, i) => (e.kind === 'leave' ? [i] : []));
+    expect(leaving.map((i) => layout.edges[i]!.target).sort()).toEqual([idAt(7), idAt(14)].sort());
+    const solid = ['edge-use', 'edge-leave'];
+    for (const i of leaving)
+      for (const path of paths(i))
+        expect(solid.some((kind) => path.classList.contains(kind))).toBe(true);
+    for (const trunk of layer.querySelectorAll<SVGPathElement>('.edge[data-edges]')) {
+      const of = trunk.dataset['edges']!.split(' ').map(Number);
+      if (of.some((i) => leaving.includes(i)))
+        expect(solid.some((kind) => trunk.classList.contains(kind))).toBe(true);
+    }
+  });
+
   it('gives a picked line the picked arrowheads, and the change its own back when let go', () => {
     draw();
     const store = layout.detours.find((d) => d.node === idAt(21))!;

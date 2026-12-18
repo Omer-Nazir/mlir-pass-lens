@@ -177,7 +177,10 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   lines in come in the order that crosses fewest lines, not operand order, and
   the room kept above and below it is gone. Its change still leaves on a line
   of its own, which need not line up with the memref's line in. An op with
-  `ins` and `outs` follows `mlirPassLens.graph.insAndOuts`
+  `ins` and `outs` follows `mlirPassLens.graph.insAndOuts`. A memref modified
+  in an open region now leaves it as a solid line, and the dashed line of a
+  change the loop's next iteration reads ends in an arrowhead where it meets
+  the memref's line, as other lines at a loop do since #118
   ([#132](https://github.com/omernazir-10xe/mlir-pass-lens/issues/132)).
 - In the graph, the line an open `scf.for` carries to its next iteration stays
   inside the loop's box. It goes up inside and meets the argument's line at a

@@ -12,6 +12,7 @@ import type { Node } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
+import { arrowEnds } from '../../src/webview/arrowEnds';
 import { changeStub } from '../../src/webview/detours';
 import { type Layout, layoutGraph, type PlacedEdge, type Point } from '../../src/webview/layout';
 import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
@@ -379,6 +380,8 @@ describe('drawing the lines for memrefs', () => {
     const next = edge(5, 3, 'next');
     const end = next.points.slice(-1)[0]!;
     expect(next.open).toBe(true);
+    // It ends in an arrowhead where it meets the line, as a value the loop carries does.
+    expect(arrowEnds(layout)[layout.edges.indexOf(next)]).toBe(true);
     expect([3, 5].some((line) => isOn(end, edge(1, line, 'use').points))).toBe(true);
     expect(end.y).toBeLessThan(layout.boxes.get(idAt(5))!.y);
     for (const p of next.points) {
