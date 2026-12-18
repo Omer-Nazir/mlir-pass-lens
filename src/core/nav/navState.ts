@@ -70,35 +70,34 @@ export function inGroup(state: NavState, node: Node): boolean {
 
 /** Whether two states show the same thing; a change that keeps the state needs no undo entry. */
 export function sameState(a: NavState, b: NavState): boolean {
-  if (a === b) return true;
-  if (!a.focus || !b.focus) {
-    if (a.focus !== b.focus) return false;
-  } else if (a.focus.value !== b.focus.value || nodeKey(a.focus.node) !== nodeKey(b.focus.node)) {
-    return false;
-  }
-  if (!sameTrace(a.trace, b.trace) || a.whole !== b.whole) return false;
-  if (a.points.size !== b.points.size) return false;
-  if (a.hidden.size !== b.hidden.size || [...a.hidden.keys()].some((k) => !b.hidden.has(k)))
-    return false;
-  if (a.opened.size !== b.opened.size || [...a.opened.keys()].some((k) => !b.opened.has(k)))
-    return false;
-  if (a.anchors.size !== b.anchors.size || [...a.anchors.keys()].some((k) => !b.anchors.has(k)))
-    return false;
-  if (a.pinned.size !== b.pinned.size || [...a.pinned.keys()].some((k) => !b.pinned.has(k)))
-    return false;
-  if (a.group.size !== b.group.size || [...a.group.keys()].some((k) => !b.group.has(k)))
-    return false;
-  if (!sameTags(a.tags, b.tags)) return false;
-  return [...a.points.keys()].every((k) => b.points.has(k));
+  return (
+    a === b ||
+    (sameFocus(a.focus, b.focus) &&
+      sameTrace(a.trace, b.trace) &&
+      a.whole === b.whole &&
+      sameKeys(a.hidden, b.hidden) &&
+      sameKeys(a.opened, b.opened) &&
+      sameKeys(a.anchors, b.anchors) &&
+      sameKeys(a.pinned, b.pinned) &&
+      sameKeys(a.group, b.group) &&
+      sameTags(a.tags, b.tags) &&
+      sameKeys(a.points, b.points))
+  );
+}
+
+function sameKeys(a: ReadonlyMap<string, unknown>, b: ReadonlyMap<string, unknown>): boolean {
+  return a.size === b.size && [...a.keys()].every((k) => b.has(k));
+}
+
+function sameFocus(a: Focus | undefined, b: Focus | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.value === b.value && nodeKey(a.node) === nodeKey(b.node);
 }
 
 /** The focus node expanded in both directions; nothing else. */
 export function initialPoints(graph: SsaGraph, focus: Node): Map<string, Point> {
-  const points = new Map<string, Point>();
-  for (const p of [...producerPoints(graph, focus), ...consumerPoints(graph, focus)]) {
-    points.set(pointKey(p), p);
-  }
-  return points;
+  const points = [...producerPoints(graph, focus), ...consumerPoints(graph, focus)];
+  return new Map(points.map((p) => [pointKey(p), p]));
 }
 
 export function initialState(graph: SsaGraph, focus: Focus | undefined): NavState {
@@ -222,17 +221,13 @@ function search(graph: SsaGraph, state: NavState): Reach {
   // Traced nodes, the group, anchors and pinned nodes are starting points too, so expansion points on
   // them work; they join after the focus's own search, so the focus keeps credit.
   const queue = focus ? [focus] : [];
-  const later: { node: Node; direction: 'trace' | 'group' | 'anchor' | 'pin' }[] = [
-    ...[...(traceOf(graph, state)?.nodes.values() ?? [])].map((node) => ({
-      node,
-      direction: 'trace' as const,
-    })),
-    ...[...state.group.values()].map((node) => ({ node, direction: 'group' as const })),
-    ...[...state.anchors.values(), ...(state.whole ? topLevel(graph) : [])].map((node) => ({
-      node,
-      direction: 'anchor' as const,
-    })),
-    ...[...state.pinned.values()].map((node) => ({ node, direction: 'pin' as const })),
+  const startsAs = (nodes: Iterable<Node>, direction: 'trace' | 'group' | 'anchor' | 'pin') =>
+    [...nodes].map((node) => ({ node, direction }));
+  const later = [
+    ...startsAs(traceOf(graph, state)?.nodes.values() ?? [], 'trace'),
+    ...startsAs(state.group.values(), 'group'),
+    ...startsAs([...state.anchors.values(), ...(state.whole ? topLevel(graph) : [])], 'anchor'),
+    ...startsAs(state.pinned.values(), 'pin'),
   ];
   for (let i = 0; ; i++) {
     if (i === queue.length) {
@@ -246,15 +241,13 @@ function search(graph: SsaGraph, state: NavState): Reach {
       if (i === queue.length) break;
     }
     const node = queue[i]!;
-    const reached = (target: Node, direction: Step['direction']): void => {
+    for (const { node: target, direction } of reachedFrom(graph, state, node)) {
       const key = nodeKey(target);
-      if (visible.has(key) || state.hidden.has(key)) return;
+      if (visible.has(key) || state.hidden.has(key)) continue;
       visible.set(key, target);
       via.set(key, { node: target, direction, from: node });
       queue.push(target);
-    };
-    for (const { node: target, direction } of reachedFrom(graph, state, node))
-      reached(target, direction);
+    }
   }
   return { nodes: visible, via };
 }
