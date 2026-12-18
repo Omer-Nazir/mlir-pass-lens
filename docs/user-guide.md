@@ -988,7 +988,7 @@ These work while a navigation view has the keyboard. All keys are listed in
 
 ### Legend: nodes
 
-![A real render with each kind of node and line labelled: op boxes in role colours, an open scf.for box with its strip and loop variable, a section, a pinned and a tagged node, and solid, dashed, dotted and memory lines](images/guide/19-graph-legend.png)
+![A real render with its parts labelled: the focus, a producer, a consumer and loop ops in their role colours, an open scf.for box with its strip, start, step and end and loop variable, a closed region op, a pinned and a tagged node, a carried (dashed) and a capture (dotted) line, and a line name](images/guide/19-graph-legend.png)
 
 The graph draws each op the view shows as a node, producers above and consumers
 below. It uses the editor's font.
@@ -1352,7 +1352,7 @@ of producers and consumers as the old one did, stays whole if the graph was whol
 keeps the IR collapsed if it was. An open graph goes along and shows the new pass; a step
 from the graph gives the keyboard back to it, ready for the next step.
 
-![Before and after Next Pass: the same dispatch region, renumbered, with the status bar message](images/guide/30-next-pass.png)
+![After Next Pass: the view and graph in the next pass, focused on the same dispatch region, now %15, with the status bar message](images/next-pass.png)
 
 ### Which pass is next
 
