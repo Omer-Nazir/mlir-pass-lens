@@ -124,6 +124,9 @@ flag does.
 - _Show Whole Graph_ (title bar) adds the rest of the IR around the focus and
   opens no region it doesn't need to. _Show Only Focus_ (right-click empty
   space) leaves just the focus.
+- _Show Only Producers and Consumers_ (title bar, or right-click empty space)
+  leaves the focus, its producers and consumers, and pinned ops. _Show Only
+  This Node_ (right-click a node) focuses it and leaves just it.
 - _Unfocus_ (right-click) drops the focus and keeps what is shown.
 - The graph keeps up with the view, including undo.
 - Click a node to see its code: the navigation view goes to it. Double-click to
