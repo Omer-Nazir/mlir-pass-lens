@@ -8,6 +8,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Added
 
+- Group menus in the graph: Ctrl+click several nodes and choose _Group N
+  Nodes…_, which asks for a name (empty means the last op's label, Escape
+  cancels) and, when the ops would make a cycle, offers to add the ops
+  between them. A group's menu has _Rename Group…_, _Ungroup_, _Hide_ and
+  _Pin_
+  ([#144](https://github.com/omernazir-10xe/mlir-pass-lens/issues/144)).
 - Double-click several lines in the graph to pick them all; double-click a
   picked line again to let go of it alone. The box shows for the picked line
   under the pointer
