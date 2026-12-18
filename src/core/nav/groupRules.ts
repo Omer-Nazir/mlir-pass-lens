@@ -117,8 +117,9 @@ interface Flow {
 function flow(graph: SsaGraph, ops: readonly Op[]): Flow {
   const forward = new Map<Op, Op[]>();
   const backward = new Map<Op, Op[]>();
-  const link = (from: Op, to: Op): void => {
-    if (from === to || to.block.region !== from.block.region) return;
+  const link = (from: Op, user: Op): void => {
+    const to = within(user, from.block.region);
+    if (!to || from === to) return;
     forward.set(from, [...(forward.get(from) ?? []), to]);
     backward.set(to, [...(backward.get(to) ?? []), from]);
   };
@@ -128,6 +129,13 @@ function flow(graph: SsaGraph, ops: readonly Op[]): Flow {
     for (const reader of memoryReaders(graph, op)) link(op, reader.op);
   }
   return { forward, backward };
+}
+
+/** The op that is `op` or holds it, directly in `region`; none when `region` doesn't hold it. */
+function within(op: Op, region: Op['block']['region']): Op | undefined {
+  for (let o: Op | undefined = op; o; o = o.block.region.owner)
+    if (o.block.region === region) return o;
+  return undefined;
 }
 
 /** What can be reached in one or more steps from the ops, the ops themselves only if on a cycle. */

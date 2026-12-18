@@ -273,3 +273,20 @@ describe('groups in another pass', () => {
     expect(rebaseState(graph, one, groupOps(graph, start, update))?.groups.size).toBe(0);
   });
 });
+
+describe('ops between, through nested regions', () => {
+  const captured = buildGraph(new TextDecoder().decode(fixtureBytes('nav/captured.mlir')));
+  const c = (name: string): Op => op(name, captured);
+
+  it('counts a result read only inside the body of a region op', () => {
+    // %b reaches %d only through %loop, which captures it.
+    expect(opsBetween(captured, [c('%a'), c('%d')])).toEqual([c('%b'), c('%loop')]);
+  });
+
+  it('counts the values the body of a chosen region op captures', () => {
+    // %outer captures %e, which depends on nothing chosen; %a is used after it.
+    expect(opsBetween(captured, [c('%e'), c('%g')])).toEqual([c('%outer')]);
+    // %loop captures %b, which depends on the chosen %a.
+    expect(opsBetween(captured, [c('%a'), c('%loop')])).toEqual([c('%b')]);
+  });
+});
