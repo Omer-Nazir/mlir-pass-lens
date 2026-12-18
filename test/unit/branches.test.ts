@@ -72,6 +72,13 @@ describe('trunkKind', () => {
     expect(trunkKind(['carry', 'exit'])).toBe('use');
   });
 
+  it('is solid for a memref out of a region that shares its line with the next iteration', () => {
+    expect(trunkKind(['leave', 'next'])).toBe('use');
+    expect(trunkKind(['next', 'leave'])).toBe('use');
+    expect(trunkKind(['carry', 'leave'])).toBe('use');
+    expect(trunkKind(['next', 'carry'])).toBe('next');
+  });
+
   it('is drawn as the other lines where a change to a memref shares it', () => {
     expect(trunkKind(['memory', 'next'])).toBe('next');
     expect(trunkKind(['use', 'memory'])).toBe('use');

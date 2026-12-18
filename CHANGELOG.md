@@ -173,11 +173,25 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   pointing out. The dotted line round the op and its two dots are gone, and so
   is the room beside the op they took
   ([#131](https://github.com/omernazir-10xe/mlir-pass-lens/issues/131)).
+- In the graph, an op that modifies a memref is laid out as any other op: its
+  lines in come in the order that crosses fewest lines, not operand order, and
+  the room kept above and below it is gone. Its change still leaves on a line
+  of its own, which need not line up with the memref's line in. An op with
+  `ins` and `outs` follows `mlirPassLens.graph.insAndOuts`. A memref modified
+  in an open region now leaves it as a solid line, and the dashed line of a
+  change the loop's next iteration reads ends in an arrowhead where it meets
+  the memref's line, as other lines at a loop do since #118
+  ([#132](https://github.com/omernazir-10xe/mlir-pass-lens/issues/132)).
 - In the graph, the line an open `scf.for` carries to its next iteration stays
   inside the loop's box. It goes up inside and meets the argument's line at a
   dot under the strip, before that line branches to its uses, instead of
   leaving through the box's bottom and coming back in at its top
   ([#130](https://github.com/omernazir-10xe/mlir-pass-lens/issues/130)).
+- In the graph, the line an open `scf.while` carries from `scf.yield` back to
+  an argument of `before` comes up into `before` from below and meets the
+  argument's line at a dot under the strip, before that line branches to its
+  uses, as in an `scf.for`. It used to end at `before`'s top
+  ([#145](https://github.com/omernazir-10xe/mlir-pass-lens/issues/145)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead

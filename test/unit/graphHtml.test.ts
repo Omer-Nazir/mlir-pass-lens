@@ -27,4 +27,12 @@ describe('graphHtml', () => {
   it('names the view it draws, escaped, for the page to save', () => {
     expect(html).toContain('<body data-view="mlir-pass-lens-nav:/3/&quot;x&quot;.mlir">');
   });
+
+  it('dashes only the lines round a loop: what it carries and a change the next iteration reads', () => {
+    const dashed = html
+      .split('\n')
+      .filter((line) => /^#graph \.edge-\w+.*stroke-dasharray: 6 4/.test(line))
+      .flatMap((line) => line.match(/\.edge-\w+/g) ?? []);
+    expect(dashed).toEqual(['.edge-carry', '.edge-next']);
+  });
 });

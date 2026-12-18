@@ -149,9 +149,10 @@ flag does.
 - Lines into and out of a region are solid, as data flow anywhere is. Only a
   value a loop carries to its next iteration is dashed: from `scf.yield` back
   to the loop's argument, or from `scf.condition` into `do`. It ends in an
-  arrowhead where it meets the argument's line. In an `scf.for` it stays in the
+  arrowhead where it meets the argument's line. From `scf.yield` it stays in the
   loop's box: it goes up inside and meets the argument's line at a dot under
-  the strip, before that line branches to the argument's uses.
+  the strip, before that line branches to the argument's uses. In an
+  `scf.while` it comes up into `before` from below to do so.
 - On an op written with `ins(…)` or `outs(…)`, such as `linalg.generic` or
   `linalg.matmul`, the `ins` lines end left of a short tick on its top edge and
   the `outs` lines right of it. Open, the tick stays on its top edge and the
@@ -184,9 +185,10 @@ In the graph:
   dotted orange line leaves it. The memref's line goes on from there.
 - A dotted orange line into the side of another line is a change made under
   another name for the same buffer.
-- A dashed line out of the bottom of an open region is a memref modified in it.
-  One back to the top of a loop is what the loop reads from the iteration
-  before.
+- A memref modified in an open region leaves through its bottom as a solid
+  line, as any value leaving a region. A dashed line back to the top of a loop
+  is what the loop reads from the iteration before: it ends in an arrowhead
+  where it meets the memref's line into the loop.
 
 Turn this off with `mlirPassLens.navigation.memoryFlow`.
 
