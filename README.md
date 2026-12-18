@@ -50,8 +50,8 @@ flag does.
   (right-click). With no dump loaded, the pass list offers _Open Current File_
   for the `.mlir` file in the editor.
 - _Open Recent Dump…_ lists the last ten dumps.
-- Several dumps can be open at once, files and folders alike. With more than one,
-  each has its own header, with _Reload_ and _Close Dump_.
+- Several dumps can be open at once, files and folders alike. Each has a
+  header row; with more than one, the headers hold _Reload_ and _Close Dump_.
 - A bar on the pass list and a notification show that a large dump is loading.
 - Open dumps and their tabs come back when you reload the window.
 
