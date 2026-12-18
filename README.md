@@ -149,9 +149,10 @@ flag does.
 - Lines into and out of a region are solid, as data flow anywhere is. Only a
   value a loop carries to its next iteration is dashed: from `scf.yield` back
   to the loop's argument, or from `scf.condition` into `do`. It ends in an
-  arrowhead where it meets the argument's line. In an `scf.for` it stays in the
+  arrowhead where it meets the argument's line. From `scf.yield` it stays in the
   loop's box: it goes up inside and meets the argument's line at a dot under
-  the strip, before that line branches to the argument's uses.
+  the strip, before that line branches to the argument's uses. In an
+  `scf.while` it comes up into `before` from below to do so.
 - On an op written with `ins(…)` or `outs(…)`, such as `linalg.generic` or
   `linalg.matmul`, the `ins` lines end left of a short tick on its top edge and
   the `outs` lines right of it. Open, the tick stays on its top edge and the
