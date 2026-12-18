@@ -472,7 +472,7 @@ function order(a: Node, b: Node): number {
  * `%0 = arith.addf`, `%5:2 = scf.for`, `func.return`, `%1 = "onnx.Relu"` for
  * an op wrapping another by name; an argument's own name.
  */
-function label(graph: SsaGraph, node: Node, quotedOps: QuotedNameOps): string {
+export function label(graph: SsaGraph, node: Node, quotedOps: QuotedNameOps): string {
   if (node.kind === 'argument') return node.value.name;
   const results = graph.info[node.op.id]!.header.results;
   const names = results.map((r) => (r.count > 1 ? `${r.name}:${r.count}` : r.name)).join(', ');
