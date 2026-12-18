@@ -74,6 +74,12 @@ the cursor on `%17` (the second dispatch region) and press **Ctrl+Alt+N**
 each way. Click _Collapse IR_ in the title bar to fold everything else into
 gaps.
 
+This works in any MLIR file, not only in a pass opened from the list:
+right-click a value and choose _MLIR Pass Lens_ › _Navigate Value_ or _Open in
+Graph_, or click _Navigation View_ or _View as Graph_ in the editor's title bar
+for a view with no focus. In a dump file, such as `mlp.after.mlir` itself, the
+view opens on the pass the cursor is in.
+
 ![The navigation view focused on %17, with producers above and the consumer below](images/navigation-view.png)
 
 In a dump printed with `--mlir-print-debuginfo`, _Hide Locations_ in the title

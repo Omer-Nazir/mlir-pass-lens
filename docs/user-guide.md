@@ -823,15 +823,16 @@ list, or another editor in the MLIR language):
 - _Navigation View_ in the editor title bar opens a view of the dump at the cursor with no
   focus. It takes the raw editor's place (unless that has unsaved changes), with the cursor
   where it was.
-- _Open in Graph_ (right-click) opens a view focused at the cursor and its graph together;
+- _Open in Graph_ (right-click → MLIR Pass Lens → _Open in Graph_) opens a view focused at
+  the cursor and its graph together;
   _View as Graph_ in the title bar opens a view with no focus and its graph
   ([section 5](#5-graph-view)).
 - In a view, _Open in New View_ (**Alt+Enter**) opens another view on the value under the
   cursor ([new views](#reset-unfocus-and-new-views)).
 
 A view with a focus starts with the focus's direct producers and consumers shown, one step
-each way ([focus](#focus)). In a file of several dumps, the view holds only the dump
-around the cursor, from its header to the next. A view opens with all IR shown:
+each way ([focus](#focus)). In a dump file, each of these opens on the pass the cursor
+is in: the view holds only that dump, from its header to the next. A view opens with all IR shown:
 _Collapse IR_ folds what it doesn't show ([gaps](#gaps-and-locations)).
 
 The tab is named after the focus and the pass:
