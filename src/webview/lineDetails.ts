@@ -63,12 +63,8 @@ export function lineDetails(
 
 /** An end's row, and its note if it has one. */
 function end(text: string, note: string | undefined): DetailRow[] {
-  return note === undefined
-    ? [{ text, kind: 'end' }]
-    : [
-        { text, kind: 'end' },
-        { text: note, kind: 'note' },
-      ];
+  const row: DetailRow = { text, kind: 'end' };
+  return note === undefined ? [row] : [row, { text: note, kind: 'note' }];
 }
 
 /** What flows: a terminator passes on its operand; a memref's line says how it was changed. */
