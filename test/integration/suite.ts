@@ -1197,7 +1197,11 @@ export async function run(): Promise<void> {
     await vscode.commands.executeCommand('mlirPassLens.hideLocations');
     await until('the setting changes', () => hiding() === true);
     toTop();
-    await until('aliases fold', () => aliases().length === 0);
+    // A fold is made from a selection on the gap: the fold can show before the cursor is back.
+    await until(
+      'aliases fold and the cursor is back',
+      () => aliases().length === 0 && locView.selection.isEqual(cursorBefore),
+    );
     assert.equal(hiding(), true);
     assert.deepEqual(aliases(), [], 'aliases folded');
     assert.equal(locView.document.getText(), textBefore);

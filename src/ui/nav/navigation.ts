@@ -1148,18 +1148,22 @@ export class Navigation implements vscode.Disposable {
   /**
    * Brings a view's folds up to date after a change made from its graph.
    * Folding works only in the active editor, so a view shown in a tab group
-   * is activated for it; the caller gives the keyboard back.
+   * is activated for it; the caller gives the keyboard back. Resolves to
+   * whether it took the keyboard.
    */
-  catchUp(view: NavView): Promise<void> {
-    return this.enqueue(view, async () => {
+  async catchUp(view: NavView): Promise<boolean> {
+    let activated = false;
+    await this.enqueue(view, async () => {
       const shown = this.editorOf(view);
       if (!shown || shown === vscode.window.activeTextEditor) return;
+      activated = true;
       const editor = await vscode.window.showTextDocument(view.uri, {
         viewColumn: shown.viewColumn,
         preview: false,
       });
       await this.activated(editor, view);
     });
+    return activated;
   }
 
   /** The editor showing a view, if one is visible. */
