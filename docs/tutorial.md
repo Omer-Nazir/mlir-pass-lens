@@ -28,6 +28,11 @@ _Open Dump File…_, or use _Open Recent Dump…_.
 A large dump takes a few seconds: a bar moves at the top of the view until its
 passes are listed.
 
+You don't need the pass list to look at a value: in any MLIR file, right-click
+it and choose _MLIR Pass Lens_ › _Navigate Value_ or _Open in Graph_, or click
+_Navigation View_ or _View as Graph_ in the title bar. In a dump, they open on
+the pass the cursor is in (steps 5 and 8).
+
 To compare two compiles, open the second dump too, from the `…` menu in the view's
 title bar. Each dump then has its own header in the pass list, with buttons to
 reload and close it. The filter and the grouping apply to all of them.
@@ -73,12 +78,6 @@ the cursor on `%17` (the second dispatch region) and press **Ctrl+Alt+N**
 `%17` as the focus, its producers in blue and its consumers in orange, one step
 each way. Click _Collapse IR_ in the title bar to fold everything else into
 gaps.
-
-This works in any MLIR file, not only in a pass opened from the list:
-right-click a value and choose _MLIR Pass Lens_ › _Navigate Value_ or _Open in
-Graph_, or click _Navigation View_ or _View as Graph_ in the editor's title bar
-for a view with no focus. In a dump file, such as `mlp.after.mlir` itself, the
-view opens on the pass the cursor is in.
 
 ![The navigation view focused on %17, with producers above and the consumer below](images/navigation-view.png)
 

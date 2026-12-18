@@ -104,6 +104,11 @@ below, for a folder whose subfolders hold numbered `.mlir` files.
 | An MLIR editor, right-click → _MLIR Pass Lens_ | _Open as Dump File_, for a file on disk that holds a dump header and isn't open already                                                                    |
 | Command Palette                                | All of the above; _Open as Dump File_ opens the file in the active MLIR editor                                                                             |
 
+You don't need to open a dump to look at a value: in any MLIR editor, right-click it →
+_MLIR Pass Lens_ → _Navigate Value_ or _Open in Graph_, or click _Navigation View_ or
+_View as Graph_ in the title bar. In a dump, they open on the pass the cursor is in
+([Opening a view](#opening-a-view)).
+
 ![The MLIR Pass Lens view with no dump loaded: the open buttons and the dump flags link](images/guide/01-welcome.png)
 
 Opening a dump that is open already reloads it. Only files on disk can be opened; anything
