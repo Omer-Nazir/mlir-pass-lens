@@ -20,9 +20,18 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     const { background } = colors;
     const foreground = isFocus ? FOCUS_FOREGROUND : colors.foreground;
     node.classList.toggle('selected', mark?.role === 'selected');
+    // A closed group stays unfilled: its outline and name take the colour instead.
+    const group = node.classList.contains('group');
     const tint = node.querySelector<SVGRectElement>('.tint');
-    tint?.style.setProperty('fill', background);
+    tint?.style.setProperty('fill', group ? 'none' : background);
     tint?.style.setProperty('stroke', foreground);
+    if (group) {
+      const coloured = mark !== undefined || isFocus;
+      node.classList.toggle('coloured', coloured);
+      const label = node.querySelector<SVGTextElement>('.label');
+      if (coloured) label?.style.setProperty('fill', foreground);
+      else label?.style.removeProperty('fill');
+    }
     node.querySelector<SVGPathElement>('.chevron')?.style.setProperty('stroke', foreground);
     // A tick between an op's groups is part of its border.
     for (const tick of node.querySelectorAll<SVGPathElement>('.cell-tick'))
@@ -43,10 +52,11 @@ export function paint(layer: SVGGElement, hood: Neighbourhood, theme: ThemeKind)
     else if (mark) name?.style.setProperty('fill', nodeColors(mark, theme).foreground);
     else name?.style.removeProperty('fill');
   }
-  // A section's header shows its box's colour, as the box's own header does.
+  // A section's header shows its box's colour, as the box's own header does; so does an open
+  // group's, through which the box around it shows. One around nothing never fades.
   for (const section of layer.querySelectorAll<SVGGElement>('.section')) {
     const owner = section.dataset['owner'];
-    section.classList.toggle('faded', off(owner));
+    section.classList.toggle('faded', owner !== undefined && off(owner));
     const { background } = nodeColors(hood.marks.get(owner ?? ''), theme);
     section.querySelector<SVGRectElement>('.tint')?.style.setProperty('fill', background);
   }

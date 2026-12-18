@@ -97,7 +97,8 @@ export interface CodeColors {
  * back to the focus), its badge was clicked (expand or collapse that way), a menu
  * action or a number of levels was chosen on it, or an action on several nodes or on the view, draw a large graph
  * anyway, the export asked for is done (with an SVG's text, a PNG's bytes in
- * base64, or nothing for a copy), or it failed.
+ * base64, or nothing for a copy), or it failed; or a group's chevron was clicked
+ * (open or close the group, by its key).
  */
 export type FromWebview =
   | { type: 'ready' }
@@ -113,7 +114,8 @@ export type FromWebview =
   | { type: 'levels'; id: string; way: BadgeWay; levels: LevelsChoice }
   | { type: 'drawAnyway' }
   | ({ type: 'exported'; data: string } & ExportRequest)
-  | ({ type: 'exportFailed'; reason: string } & ExportRequest);
+  | ({ type: 'exportFailed'; reason: string } & ExportRequest)
+  | { type: 'setGroupOpen'; id: string; open: boolean };
 
 /**
  * What the page has VS Code keep while its tab is hidden and over a window
@@ -193,6 +195,12 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
   )
     return { type: 'levels', id: data['id'], way: data['way'], levels: data['levels'] };
   if (data['type'] === 'drawAnyway') return { type: 'drawAnyway' };
+  if (
+    data['type'] === 'setGroupOpen' &&
+    typeof data['id'] === 'string' &&
+    typeof data['open'] === 'boolean'
+  )
+    return { type: 'setGroupOpen', id: data['id'], open: data['open'] };
   if (isTarget(data['target']) && isBackground(data['background'])) {
     const request = { target: data['target'], background: data['background'] };
     if (data['type'] === 'exported' && typeof data['data'] === 'string')

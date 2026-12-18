@@ -8,6 +8,14 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Added
 
+- The graph draws groups of ops. A closed group is one node, unfilled with a
+  gray dashed outline and its name and op count in gray italics, coloured as
+  its focus, probed or traced op would be; its tooltip lists its ops. An open
+  group draws its ops in a gray dashed box named at the top. The chevron
+  opens and closes a group, one undo step each; a click on a closed group
+  probes it and shows its first op in the navigation view. Exports show
+  groups as the screen does
+  ([#143](https://github.com/omernazir-10xe/mlir-pass-lens/issues/143)).
 - Group menus in the graph: Ctrl+click several nodes and choose _Group N
   Nodes…_, which asks for a name (empty means the last op's label, Escape
   cancels) and, when the ops would make a cycle, offers to add the ops

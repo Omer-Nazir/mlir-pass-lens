@@ -12,10 +12,10 @@ import { graphModel } from '../../core/graph/graphModel';
 import { type NodeCode, nodeCode } from '../../core/graph/nodeCode';
 import { quotedNameOps } from '../../core/graph/quotedName';
 import { nodeKey } from '../../core/nav/dataflow';
-import { closedGroupOf } from '../../core/graph/groupShape';
+import { closedMembers, drawnAs } from '../../core/graph/groupShape';
 import { isEmpty, visibleNodes } from '../../core/nav/navState';
 import type { Selection } from '../../core/nav/selection';
-import { canGroupNodes, groupCommand, groupNodes } from '../nav/groupCommands';
+import { canGroupNodes, groupCommand, groupNodes, setGroupOpen } from '../nav/groupCommands';
 import type { Navigation, NodeCommand } from '../nav/navigation';
 import type { NavView } from '../nav/navView';
 import { readSetting } from '../settings';
@@ -120,6 +120,9 @@ export class GraphPanel implements vscode.Disposable {
         } else if (message?.type === 'levels') {
           const { way, levels } = message;
           void this.command(message.id, { kind: 'levels', way, levels });
+        } else if (message?.type === 'setGroupOpen') {
+          const { id, open } = message;
+          void this.afterChange(() => setGroupOpen(this.navigation, this.view, id, open));
         } else if (message?.type === 'exported' || message?.type === 'exportFailed') {
           const asked = this.exporting?.request;
           if (asked?.target !== message.target || asked.background !== message.background) return;
@@ -176,19 +179,23 @@ export class GraphPanel implements vscode.Disposable {
 
   /**
    * A node was clicked: the navigation view goes to it if it is visible beside
-   * the graph; otherwise the graph shows its code below the drawing.
+   * the graph; otherwise the graph shows its code below the drawing. For a
+   * closed group, that is its first op's.
    */
   private async showCode(id: string): Promise<void> {
     const request = ++this.codeRequest;
     const uri = this.view.uri.toString();
+    const { graph, state } = this.view;
+    const visible = visibleNodes(graph, state);
+    const node = visible.get(id) ?? closedMembers(graph, state, visible, id)[0];
     if (vscode.window.visibleTextEditors.some((e) => e.document.uri.toString() === uri)) {
       this.code = undefined;
       this.send({ type: 'code', code: undefined });
-      await this.navigation.revealNode(this.view, id);
+      if (node) await this.navigation.revealNode(this.view, nodeKey(node));
       return;
     }
-    const node = visibleNodes(this.view.graph, this.view.state).get(id);
-    const code = node && nodeCode(this.view.graph, id, node);
+    // Under the id clicked: the panel is about what the graph draws.
+    const code = node && nodeCode(graph, id, node);
     if (code && !hintsEnabled(this.view.uri)) code.hints = [];
     const colors = code && (await this.codeColors(code));
     if (request !== this.codeRequest) return;
@@ -291,17 +298,18 @@ export class GraphPanel implements vscode.Disposable {
   }
 
   /**
-   * The view's selection, if the graph draws that node; else the focus. An op
-   * a closed group stands for is selected as the group: it never opens by itself.
+   * The view's selection, if the graph draws that node or closed group; else
+   * the focus. An op a closed group stands for is selected as the group: it
+   * never opens by itself.
    */
   private selection(): Selection {
     const { graph, state, selection } = this.view;
     const visible = visibleNodes(graph, state);
-    const shown = (id: string): string => closedGroupOf(graph, state, visible, id) ?? id;
-    if (selection?.id !== undefined && visible.has(selection.id))
-      return { ...selection, id: shown(selection.id) };
+    const shown = (id: string) => drawnAs(graph, state, visible, id);
+    const selected = selection?.id === undefined ? undefined : shown(selection.id);
+    if (selection && selected !== undefined) return { ...selection, id: selected };
     const focus = state.focus && nodeKey(state.focus.node);
-    return { id: focus === undefined ? undefined : shown(focus), direct: false };
+    return { id: focus === undefined ? undefined : (shown(focus) ?? focus), direct: false };
   }
 
   /** The view as a graph, or past the limit only its size: the model itself is costly then. */

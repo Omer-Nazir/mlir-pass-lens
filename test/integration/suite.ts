@@ -9,7 +9,12 @@ import { gapFolded } from '../../src/core/nav/foldState';
 import { visibleNodes } from '../../src/core/nav/navState';
 import { sourceAt } from '../../src/core/nav/render';
 import type { ExtensionApi } from '../../src/extension';
-import { canGroupNodes, groupCommand, groupNodes } from '../../src/ui/nav/groupCommands';
+import {
+  canGroupNodes,
+  groupCommand,
+  groupNodes,
+  setGroupOpen,
+} from '../../src/ui/nav/groupCommands';
 import { RecentDumps } from '../../src/ui/recentDumps';
 import { type OpenSource, Session } from '../../src/ui/session';
 import type { PassListElement } from '../../src/ui/passList/passListProvider';
@@ -1334,6 +1339,28 @@ async function checkGroups(api: ExtensionApi, fixtures: string): Promise<void> {
       groups().map((g) => g.label),
       ['update'],
       'one undo takes back the rename',
+    );
+    await api.navigation.stepHistory(view, 'undo');
+    assert.equal(groups().length, 0, 'the next takes the grouping back');
+
+    // Its chevron opens it: its ops are back, in a box named for it. Two undos take back
+    // the opening, then the grouping.
+    answer('update');
+    await groupNodes(api.navigation, view, ids('%next', '%s ='));
+    await setGroupOpen(api.navigation, view, groups()[0]!.id, true);
+    assert.equal(groups().length, 0, 'an open group is no node');
+    assert.equal(ids('%next', '%s =').length, 2, 'its ops are drawn');
+    assert.deepEqual(
+      graphModel(view.graph, view.state)
+        .boxes.filter((b) => b.group)
+        .map((b) => b.label),
+      ['update'],
+    );
+    await api.navigation.stepHistory(view, 'undo');
+    assert.deepEqual(
+      groups().map((g) => g.label),
+      ['update'],
+      'one undo closes it again',
     );
     await api.navigation.stepHistory(view, 'undo');
     assert.equal(groups().length, 0, 'the next takes the grouping back');

@@ -1,4 +1,5 @@
 import type { ContextBox, GraphNode } from '../core/graph/graphModel';
+import { lineText, toggleOf } from './groupLine';
 import type { BoundName, RegionFrame, Section, StripName } from './layout';
 
 /** Text metrics of the editor font, which node boxes are sized in. */
@@ -28,13 +29,13 @@ const TAG_LENGTH = 16;
 const TAG_ROOM = 24;
 const TAG_SEPARATOR = ' · ';
 
-/** What a node's lines show; a box that is no node has only its label. */
+/** What a node's lines show; a box that is no node has only its label, and a group's chevron. */
 export type NodeLine = Pick<GraphNode, 'label'> &
-  Partial<Pick<GraphNode, 'region' | 'pinned' | 'tags'>>;
+  Partial<Pick<GraphNode, 'region' | 'pinned' | 'tags' | 'group'>>;
 
-/** Room for the chevron before a region op's label. */
+/** Room for the chevron before a region op's or group's label. */
 export function chevronRoom(node: NodeLine): number {
-  return node.region ? CHEVRON + CHEVRON_GAP : 0;
+  return toggleOf(node) ? CHEVRON + CHEVRON_GAP : 0;
 }
 
 /** Room for the pin before a pinned node's label. */
@@ -47,7 +48,7 @@ export function pinRoom(node: NodeLine): number {
  * label its tags.
  */
 function lineWidth(node: NodeLine, metrics: Metrics): number {
-  const text = Math.max(metrics.measure(node.label), tagLineOf(node, metrics)?.width ?? 0);
+  const text = Math.max(metrics.measure(lineText(node)), tagLineOf(node, metrics)?.width ?? 0);
   return chevronRoom(node) + pinRoom(node) + text;
 }
 
@@ -88,7 +89,7 @@ export function tagLineOf(
 ): { text: string; width: number } | undefined {
   if (!node.tags?.length) return undefined;
   const small = (text: string): number => metrics.measure(text) * TAG_SCALE;
-  const room = Math.max(metrics.measure(node.label), small('0'.repeat(TAG_ROOM)));
+  const room = Math.max(metrics.measure(lineText(node)), small('0'.repeat(TAG_ROOM)));
   const text = tagLine(node.tags, room, small);
   return { text, width: small(text) };
 }

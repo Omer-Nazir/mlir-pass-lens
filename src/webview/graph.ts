@@ -1,5 +1,5 @@
 import ELK from 'elkjs/lib/elk.bundled.js';
-import type { ContextBox, GraphModel, GraphNode } from '../core/graph/graphModel';
+import type { ContextBox, GraphModel, GraphNode, GroupInfo } from '../core/graph/graphModel';
 import type { InsAndOuts } from '../core/graph/operandGroups';
 import type { BadgeWay } from '../core/nav/actions';
 import {
@@ -41,7 +41,7 @@ import {
 } from './pickedLine';
 import { PanZoom } from './panZoom';
 import { steadyNode, topmost } from './viewport';
-import { inRegionOf, regionAt } from './regionAt';
+import { groupAt, inRegionOf, regionAt } from './regionAt';
 import { cellPlans } from './cells';
 import { arrowMarkers, drawScene, SVG_NS } from './scene';
 import { junctionNameSize, type Metrics, nodeSize, regionFrame } from './sizes';
@@ -118,6 +118,13 @@ const panZoom = new PanZoom(svg, layer, (e) => {
       api.postMessage({ type: 'act', id: node.id, action: 'focusHere' });
     return;
   }
+  // On a group's chevron, on its node or its box: open or close the group.
+  const group = groupToggleAt(target);
+  if (group) {
+    acted = group.key;
+    api.postMessage({ type: 'setGroupOpen', id: group.key, open: !group.open });
+    return;
+  }
   // A line is no empty space: a double-click on it shows what it links.
   const line = node ? undefined : lineAt(target);
   if (line) {
@@ -154,6 +161,9 @@ const panZoom = new PanZoom(svg, layer, (e) => {
   }
   clearMarks();
   tapped = { id: node.id, x: e.clientX, y: e.clientY };
+  // A closed group is probed at once: the navigation view shows only its first op, and its
+  // colours say what the group as a whole stands to.
+  if (node.kind === 'group') probe({ id: node.id, direct: false });
   // Without waiting for a second click: a probe changes only colours, which this leaves alone.
   api.postMessage({ type: 'showCode', id: node.id });
 });
@@ -404,6 +414,15 @@ function wayAt(target: EventTarget | null): BadgeWay | undefined {
   return way === 'producers' || way === 'consumers' ? way : undefined;
 }
 
+/** The group whose chevron an element belongs to, if any. */
+function groupToggleAt(target: EventTarget | null): GroupInfo | undefined {
+  const element = target instanceof Element ? target.closest('.region-toggle') : null;
+  const key = element instanceof SVGElement ? element.dataset['group'] : undefined;
+  if (key === undefined || !shown) return undefined;
+  const { nodes, boxes } = shown.model;
+  return [...nodes, ...boxes].find((n) => n.group?.key === key)?.group;
+}
+
 /** The drawn line an element is, or the wider area round it, if any. */
 function lineAt(target: EventTarget | null): LineRef | undefined {
   const element = target instanceof Element ? target.closest('[data-line]') : null;
@@ -457,6 +476,19 @@ function pointAt(e: MouseEvent): Point | undefined {
   return matrix && new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix);
 }
 
+/** The open group whose box is the innermost under the pointer, if any. */
+function openGroupAt(e: MouseEvent): ContextBox | undefined {
+  const at = pointAt(e);
+  if (!shown || !at) return undefined;
+  const groups = shown.model.boxes.filter((b) => b.group);
+  const key = groupAt(
+    shown.layout,
+    groups.map((b) => b.id),
+    at,
+  );
+  return groups.find((b) => b.id === key);
+}
+
 /** The innermost open box under the pointer. */
 function boxAt(e: MouseEvent): string | undefined {
   const at = pointAt(e);
@@ -495,7 +527,9 @@ svg.addEventListener('contextmenu', (e) => {
   const { model } = shown ?? {};
   if (!model) return;
   const marked = node && marks.has(node.id) ? marks.among(model.nodes) : [];
-  const context = node ? undefined : contextAt(e.target);
+  // An open group's header, or the empty space in its box but in no box inside it.
+  const inside = node ? undefined : openGroupAt(e);
+  const context = node ? undefined : (contextAt(e.target) ?? inside);
   const entries =
     marked.length > 1
       ? markedEntries(marked)

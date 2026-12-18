@@ -5,9 +5,26 @@ import type { Box, Layout, Point } from './layout';
  * box the pointer is inside, whose arrows show while it is there.
  */
 export function regionAt(layout: Layout, point: Point): string | undefined {
+  return innermost(layout, layout.regions, point);
+}
+
+/**
+ * The open group whose box is the innermost around a point, if any: the
+ * empty space in it, but in no region box inside it, is the group's.
+ */
+export function groupAt(
+  layout: Layout,
+  groups: readonly string[],
+  point: Point,
+): string | undefined {
+  const inside = innermost(layout, [...layout.regions, ...groups], point);
+  return inside !== undefined && groups.includes(inside) ? inside : undefined;
+}
+
+function innermost(layout: Layout, ids: Iterable<string>, point: Point): string | undefined {
   let inside: string | undefined;
   let smallest = Infinity;
-  for (const id of layout.regions) {
+  for (const id of ids) {
     const box = layout.boxes.get(id);
     if (!box) continue;
     // Boxes nest, never overlap otherwise: the smallest around the point is the innermost.

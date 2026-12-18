@@ -265,6 +265,19 @@ describe('graph messages', () => {
       expect(parseFromWebview(bad)).toBeUndefined();
   });
 
+  it('accepts opening or closing a group from its chevron, and nothing malformed', () => {
+    for (const open of [true, false]) {
+      const message = { type: 'setGroupOpen', id: 'group:3,4', open };
+      expect(parseFromWebview(message)).toEqual(message);
+    }
+    for (const bad of [
+      { type: 'setGroupOpen', id: 'group:3,4' },
+      { type: 'setGroupOpen', id: 'group:3,4', open: 'yes' },
+      { type: 'setGroupOpen', id: 3, open: true },
+    ])
+      expect(parseFromWebview(bad)).toBeUndefined();
+  });
+
   it('accepts code to show or none, and nothing malformed', () => {
     const hints = [{ line: 0, column: 4, text: '← %3' }];
     const code = { id: 'op:1', code: '%0 = arith.negf %a : f32', hints, omitted: 0, aliases: '' };

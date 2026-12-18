@@ -20,8 +20,10 @@ export function paintLine(layer: SVGGElement, line: PickedLine | undefined): voi
   const { edges, ends } = line;
   for (const node of layer.querySelectorAll<SVGGElement>('.node'))
     node.classList.toggle('faded', !ends.has(node.dataset['id'] ?? ''));
-  for (const section of layer.querySelectorAll<SVGGElement>('.section'))
-    section.classList.toggle('faded', !ends.has(section.dataset['owner'] ?? ''));
+  for (const section of layer.querySelectorAll<SVGGElement>('.section')) {
+    const owner = section.dataset['owner'];
+    section.classList.toggle('faded', owner !== undefined && !ends.has(owner));
+  }
   for (const edge of layer.querySelectorAll<SVGPathElement>('.edge[data-index]')) {
     const picked = edges.has(Number(edge.dataset['index']));
     edge.classList.toggle('picked', picked);
