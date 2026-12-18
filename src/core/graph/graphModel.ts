@@ -41,7 +41,7 @@ export interface TypedName {
 export interface GraphNode {
   id: string;
   kind: 'op' | 'argument';
-  /** Short: result names and op name (a long one cut in the middle), or the argument's name. Types go in `types`. */
+  /** Short: result names and op name (a long one cut at the start), or the argument's name. Types go in `types`. */
   label: string;
   /** The ways it can be expanded at all: the focus offers several levels of each. */
   ways: BadgeWay[];
