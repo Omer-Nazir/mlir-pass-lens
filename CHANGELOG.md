@@ -265,6 +265,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- A graph command run right after a change made from the graph, such as Ctrl+Z
+  twice or Show Whole Graph after an undo, no longer does nothing now and then.
+  The change moves the keyboard to the navigation view to update its folds and
+  back, and the next command came before VS Code had the graph active again
+  ([#160](https://github.com/omernazir-10xe/mlir-pass-lens/issues/160)).
 - After a window reload, a navigation view keeps the folds and cursor VS Code
   brings back. It used to take them for lost a moment later and make every fold
   again, which opened them for a moment and could move the cursor. A gap at the
