@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Dump } from '../../src/core/dump/dump';
+import type {} from '../../src/core/dump/dump';
 import type { Scope } from '../../src/core/dump/header';
 import { buildPassEntries } from '../../src/core/passes/passEntries';
 import { assignPhases } from '../../src/core/phases/assignPhases';
@@ -10,7 +10,7 @@ import {
   type PassNode,
   resolveMode,
 } from '../../src/core/passes/passTree';
-import { makeDumps } from './dumpBuilder';
+import { makeDumps, withPaths } from './dumpBuilder';
 
 function render(nodes: readonly PassNode[], indent = ''): string[] {
   return nodes.flatMap((n) =>
@@ -25,14 +25,6 @@ function render(nodes: readonly PassNode[], indent = ''): string[] {
 
 const mod: Scope = { opName: 'builtin.module', symbol: undefined };
 const fn = (s: string): Scope => ({ opName: 'func.func', symbol: s });
-
-function withPaths(dumps: Dump[], paths: Scope[][]): Dump[] {
-  dumps.forEach((d, i) => {
-    d.scopePath = paths[i]!;
-    d.scopeKey = paths[i]!.map((s) => `${s.opName}@${s.symbol}`).join('>');
-  });
-  return dumps;
-}
 
 describe('buildPassTree', () => {
   const dumps = withPaths(

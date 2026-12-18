@@ -1,11 +1,9 @@
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { graphModel } from '../../src/core/graph/graphModel';
 import { openRegion, wholeGraph } from '../../src/core/nav/actions';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
-import { layoutGraph } from '../../src/webview/layout';
 import { lineDetails } from '../../src/webview/lineDetails';
 import {
   lineName,
@@ -15,20 +13,12 @@ import {
   togglePick,
   unionOf,
 } from '../../src/webview/pickedLine';
-import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
-
-const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
+import { layOut } from './layouts';
 
 async function drawn(graph: SsaGraph, state: NavState) {
   const model = graphModel(graph, state);
-  const layout = await layoutGraph(
-    model,
-    (node, loopVariable) => nodeSize(node, metrics, loopVariable),
-    new ELK(),
-    (node, names, loose) => regionFrame(node, metrics, names, loose),
-    (name) => junctionNameSize(name, metrics),
-  );
+  const layout = await layOut(model);
   const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
   /** The index of the edge from one node to another, carrying `value` if given. */
   const edge = (source: string, target: string, value?: string): number =>

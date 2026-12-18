@@ -1,4 +1,3 @@
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
 import {
@@ -13,22 +12,12 @@ import { type Node, nodeKey, nodeOfValue } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState, type NavState, visibleNodes } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
-import { type Box, type Layout, layoutGraph, placeOf } from '../../src/webview/layout';
+import { type Box, placeOf } from '../../src/webview/layout';
 import { viewEntries } from '../../src/webview/nodeActions';
 import { regionAt } from '../../src/webview/regionAt';
-import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
+import { layOut } from './layouts';
 import { caseGraph } from './memrefCases';
-
-const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
-const layOut = (model: GraphModel): Promise<Layout> =>
-  layoutGraph(
-    model,
-    (node, loopVariable) => nodeSize(node, metrics, loopVariable),
-    new ELK(),
-    (node, names, loose) => regionFrame(node, metrics, names, loose),
-    (name) => junctionNameSize(name, metrics),
-  );
 
 const LOOP = new TextDecoder().decode(fixtureBytes('nav/loop.mlir'));
 const graph = buildGraph(LOOP);

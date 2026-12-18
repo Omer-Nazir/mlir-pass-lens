@@ -14,7 +14,8 @@ import {
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState } from '../../src/core/nav/navState';
 import { nodeTint } from '../../src/core/nav/nodeTint';
-import { buildGraph, type SsaGraph, type Value } from '../../src/core/ssa/graph';
+import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
+import { opAt, valueNamed } from './fixture';
 
 const LOOP = [
   'func.func @f(%init: f32, %x: f32, %lb: index, %ub: index, %s: index) -> f32 {', // 0
@@ -28,12 +29,6 @@ const LOOP = [
   '}', // 8
 ];
 
-const valueNamed = (graph: SsaGraph, name: string): Value =>
-  graph.values.find((v) => v.name === name)!;
-const opAt = (graph: SsaGraph, line: number): Node => ({
-  kind: 'op',
-  op: graph.structure.ops.find((o) => o.startLine === line)!,
-});
 const names = (graph: SsaGraph, nodes: Node[]): string[] =>
   nodes.map((n) =>
     n.kind === 'op' ? (graph.info[n.op.id]!.results[0]?.name ?? n.op.name) : n.value.name,

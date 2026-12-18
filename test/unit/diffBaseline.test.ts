@@ -1,20 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Dump } from '../../src/core/dump/dump';
+import type {} from '../../src/core/dump/dump';
 import type { Scope } from '../../src/core/dump/header';
 import { findDiffBaseline } from '../../src/core/passes/diffBaseline';
 import { buildPassEntries } from '../../src/core/passes/passEntries';
-import { makeDumps } from './dumpBuilder';
+import { makeDumps, withPaths } from './dumpBuilder';
 
 const mod: Scope = { opName: 'builtin.module', symbol: undefined };
 const fn: Scope = { opName: 'func.func', symbol: 'f' };
-
-function withPaths(dumps: Dump[], paths: Scope[][]): Dump[] {
-  dumps.forEach((d, i) => {
-    d.scopePath = paths[i]!;
-    d.scopeKey = paths[i]!.map((s) => `${s.opName}@${s.symbol}`).join('>');
-  });
-  return dumps;
-}
 
 describe('findDiffBaseline', () => {
   it('uses the previous After of the same scope', () => {
