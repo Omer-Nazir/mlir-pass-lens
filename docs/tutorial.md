@@ -5,6 +5,20 @@ MLP, compiled for the CPU. It takes about ten minutes. Each step names the
 command, its shortcut if it has one, and where to click. The
 [user guide](user-guide.md) explains each part in full.
 
+## Contents
+
+- [1. Make a dump](#1-make-a-dump)
+- [2. Open the dump](#2-open-the-dump)
+- [3. Find a pass](#3-find-a-pass)
+- [4. See what a pass changed](#4-see-what-a-pass-changed)
+- [5. Follow a value](#5-follow-a-value)
+- [6. Act from the hover](#6-act-from-the-hover)
+- [7. Look inside a region](#7-look-inside-a-region)
+- [8. See it as a graph](#8-see-it-as-a-graph)
+- [9. Step through the passes](#9-step-through-the-passes)
+- [10. Follow data through memory](#10-follow-data-through-memory)
+- [Next](#next)
+
 ## 1. Make a dump
 
 The model is [`scripts/models/mlp.mlir`](../scripts/models/mlp.mlir). Compile it
