@@ -108,8 +108,8 @@ const panZoom = new PanZoom(svg, layer, (e) => {
   }
   acted = node?.id;
   if (e.button === 1) {
-    // Focusing the focus again would only drop the trace.
-    if (node && node.id !== focus)
+    // Focusing the focus again would only drop the trace; a hidden node offers only Unhide.
+    if (node && node.id !== focus && !node.hidden)
       api.postMessage({ type: 'act', id: node.id, action: 'focusHere' });
     return;
   }
