@@ -173,7 +173,7 @@ describe('the ins and outs of an op', () => {
     expect(ends[2]!.x).toBeLessThan(ends[3]!.x);
   });
 
-  it('keeps the groups of an op that modifies memrefs, with the change out under its line in', async () => {
+  it('keeps the groups of an op that modifies memrefs, with the change out of its bottom', async () => {
     const graph = buildGraph(
       [
         'func.func @k(%src: memref<8xf32>, %n: index) {',
@@ -193,8 +193,32 @@ describe('the ins and outs of an op', () => {
     expect(groupAt(layout, kernel, into.x)).toBe('outs');
     const [detour] = layout.detours;
     expect(detour!.name).toBe('%dst');
-    expect(detour!.out[0]!.x).toBeCloseTo(into.x);
+    expect(detour!.out[0]!.x).toBeGreaterThan(box.x);
+    expect(detour!.out[0]!.x).toBeLessThan(box.x + box.width);
     expect(detour!.out[0]!.y).toBeCloseTo(box.y + box.height);
+  });
+
+  it('places the lines into an op that modifies memrefs as the setting says', async () => {
+    const graph = buildGraph(
+      [
+        'func.func @k(%src: memref<8xf32>, %n: index) {',
+        '  %dst = memref.alloc() : memref<8xf32>',
+        '  %s = iree_codegen.ukernel.generic "iree_uk_copy" ins(%src : memref<8xf32>) outs(%dst : memref<8xf32>) (%n : index) -> i32',
+        '  %v = memref.load %dst[%n] : memref<8xf32>',
+        '  return',
+        '}',
+      ].join('\n'),
+    );
+    const kernel = '%s = …ukernel.generic';
+    for (const mode of ['ordered', 'grouped'] as const) {
+      const { layout, id, end } = await drawn(graph, undefined, mode);
+      expect(groupsOf(layout, id(kernel))).toEqual(['ins', 'outs', 'other']);
+      expect(groupAt(layout, id(kernel), end('%dst = memref.alloc', kernel).x)).toBe('outs');
+      expect(layout.detours.map((d) => d.node)).toEqual([id(kernel)]);
+    }
+    const { layout, id } = await drawn(graph, undefined, 'free');
+    expect(layout.cells.has(id(kernel))).toBe(false);
+    expect(layout.detours.map((d) => d.node)).toEqual([id(kernel)]);
   });
 
   it('keeps the groups when the op is a focus with its neighbours shown', async () => {
