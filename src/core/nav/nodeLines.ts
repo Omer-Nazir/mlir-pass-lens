@@ -12,19 +12,13 @@ export function nodeLines(node: Node): number[] {
   const def = node.value.def;
   if (def.kind !== 'argument') return [];
   const { block } = def;
-  if (
-    block.labelLine !== undefined &&
-    node.value.span.line >= block.labelLine &&
-    node.value.span.line <= (block.labelEndLine ?? block.labelLine)
-  ) {
-    return range(block.labelLine, block.labelEndLine ?? block.labelLine);
-  }
+  const line = node.value.span.line;
+  const label = blockLabelLines(block);
+  if (label.includes(line)) return label;
   const opener = block.region.opener;
-  if (opener && node.value.span.line >= opener.start && node.value.span.line <= opener.end) {
-    return range(opener.start, opener.end);
-  }
+  if (opener && line >= opener.start && line <= opener.end) return range(opener.start, opener.end);
   const owner = block.region.owner;
-  return owner ? range(owner.startLine, owner.headerEndLine) : [node.value.span.line];
+  return owner ? range(owner.startLine, owner.headerEndLine) : [line];
 }
 
 /** Header lines and region-closing lines of an op; its whole statement if it has no regions. */

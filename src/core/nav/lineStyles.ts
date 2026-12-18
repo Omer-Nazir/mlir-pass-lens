@@ -1,4 +1,4 @@
-import type { SsaGraph, Value } from '../ssa/graph';
+import type { SsaGraph } from '../ssa/graph';
 import { type BadgeWay, isExpanded } from './actions';
 import { consumerNeighbours, type Node, nodeKey, producerNeighbours, type Role } from './dataflow';
 import { argumentLabels } from './argumentLabels';
@@ -156,7 +156,7 @@ export function lineStyles(
       ...tint,
       chainEnd,
     });
-    for (const line of headerLines(node.value)) {
+    for (const line of headerLines(node)) {
       const lineAt = doc(line);
       if (lineAt === undefined) continue;
       if (tint.outlined) styles.outlined.add(lineAt);
@@ -260,25 +260,12 @@ export function isChainEnd(graph: SsaGraph, node: Node, role: LineTint['role']):
 /**
  * The header lines an argument is declared in, its own among them: all of
  * its block label (`^bb0(...)`), its region's opener, or its op's header (a
- * signature can span lines).
+ * signature can span lines); else its own line alone.
  */
-function headerLines(value: Value): number[] {
-  if (value.def.kind !== 'argument') return [];
-  const { block } = value.def;
-  const line = value.span.line;
-  const within = (from: number, to: number) => line >= from && line <= to;
-  const span = (from: number, to: number) =>
-    Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  if (block.labelLine !== undefined) {
-    const labelEnd = block.labelEndLine ?? block.labelLine;
-    if (within(block.labelLine, labelEnd)) return span(block.labelLine, labelEnd);
-  }
-  const opener = block.region.opener;
-  if (opener && within(opener.start, opener.end)) return span(opener.start, opener.end);
-  const owner = block.region.owner;
-  if (owner && within(owner.startLine, owner.headerEndLine))
-    return span(owner.startLine, owner.headerEndLine);
-  return [line];
+function headerLines(node: Node & { kind: 'argument' }): number[] {
+  const lines = nodeLines(node);
+  const own = node.value.span.line;
+  return lines.length === 0 || lines.includes(own) ? lines : [own];
 }
 
 /** What the colours are about first; then the selected node, the focus, and the fewest steps from it. */
