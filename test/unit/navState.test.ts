@@ -92,6 +92,17 @@ describe('renderView', () => {
     expect(renderView(source, new Set([1, 2, 3, 4])).gaps).toEqual([{ line: 0, end: 1 }]);
     expect(renderView(source, new Set([0, 1, 2, 3, 4])).gaps).toEqual([]);
   });
+
+  it('leaves the empty line after a final newline out of gaps, as VS Code cannot fold it', () => {
+    const ended = [...source, ''];
+    expect(renderView(ended, new Set([0, 4])).gaps).toEqual([{ line: 1, end: 4 }]);
+    expect(renderView(ended, new Set([0, 1])).gaps).toEqual([{ line: 2, end: 5 }]);
+    expect(renderView(['a', ''], new Set([0])).gaps).toEqual([]);
+    expect(renderView([''], new Set()).gaps).toEqual([]);
+    expect(
+      gapsWithoutAliases(renderView(ended, new Set([0, 1])), locationText(ended), true),
+    ).toEqual([{ line: 2, end: 5 }]);
+  });
 });
 
 describe('hidden locations', () => {

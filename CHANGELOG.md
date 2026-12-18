@@ -279,6 +279,12 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
 
 ### Fixed
 
+- After a window reload, a navigation view keeps the folds and cursor VS Code
+  brings back. It used to take them for lost a moment later and make every fold
+  again, which opened them for a moment and could move the cursor. A gap at the
+  end of the view no longer counts the empty line after the dump's last
+  newline, which VS Code can't fold, so its summary no longer counts one line
+  too many ([#158](https://github.com/omernazir-10xe/mlir-pass-lens/issues/158)).
 - In the graph, a memref's orange line no longer runs on top of a gray line
   that leaves the same op along the same route. The two are drawn as one gray
   line down to an orange dot, where the orange line leaves it
