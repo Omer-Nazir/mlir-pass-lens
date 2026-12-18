@@ -1002,13 +1002,13 @@ base, so lines behind it don't show through. The colours and their levels are
 those of [Legend: roles and colours](#legend-roles-and-colours) and
 [Legend: levels](#legend-levels).
 
-| Fill and border                              | Meaning                                                                                                                                   |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Role tint, 1px border in the role colour     | A producer (blue), consumer (orange) or loop op (purple), duller at each level.                                                           |
-| Green tint, 2px green border                 | The node the colours are about: the focus, or the probed node while one is [probed](#probe).                                              |
-| 1px green border                             | The focus while another node is probed, so you can still find it. Its fill is its role towards the probed node.                           |
-| Editor background, 1px grey border           | Any other node: [related](#legend-roles-and-colours) and plain ops look the same in the graph. The node tooltip tells a related op apart. |
-| Tint at 35% of the role colour, 1.5px border | An open region op's box. Its header has the same tint without a border.                                                                   |
+| Fill and border                          | Meaning                                                                                                                                   |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Role tint, 1px border in the role colour | A producer (blue), consumer (orange) or loop op (purple), duller at each level.                                                           |
+| Green tint, 2px green border             | The node the colours are about: the focus, or the probed node while one is [probed](#probe).                                              |
+| 1px green border                         | The focus while another node is probed, so you can still find it. Its fill is its role towards the probed node.                           |
+| Editor background, 1px grey border       | Any other node: [related](#legend-roles-and-colours) and plain ops look the same in the graph. The node tooltip tells a related op apart. |
+| Role tint at 35% opacity, 1.5px border   | An open region op's box. Its header has the same tint without a border.                                                                   |
 
 The green is `mlirPassLens.focusForeground` and `mlirPassLens.focusBackground`,
 and the grey is the theme's description colour (see
@@ -1021,7 +1021,7 @@ and the grey is the theme's description colour (see
 | ▸ before the label                                | A closed region op. Click the chevron to open the region inside the graph ([Regions](#regions)).                                                                                                                                                                                                                                                                                                                                            |
 | ▾ before the label, in a box's header             | An open region op. Click the chevron to close it.                                                                                                                                                                                                                                                                                                                                                                                           |
 | Dashed grey outline with an italic name           | A section: one region of an open op with several. It is named by the keyword that opens the region (`do`, `else`, `case 2`, `default`); the first region is `before` in an `scf.while` and `then` in an `scf.if` with an `else`, and has no name otherwise. Sections stand in region order, so `before` is above `do`. The dashes are 4/3 at 60% opacity.                                                                                   |
-| Band under a box's or section's header            | The strip naming the region's arguments, each beside the line that brings its value; names without a line come after the others. An argument nothing brings a value to is named only when it is the focus or pinned.                                                                                                                                                                                                                        |
+| Band under a box's or section's header            | The strip naming the region's arguments, each beside the line that brings its value; names without one come after the others. In an open region's strip, an argument with no line at all is named only when it is the focus or pinned.                                                                                                                                                                                                      |
 | Grey name in a strip                              | An argument that nothing in the region uses.                                                                                                                                                                                                                                                                                                                                                                                                |
 | Underlined name in a strip                        | A [pinned](#pin) argument.                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Name in a role colour in a strip                  | An argument with a role, in that role's colour; green for the focus.                                                                                                                                                                                                                                                                                                                                                                        |
@@ -1042,7 +1042,7 @@ and the grey is the theme's description colour (see
 
 | Style                                                  | Colour                                                       | Meaning                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------ | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Solid, 1.2px, arrowhead                                | Grey                                                         | A value flows: to an op that uses it, into a region as the value of an argument, out of a region from its terminator to the op's result, or a memref modified in a region out of it.                                                                                               |
+| Solid, 1.2px, arrowhead                                | Grey                                                         | A value flows: to an op that uses it, into a region as the value of an argument, out of a region from its terminator to the op's result, or a memref modified in a region out of it (hover: `%m, modified in the region`).                                                         |
 | Solid, 2px                                             | Editor text colour                                           | A line of the node the colours are about, to or from one of its direct neighbours.                                                                                                                                                                                                 |
 | Dashed 6/4                                             | Grey                                                         | Carried: a value a loop passes to its next iteration, from `scf.yield` back to the loop's argument, or from `scf.condition` into `do`. Also next iteration: what an iteration leaves in a memref for an op in the next one. Hover: `%m, as this iteration leaves it for the next`. |
 | Dotted 1.5/3                                           | Grey                                                         | Capture: a value defined outside a region and used inside it.                                                                                                                                                                                                                      |
@@ -1091,9 +1091,11 @@ How lines run:
 - _Open in Graph_ makes the op or value at the cursor the focus, then shows the
   graph. It is in the _MLIR Pass Lens_ right-click submenu of a navigation view
   (on a line of a shown op) and of a plain MLIR editor, and is the _Graph_ link
-  in the hover. The graph opens beside the view when the view had a focus, and
-  as a tab of its own in front of it when it had none. With nothing at the
-  cursor it says `Put the cursor on an SSA value or an op first.`
+  in the hover. In a plain editor it opens a new navigation view focused on
+  it. The graph opens beside the view when the view had a focus, and as a tab
+  of its own in front of it when it had none or is new. With nothing at the
+  cursor it says `Put the cursor on an SSA value or an op first.`, in a plain
+  editor `Put the cursor on an SSA value or an op line first.`
 
 The graph's tab is named `Graph · ` and the view's tab name. A view has one
 graph: _View as Graph_ again brings it to the front. The graph draws what the
@@ -1108,23 +1110,14 @@ After a window reload an open graph comes back with its view.
 What the colours mean is in [3. Concepts](#3-concepts); this is how the graph
 draws each one.
 
-- **Focus.** Green tint and a 2px green border ([Legend: nodes](#legend-nodes)).
-  The focus's lines to its direct neighbours are 2px, in the text colour.
-- **Probe.** Double-click a node to [probe](#probe) it: it takes the green tint
-  and border, its direct producers turn blue and its direct consumers orange,
-  every other node loses its colour, and the focus keeps a 1px green border.
-  The navigation view follows. Double-click the focus to see only its direct
-  neighbours, and again for all of them.
-- **Trace.** While a [trace](#trace-to-focus) is shown, only the ops on it are
-  coloured, and everything off it fades.
-- **Co-focus.** Each op of the [co-focus](#co-focus) has the co-focus outline.
-  While the colours are about the focus and there is no trace, only those ops,
-  and what is shown in their regions, are coloured.
-- **Hidden.** _Show Hidden Nodes_ draws [hidden](#hide-and-unhide) nodes and
-  their lines faded. A hidden node can't be probed or marked; its menu has only
-  _Unhide_.
-- **Pinned** and **tagged** nodes carry the pushpin and the tag line
-  ([Legend: node marks](#legend-node-marks)).
+| State                              | How the graph draws it                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Focus                              | Green tint and a 2px green border ([Legend: nodes](#legend-nodes)). Its lines to its direct neighbours are 2px, in the text colour.                                                                                                                                                                                               |
+| [Probe](#probe)                    | Double-click a node to probe it: it takes the green tint and border, its direct producers turn blue and its direct consumers orange, every other node loses its colour, and the focus keeps a 1px green border. The navigation view follows. Double-click the focus to see only its direct neighbours, and again for all of them. |
+| [Trace](#trace-to-focus)           | While the colours are about the focus, only the ops on the trace are coloured, and everything off it fades.                                                                                                                                                                                                                       |
+| [Co-focus](#co-focus)              | Each of its ops has the co-focus outline. While the colours are about the focus and there is no trace, only those ops, and what is shown in their regions, are coloured.                                                                                                                                                          |
+| [Hidden](#hide-and-unhide)         | _Show Hidden Nodes_ draws hidden nodes and their lines faded. A hidden node can't be probed or marked; its menu has only _Unhide_.                                                                                                                                                                                                |
+| [Pinned](#pin) and [tagged](#tags) | The pushpin and the tag line ([Legend: node marks](#legend-node-marks)).                                                                                                                                                                                                                                                          |
 
 ![A probed node in the graph with its direct producers and consumers coloured, the focus keeping its green border, and the node's tooltip](images/guide/24-graph-probe.png)
 
@@ -1132,23 +1125,23 @@ draws each one.
 
 ### Mouse and keyboard
 
-| Action                                           | What it does                                                                                                                                                                                                           |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Click a node                                     | Shows its code: the navigation view goes to it when the view is visible, or the [code panel](#code-panel) opens below the graph. No colours change. Marks are cleared.                                                 |
-| Click a chevron (▸ or ▾)                         | Opens or closes the region.                                                                                                                                                                                            |
-| Click a way arrow (▲ or ▼)                       | Expands or collapses the producers or consumers.                                                                                                                                                                       |
-| Click empty space                                | With picked lines, lets go of them and does nothing else. Otherwise clears the marks and the probe, and clears the trace if there is one. In the probed op's own box it keeps the probe, so you can look around in it. |
-| Click a line                                     | Nothing.                                                                                                                                                                                                               |
-| Double-click a node                              | [Probes](#probe) it.                                                                                                                                                                                                   |
-| Double-click a line                              | Picks it, or lets go of it if it is picked (see [Line box](#line-box)).                                                                                                                                                |
-| Middle-click a node                              | _Focus Here_. Nothing on the focus itself.                                                                                                                                                                             |
-| **Ctrl+click** (**Cmd+click** on macOS)          | Marks a node, or unmarks it. Right-click a marked node to act on all of them. On macOS, **Ctrl+click** opens the menu.                                                                                                 |
-| Right-click                                      | Opens a [menu](#right-click-menus).                                                                                                                                                                                    |
-| Drag                                             | Pans.                                                                                                                                                                                                                  |
-| Wheel or touchpad scroll                         | Zooms around the pointer, from 0.02× to 4×.                                                                                                                                                                            |
-| **Escape**                                       | Lets go of the picked lines, and closes an open menu.                                                                                                                                                                  |
-| **Ctrl+Z** (**Cmd+Z**)                           | Undo in the view ([Undo and redo](#undo-and-redo)).                                                                                                                                                                    |
-| **Ctrl+Y** or **Ctrl+Shift+Z** (**Cmd+Shift+Z**) | Redo.                                                                                                                                                                                                                  |
+| Action                                           | What it does                                                                                                                                                                                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Click a node                                     | Shows its code: the navigation view goes to it when the view is visible, or the [code panel](#code-panel) opens below the graph. No colours change. Marks are cleared.                                                                |
+| Click a chevron (▸ or ▾)                         | Opens or closes the region.                                                                                                                                                                                                           |
+| Click a way arrow (▲ or ▼)                       | Expands or collapses the producers or consumers.                                                                                                                                                                                      |
+| Click empty space                                | With picked lines, lets go of them and does nothing else. Otherwise clears the marks and the probe, and clears the trace if there is one. Inside the probed op's own open box it clears only the marks, so you can look around in it. |
+| Click a line                                     | Nothing.                                                                                                                                                                                                                              |
+| Double-click a node                              | [Probes](#probe) it.                                                                                                                                                                                                                  |
+| Double-click a line                              | Picks it, or lets go of it if it is picked (see [Line box](#line-box)).                                                                                                                                                               |
+| Middle-click a node                              | _Focus Here_. Nothing on the focus itself.                                                                                                                                                                                            |
+| **Ctrl+click** (**Cmd+click** on macOS)          | Marks a node, or unmarks it. Right-click a marked node to act on all of them. On macOS, **Ctrl+click** opens the menu.                                                                                                                |
+| Right-click                                      | Opens a [menu](#right-click-menus).                                                                                                                                                                                                   |
+| Drag                                             | Pans.                                                                                                                                                                                                                                 |
+| Wheel or touchpad scroll                         | Zooms around the pointer, from 0.02× to 4×.                                                                                                                                                                                           |
+| **Escape**                                       | Lets go of the picked lines, and closes an open menu.                                                                                                                                                                                 |
+| **Ctrl+Z** (**Cmd+Z**)                           | Undo in the view ([Undo and redo](#undo-and-redo)).                                                                                                                                                                                   |
+| **Ctrl+Y** or **Ctrl+Shift+Z** (**Cmd+Shift+Z**) | Redo.                                                                                                                                                                                                                                 |
 
 The undo and redo keys work while the graph has the keyboard. After a change
 made in the graph, the graph takes the keyboard back.
@@ -1170,9 +1163,10 @@ links, so you can read it when the ends are off screen:
 %out = arith.addf
 ```
 
-The first row is the producer, then `↓` and the value, then each consumer. For
-a memory line the value row says how the memref changed, as the line's hover
-does. A note in italics follows a row where the op alone doesn't say enough:
+The first row is the producer, then `↓` and the value, then each consumer. On a
+memref's line with a hover of its own ([Legend: lines](#legend-lines)) the
+value row is that hover's text. A note in italics follows a row where the op
+alone doesn't say enough:
 
 | Note                                    | Where                                                                                   |
 | --------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -1291,7 +1285,8 @@ The panel closes when its node is no longer drawn.
 _Show Whole Graph_ adds the rest of the IR around the focus. The focus and its
 expansions stay, regions open now stay open, those around what was shown open
 too, and the rest are closed. Hidden ops come back. The graph stays whole when
-you focus another op, until [Show Only Producers and Consumers](#narrowing-a-graph).
+you focus another op, until [Show Only Producers and Consumers](#narrowing-a-graph),
+_Show Only Focus_, a number of _Levels_ or _Reset View_ narrows it.
 
 ![A whole graph before and after Show Only Producers and Consumers, with the filter button in the graph's title bar](images/guide/29-show-only-producers-consumers.png)
 
@@ -1299,10 +1294,11 @@ _Export Graph_ has _Save as SVG (Transparent)…_, _Save as SVG (Light)…_,
 _Save as SVG (Dark)…_, the same three for PNG, and _Copy as PNG (Transparent)_,
 _Copy as PNG (Light)_ and _Copy as PNG (Dark)_.
 
-- An export is the whole graph, not just what the window shows, with a 16px
-  margin. Light and Dark use the colours of VS Code's default light and dark
-  themes and the extension's default colours; Transparent uses the current
-  theme without a background.
+- An export is the whole graph, also the parts outside the window, with a 16px
+  margin. Transparent uses the current theme without a background. Light and
+  Dark use the current theme when it is of that kind; otherwise they use the
+  colours of VS Code's default light or dark theme and the extension's default
+  colours.
 - It shows what the graph shows: colours, fades, marks and picked lines. It
   leaves out the way arrows, the line box, tooltips and menus.
 - A PNG is drawn at twice the size, or less where a very large graph would
@@ -1338,10 +1334,10 @@ than 1,000 boxes, and when the system asks for reduced motion.
 
 A new graph shows all of the drawing, fitted to the window and never larger
 than 1:1. When fitting would make it smaller than 0.1×, it shows the focus in
-the middle at 1:1 instead. When the graph is drawn again, the focus stays where
-it was on screen; a new focus is moved to the middle; without a focus, the node
-you last clicked or right-clicked stays where it was. Panning and zooming are
-never undo steps.
+the middle at 1:1 instead, if there is a focus. When the graph is drawn again,
+the focus stays where it was on screen; a new focus that wasn't drawn before is
+moved to the middle; without a focus, the node you last clicked or right-clicked
+stays where it was. Panning and zooming are never undo steps.
 
 ## 6. Step through passes
 
