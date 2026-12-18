@@ -4,13 +4,14 @@ import {
   carriedFrom,
   consumerPoints,
   loopLevels,
+  memoryExit,
+  modifiedInPlace,
   type Node,
   nodeKey,
-  memoryExit,
   nodeLine,
   nodeOfValue,
   nodeOpName,
-  modifiedInPlace,
+  opNodeKey,
   producerPoints,
   regionEnds,
   sourcesOf,
@@ -41,7 +42,7 @@ export interface TypedName {
 export interface GraphNode {
   id: string;
   kind: 'op' | 'argument';
-  /** Short: result names and op name (a long one cut in the middle), or the argument's name. Types go in `types`. */
+  /** Short: result names and op name (a long one cut at the start), or the argument's name. Types go in `types`. */
   label: string;
   /** The ways it can be expanded at all: the focus offers several levels of each. */
   ways: BadgeWay[];
@@ -61,7 +62,7 @@ export interface GraphNode {
   /** Hidden, and shown faded while the view shows its hidden nodes: nothing can be done to it but Unhide. */
   hidden: boolean;
   /** One of the several ops the focus was followed to from another pass. */
-  grouped: boolean;
+  coFocus: boolean;
   /** The user's tags, in their order; none on most nodes. */
   tags: string[];
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
@@ -186,11 +187,10 @@ export function graphModel(
   // All of it is shown, and nothing is about a focus.
   const nothingToExpand = !state.focus && state.whole;
 
-  const keyOf = (op: Op): string => nodeKey({ kind: 'op', op });
   const subRegions = subRegionWays(
     graph,
-    (op) => state.opened.has(keyOf(op)),
-    (op) => shown.has(keyOf(op)),
+    (op) => state.opened.has(opNodeKey(op)),
+    (op) => shown.has(opNodeKey(op)),
   );
 
   const around = contextOps(visible);
@@ -231,7 +231,7 @@ export function graphModel(
       traced: traced?.has(id) ?? false,
       pinned: state.pinned.has(id),
       hidden: isHidden,
-      grouped: state.group.has(id),
+      coFocus: state.coFocus.has(id),
       tags: [...(state.tags.get(id)?.tags ?? [])],
       summary: summary(graph, node),
       types: definedTyped(graph, node),
@@ -357,7 +357,7 @@ function edgesOf(
   const loopAround = (from: Node, user: Op): string | undefined =>
     enclosingOps(from)
       .filter((op) => hasNextIteration(op) && isInside(user.block.region, op))
-      .map((op) => nodeKey({ kind: 'op', op }))
+      .map(opNodeKey)
       .find((key) => visible.has(key) || around.has(key));
   /** From where `user` gets a value: for a memref, the op that last modified it. */
   const add = (value: Value, user: Op, target: string, kind: EdgeKind): void => {
@@ -376,7 +376,7 @@ function edgesOf(
       );
       let linked = false;
       for (const { op: from, way, as } of inside) {
-        const source = nodeKey({ kind: 'op', op: from! });
+        const source = opNodeKey(from!);
         link(source, id, way === 'link' ? 'memory' : 'leave', name, { as });
         linked ||= way === 'link' && visible.has(source);
       }
@@ -392,7 +392,7 @@ function edgesOf(
     written?.names.forEach((name, i) => {
       if (ended?.includes(name)) return;
       const operand = graph.info[op.id]!.operands[i];
-      link(id, nodeKey({ kind: 'op', op: written.owner }), 'leave', name, { operand });
+      link(id, opNodeKey(written.owner), 'leave', name, { operand });
     });
   };
   for (const node of ordered) {
@@ -405,7 +405,7 @@ function edgesOf(
       if (carried) {
         // Drawn from the terminator passing it, when shown: the yield carrying it back
         // round the loop, the condition passing it on into a while loop's body.
-        const from = nodeKey({ kind: 'op', op: carried.terminator });
+        const from = opNodeKey(carried.terminator);
         if (visible.has(from)) link(from, id, 'carry', carried.value, { operand: carried.value });
         else add(carried.value, carried.terminator, id, 'carry');
       }
@@ -522,10 +522,8 @@ function definedTyped(graph: SsaGraph, node: Node): TypedName[] {
 }
 
 function enclosingVisible(visible: ReadonlyMap<string, Node>, node: Node): string | undefined {
-  let owner: Op | undefined =
-    node.kind === 'op' ? node.op.block.region.owner : node.value.region.owner;
-  for (; owner; owner = owner.block.region.owner) {
-    const key = nodeKey({ kind: 'op', op: owner });
+  for (let owner = regionOf(node).owner; owner; owner = owner.block.region.owner) {
+    const key = opNodeKey(owner);
     if (visible.has(key)) return key;
   }
   return undefined;

@@ -166,7 +166,7 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
     return { type: 'toggle', id: data['id'], way: data['way'] };
   if (data['type'] === 'act' && typeof data['id'] === 'string' && isAction(data['action']))
     return { type: 'act', id: data['id'], action: data['action'] };
-  if (data['type'] === 'actOnAll' && isIds(data['ids']) && isNodesAction(data['action']))
+  if (data['type'] === 'actOnAll' && isNames(data['ids']) && isNodesAction(data['action']))
     return { type: 'actOnAll', ids: data['ids'], action: data['action'] };
   if (data['type'] === 'view' && isViewAction(data['action']))
     return { type: 'view', action: data['action'] };
@@ -188,23 +188,16 @@ export function parseFromWebview(data: unknown): FromWebview | undefined {
   return undefined;
 }
 
-const WAYS: readonly unknown[] = ['producers', 'consumers'] satisfies BadgeWay[];
-const TARGETS: readonly unknown[] = ['svg', 'png', 'copy'] satisfies ExportTarget[];
-const BACKGROUNDS: readonly unknown[] = [
-  'transparent',
-  'light',
-  'dark',
-] satisfies ExportBackground[];
-
-function isTarget(value: unknown): value is ExportTarget {
-  return TARGETS.includes(value);
+/** A guard for a string union, from its members; listing one outside the union doesn't compile. */
+function oneOf<T>(members: readonly T[]): (value: unknown) => value is T {
+  return (value): value is T => members.some((member) => member === value);
 }
 
-function isBackground(value: unknown): value is ExportBackground {
-  return BACKGROUNDS.includes(value);
-}
+const isWay = oneOf<BadgeWay>(['producers', 'consumers']);
+const isTarget = oneOf<ExportTarget>(['svg', 'png', 'copy']);
+const isBackground = oneOf<ExportBackground>(['transparent', 'light', 'dark']);
 
-const ACTIONS: readonly unknown[] = [
+const isAction = oneOf<NodeAction>([
   'focusHere',
   'traceToFocus',
   'clearTrace',
@@ -220,11 +213,11 @@ const ACTIONS: readonly unknown[] = [
   'unpin',
   'addTag',
   'editTags',
-] satisfies NodeAction[];
+]);
 
-const NODES_ACTIONS: readonly unknown[] = ['hide', 'pin', 'unpin'] satisfies NodesAction[];
+const isNodesAction = oneOf<NodesAction>(['hide', 'pin', 'unpin']);
 
-const VIEW_ACTIONS: readonly unknown[] = [
+const isViewAction = oneOf<ViewAction>([
   'showWholeGraph',
   'showOnlyFocus',
   'collapseRegions',
@@ -236,27 +229,7 @@ const VIEW_ACTIONS: readonly unknown[] = [
   'showHiddenNodes',
   'hideHiddenNodes',
   'unhideAll',
-] satisfies ViewAction[];
-
-function isViewAction(value: unknown): value is ViewAction {
-  return VIEW_ACTIONS.includes(value);
-}
-
-function isWay(value: unknown): value is BadgeWay {
-  return WAYS.includes(value);
-}
-
-function isAction(value: unknown): value is NodeAction {
-  return ACTIONS.includes(value);
-}
-
-function isNodesAction(value: unknown): value is NodesAction {
-  return NODES_ACTIONS.includes(value);
-}
-
-function isIds(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((id) => typeof id === 'string');
-}
+]);
 
 function isLevels(value: unknown): value is LevelsChoice {
   return value === 'all' || value === 'custom' || (isCount(value) && value > 0);
@@ -266,7 +239,7 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
-const EDGE_KINDS: readonly unknown[] = [
+const isEdgeKind = oneOf<EdgeKind>([
   'use',
   'binding',
   'carry',
@@ -275,7 +248,7 @@ const EDGE_KINDS: readonly unknown[] = [
   'leave',
   'memory',
   'next',
-] satisfies EdgeKind[];
+]);
 
 /** Posting drops an undefined id: none is selected where there is no focus. */
 function isSelection(value: unknown): value is Selection {
@@ -315,8 +288,7 @@ function hasBoxFields(v: Record<string, unknown>): boolean {
     v['types'].every(isTypedName) &&
     (v['box'] === undefined || typeof v['box'] === 'string') &&
     (v['section'] === undefined || typeof v['section'] === 'number') &&
-    (v['sections'] === undefined ||
-      (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
+    (v['sections'] === undefined || isNames(v['sections'])) &&
     (v['operandGroups'] === undefined || isOperandGroups(v['operandGroups']))
   );
 }
@@ -340,16 +312,15 @@ function isNode(v: unknown): v is GraphNode {
     v['expanded'].every(isWay) &&
     (v['region'] === undefined || v['region'] === 'closed' || v['region'] === 'open') &&
     Array.isArray(v['subRegions']) &&
-    v['subRegions'].every((way) => SUB_REGION_WAYS.includes(way)) &&
+    v['subRegions'].every(isSubRegionWay) &&
     typeof v['focus'] === 'boolean' &&
     isTint(v['tint']) &&
     (v['loopLevels'] === undefined || isLoopLevels(v['loopLevels'])) &&
     typeof v['traced'] === 'boolean' &&
     typeof v['pinned'] === 'boolean' &&
     typeof v['hidden'] === 'boolean' &&
-    typeof v['grouped'] === 'boolean' &&
-    Array.isArray(v['tags']) &&
-    v['tags'].every((tag) => typeof tag === 'string') &&
+    typeof v['coFocus'] === 'boolean' &&
+    isNames(v['tags']) &&
     typeof v['line'] === 'number' &&
     (v['parent'] === undefined || typeof v['parent'] === 'string') &&
     isNames(v['modifies']) &&
@@ -359,26 +330,14 @@ function isNode(v: unknown): v is GraphNode {
   );
 }
 
-const SUB_REGION_WAYS: readonly unknown[] = [
-  'collapse',
-  'collapseAll',
-  'expand',
-  'expandAll',
-] satisfies SubRegionWay[];
+const isSubRegionWay = oneOf<SubRegionWay>(['collapse', 'collapseAll', 'expand', 'expandAll']);
 
-const TINT_ROLES: readonly unknown[] = [
-  'focus',
-  'producer',
-  'consumer',
-  'loop',
-  'related',
-  'plain',
-] satisfies TintRole[];
+const isTintRole = oneOf<TintRole>(['focus', 'producer', 'consumer', 'loop', 'related', 'plain']);
 
 function isTint(v: unknown): v is Tint {
   return (
     isRecord(v) &&
-    TINT_ROLES.includes(v['role']) &&
+    isTintRole(v['role']) &&
     (v['level'] === undefined || isCount(v['level'])) &&
     (v['steps'] === undefined || (Array.isArray(v['steps']) && v['steps'].every(isCount)))
   );
@@ -421,7 +380,7 @@ function isEdge(value: unknown): value is GraphEdge {
     isRecord(value) &&
     typeof value['source'] === 'string' &&
     typeof value['target'] === 'string' &&
-    EDGE_KINDS.includes(value['kind']) &&
+    isEdgeKind(value['kind']) &&
     typeof value['value'] === 'string' &&
     (value['operand'] === undefined || typeof value['operand'] === 'string') &&
     (value['bound'] === undefined || isLoopBound(value['bound'])) &&
@@ -431,10 +390,8 @@ function isEdge(value: unknown): value is GraphEdge {
   );
 }
 
-const BOUND_ROLES: readonly unknown[] = ['start', 'step', 'end'] satisfies BoundRole[];
+const isBoundRole = oneOf<BoundRole>(['start', 'step', 'end']);
 
 function isLoopBound(value: unknown): value is LoopBound {
-  return (
-    isRecord(value) && BOUND_ROLES.includes(value['role']) && typeof value['variable'] === 'string'
-  );
+  return isRecord(value) && isBoundRole(value['role']) && typeof value['variable'] === 'string';
 }

@@ -18,6 +18,7 @@ import {
   nodeLabel,
   nodeLine,
   nodeOfValue,
+  opNodeKey,
   producerPoints,
 } from '../../core/nav/dataflow';
 import { nameAt, opAtLine } from '../../core/nav/focusAt';
@@ -184,9 +185,7 @@ function appendLastModified(
   value: Value,
   visible: ReadonlyMap<string, Node>,
 ): void {
-  const changes = lastModified(view.graph, user, value, (op) =>
-    visible.has(nodeKey({ kind: 'op', op })),
-  );
+  const changes = lastModified(view.graph, user, value, (op) => visible.has(opNodeKey(op)));
   if (changes.length === 0) return;
   const named = changes.slice(0, MEMORY_NAMED).map(({ op, as, way }) => {
     const name = as === value ? '' : ` as \`${as.name}\``;
@@ -242,20 +241,7 @@ function appendMenu(
   if (path.length > 0 && focus) {
     const parts = [nodeLabel(view.graph, focus.node)];
     path.forEach((step, i) => {
-      const arrow =
-        step.direction === 'producer'
-          ? '←'
-          : step.direction === 'consumer'
-            ? '→'
-            : step.direction === 'region'
-              ? '⊞'
-              : step.direction === 'anchor'
-                ? '⋯ not connected ⋯'
-                : step.direction === 'pin'
-                  ? '⋯ pinned ⋯'
-                  : step.direction === 'group'
-                    ? '⋯ same location ⋯'
-                    : '⋯ trace ⋯';
+      const arrow = REACHED_BY[step.direction];
       parts.push(`${arrow} ${i === path.length - 1 ? 'here' : nodeLabel(view.graph, step.node)}`);
     });
     md.appendMarkdown(`Reached: \`${parts.join(' ')}\`\n\n`);
@@ -290,6 +276,17 @@ function appendMenu(
   md.appendMarkdown(links.join(' · '));
   if (!applicable.notFocus) appendLevels(md, view, target, at);
 }
+
+/** How each step of the Reached path was taken. */
+const REACHED_BY: Record<ReturnType<typeof reachedPath>[number]['direction'], string> = {
+  producer: '←',
+  consumer: '→',
+  region: '⊞',
+  anchor: '⋯ not connected ⋯',
+  pin: '⋯ pinned ⋯',
+  coFocus: '⋯ same location ⋯',
+  trace: '⋯ trace ⋯',
+};
 
 /** Probe, or Clear Probe on the probed node. */
 function probeLink(view: NavView, node: Node, at: HoverPosition): string {
@@ -338,7 +335,7 @@ function opNameHover(
   if (!op || op.startLine !== line) return undefined;
   const start = view.graph.structure.scanned.clean[line]?.indexOf(op.name) ?? -1;
   if (start < 0 || column < start || column > start + op.name.length) return undefined;
-  const isShown = visibleNodes(view.graph, view.state).has(nodeKey({ kind: 'op', op }));
+  const isShown = visibleNodes(view.graph, view.state).has(opNodeKey(op));
   const region =
     op.regions.length > 0 && isShown ? regionLink(view, { kind: 'op', op }, at) : undefined;
   const hasResult = view.graph.info[op.id]!.results.length > 0;

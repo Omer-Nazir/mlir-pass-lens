@@ -138,7 +138,7 @@ export class NavDecorations implements vscode.Disposable {
     overviewRulerLane: vscode.OverviewRulerLane.Center,
   });
   /** The ops the focus was followed to from another pass, in the scrollbar; their bar is in the badge slot. */
-  private readonly group = vscode.window.createTextEditorDecorationType({
+  private readonly coFocus = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     overviewRulerColor: new vscode.ThemeColor('mlirPassLens.groupMark'),
     overviewRulerLane: vscode.OverviewRulerLane.Right,
@@ -150,13 +150,8 @@ export class NavDecorations implements vscode.Disposable {
     isWholeLine: true,
     opacity: '0.55',
   });
-  /** The text off a trace. */
+  /** The text off a trace; without one, the hidden nodes the view shows. */
   private readonly faded = vscode.window.createTextEditorDecorationType({
-    isWholeLine: true,
-    opacity: '0.45',
-  });
-  /** Hidden nodes, while the view shows them: as faded as the text off a trace. */
-  private readonly hiddenNode = vscode.window.createTextEditorDecorationType({
     isWholeLine: true,
     opacity: '0.45',
   });
@@ -236,10 +231,10 @@ export class NavDecorations implements vscode.Disposable {
     for (const [line, badge] of column) {
       if (line >= doc.lineCount) continue;
       const op = styles.badges.get(line);
-      const inGroup = styles.group.has(line);
+      const inCoFocus = styles.coFocus.has(line);
       const css = [
         op === badge && clickable(op) ? 'cursor: pointer' : chainEndBar(badge),
-        inGroup && GROUP_BAR,
+        inCoFocus && GROUP_BAR,
       ]
         .filter(Boolean)
         .join('; ');
@@ -249,7 +244,7 @@ export class NavDecorations implements vscode.Disposable {
           before: {
             contentText: badgeText(badge),
             color: badge.dull && !badge.outlined ? neutral : color,
-            ...(inGroup ? barredSlot(width) : { width }),
+            ...(inCoFocus ? barredSlot(width) : { width }),
             fontWeight: 'bold',
             // The only way to give decoration text a pointer or a bar: CSS after `none;`.
             ...(css && { textDecoration: `none; ${css}` }),
@@ -258,7 +253,7 @@ export class NavDecorations implements vscode.Disposable {
       });
     }
     // The bar runs on past lines without a badge: an op's further lines, and its regions.
-    for (const line of styles.group) {
+    for (const line of styles.coFocus) {
       if (column.has(line) || line >= doc.lineCount) continue;
       const before = {
         contentText: BLANK,
@@ -268,7 +263,7 @@ export class NavDecorations implements vscode.Disposable {
       badges.push({ range: whole(line), renderOptions: { before } });
     }
     editor.setDecorations(this.badge, badges);
-    this.blanks.set(editor, width, new Set([...column.keys(), ...styles.group]));
+    this.blanks.set(editor, width, new Set([...column.keys(), ...styles.coFocus]));
     // Each argument line's arguments, badge and name, grey: one piece of
     // text, as VS Code orders decorations at one position as it likes.
     const argumentsOn = new Map<number, (typeof styles.argumentBadges)[number][]>();
@@ -296,17 +291,15 @@ export class NavDecorations implements vscode.Disposable {
     // Fading covers the dimmed lines too: one opacity a line.
     const dimmed = styles.faded.length > 0 ? [] : [...styles.context];
     editor.setDecorations(this.context, dimmed.map(whole));
+    // Off a trace, hidden nodes are faded already.
     editor.setDecorations(
       this.faded,
-      styles.faded.map((run) => new vscode.Range(run.start, 0, run.end, 0)),
-    );
-    // Off a trace they are faded already.
-    editor.setDecorations(
-      this.hiddenNode,
-      (styles.faded.length > 0 ? [] : [...styles.hidden]).map(whole),
+      styles.faded.length > 0
+        ? styles.faded.map((run) => new vscode.Range(run.start, 0, run.end, 0))
+        : [...styles.hidden].map(whole),
     );
     editor.setDecorations(this.outlined, [...styles.outlined].map(whole));
-    editor.setDecorations(this.group, [...styles.group].map(whole));
+    editor.setDecorations(this.coFocus, [...styles.coFocus].map(whole));
     editor.setDecorations(this.trace, [...styles.traceLines].map(whole));
     const modified = new vscode.ThemeColor('mlirPassLens.modifiedLabel');
     editor.setDecorations(
@@ -354,11 +347,10 @@ export class NavDecorations implements vscode.Disposable {
       this.tip,
       this.trace,
       this.outlined,
-      this.group,
+      this.coFocus,
       this.useSiteName,
       this.context,
       this.faded,
-      this.hiddenNode,
       this.modified,
       this.gapSummary,
       this.hidden,
@@ -393,10 +385,10 @@ export function clickable(badge: ChainTint): boolean {
 /** A no-break space: VS Code draws no decoration for empty text. */
 const BLANK = '\u00a0';
 
-/** Room between the group's bar and the text. */
+/** Room between the co-focus's bar and the text. */
 const BAR_GAP = 4;
 
-/** The group's bar, at the end of the badge slot. In CSS, as a decoration's border has no single side. */
+/** The co-focus's bar, at the end of the badge slot. In CSS, as a decoration's border has no single side. */
 const GROUP_BAR =
   'box-sizing: border-box; border-right: 2px solid var(--vscode-mlirPassLens-groupMark)';
 

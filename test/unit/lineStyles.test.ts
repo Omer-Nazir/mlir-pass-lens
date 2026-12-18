@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { expandConsumers, expandProducers, openRegion, targetAt } from '../../src/core/nav/actions';
-import { computeLevels, computeRoles, nodeKey } from '../../src/core/nav/dataflow';
+import { computeLevels, computeRoles, nodeKey, opNodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { lineStyles } from '../../src/core/nav/lineStyles';
 import { initialState } from '../../src/core/nav/navState';
@@ -33,9 +33,7 @@ describe('roles', () => {
     const focus = focusAt(graph, 3, 2)!; // %1
     const roles = computeRoles(graph, focus.node);
     const role = (line: number) =>
-      roles.get(
-        nodeKey({ kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! }),
-      ) ?? 'related';
+      roles.get(opNodeKey(graph.structure.ops.find((o) => o.startLine === line)!)) ?? 'related';
     expect(role(3)).toBe('focus');
     expect(role(1)).toBe('producer');
     expect(role(4)).toBe('consumer'); // captures %1
@@ -50,9 +48,7 @@ describe('roles', () => {
     const focus = focusAt(graph, 3, 2)!; // %1
     const levels = computeLevels(graph, focus.node);
     const level = (line: number) =>
-      levels.get(
-        nodeKey({ kind: 'op', op: graph.structure.ops.find((o) => o.startLine === line)! }),
-      );
+      levels.get(opNodeKey(graph.structure.ops.find((o) => o.startLine === line)!));
     expect(level(1)).toBe(1); // %0, an operand of %1
     expect(level(4)).toBe(1); // captures %1
     expect(level(8)).toBe(2); // returns %2

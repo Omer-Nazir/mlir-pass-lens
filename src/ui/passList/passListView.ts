@@ -67,10 +67,6 @@ export class PassListView implements vscode.Disposable {
     session.restore(recent.lastOpen());
   }
 
-  get treeView(): vscode.TreeView<PassListElement> {
-    return this.view;
-  }
-
   private readSettings(): void {
     const mode = readSetting('passListGrouping', 'auto');
     this.provider.mode = isGroupingMode(mode) ? mode : 'auto';

@@ -73,21 +73,17 @@ export class DumpDocumentProvider extends ReadOnlyFiles {
 }
 
 /** The pass's command-line name, `canonicalize`; its class name when the header has none. */
-export function entryTitle(entry: PassEntry): string {
-  return passTitle(entry.primary);
-}
-
 export function dumpLabel(dump: Dump): string {
-  return passTitle(dump);
+  return dump.header.passArg || dump.header.passName;
 }
 
-function passTitle(dump: Dump): string {
-  return dump.header.passArg || dump.header.passName;
+export function entryTitle(entry: PassEntry): string {
+  return dumpLabel(entry.primary);
 }
 
 export function dumpUri(open: OpenSource, dump: Dump, view: DumpView = {}): vscode.Uri {
   const folders = scopesBelowTop(dump.scopePath).map((s) => sanitize(scopeLabel(s)));
-  const file = `${sanitize(passTitle(dump))} (${dump.header.when}).mlir`;
+  const file = `${sanitize(dumpLabel(dump))} (${dump.header.when}).mlir`;
   return vscode.Uri.from({
     scheme: DUMP_SCHEME,
     path: documentPath(open, [...folders, file]),

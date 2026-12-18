@@ -6,12 +6,6 @@ export interface TextRange {
   firstLine: number;
 }
 
-const decoder = new TextDecoder('utf-8');
-
-export function decodeRanges(bytes: Uint8Array, ranges: readonly TextRange[]): string {
-  return ranges.map((r) => decoder.decode(bytes.subarray(r.start, r.end))).join('');
-}
-
 /** Merges ranges that touch, keeping order. */
 export function mergeRanges(ranges: readonly TextRange[]): TextRange[] {
   const merged: TextRange[] = [];

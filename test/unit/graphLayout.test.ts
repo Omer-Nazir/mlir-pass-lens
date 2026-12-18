@@ -23,6 +23,7 @@ import {
   regionFrame,
 } from '../../src/webview/sizes';
 import { fixtureBytes } from './fixture';
+import { layOutUniform } from './layouts';
 
 const TEXT = [
   'func.func @d(%a: f32) -> f32 {',
@@ -114,17 +115,7 @@ describe('layoutGraph', () => {
     state = expandLevels(graph, state, state.focus!.node, 'consumers', 'all');
     state = openRegion(graph, openRegion(graph, state, on(2)), on(5));
     const model = graphModel(graph, state);
-    const layout = await layoutGraph(
-      model,
-      () => ({ width: 100, height: 24 }),
-      new ELK(),
-      (_, args) => ({
-        header: 24,
-        minWidth: 100,
-        strip: args.length > 0 ? 20 : 0,
-        portGap: args.length > 0 ? 60 : 0,
-      }),
-    );
+    const layout = await layOutUniform(model);
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
     const box = (label: string) => layout.boxes.get(id(label))!;
     const dispatch = id('%1 = flow.dispatch.workgroups');
@@ -214,17 +205,7 @@ describe('layoutGraph', () => {
     state = expandLevels(graph, state, state.focus!.node, 'producers', 'all');
     state = openRegion(graph, openRegion(graph, openRegion(graph, state, on(2)), on(4)), on(9));
     const model = graphModel(graph, state);
-    const layout = await layoutGraph(
-      model,
-      () => ({ width: 100, height: 24 }),
-      new ELK(),
-      (_, args) => ({
-        header: 24,
-        minWidth: 100,
-        strip: args.length > 0 ? 20 : 0,
-        portGap: args.length > 0 ? 60 : 0,
-      }),
-    );
+    const layout = await layOutUniform(model);
     expect(layout.regions.size).toBe(3);
     const generic = model.nodes.find((n) => n.label === '%g = linalg.generic')!.id;
     const insert = model.nodes.find((n) =>
@@ -257,17 +238,7 @@ describe('layoutGraph', () => {
     let state = initialState(graph, focusAt(graph, 0, 13)!); // %a
     state = expandProducers(graph, openRegion(graph, state, on(1)), on(2));
     const model = graphModel(graph, state);
-    const layout = await layoutGraph(
-      model,
-      () => ({ width: 100, height: 24 }),
-      new ELK(),
-      (_, args) => ({
-        header: 24,
-        minWidth: 100,
-        strip: args.length > 0 ? 20 : 0,
-        portGap: args.length > 0 ? 60 : 0,
-      }),
-    );
+    const layout = await layOutUniform(model);
     const matmul = model.nodes.find((n) => n.label === '%1 = linalg.matmul')!.id;
     const top = layout.boxes.get(
       model.nodes.find((n) => n.label === '%0 = flow.dispatch.region')!.id,
@@ -304,17 +275,7 @@ describe('layoutGraph', () => {
       'all',
     );
     const model = graphModel(graph, state);
-    const layout = await layoutGraph(
-      model,
-      () => ({ width: 100, height: 24 }),
-      new ELK(),
-      (_, args) => ({
-        header: 24,
-        minWidth: 100,
-        strip: args.length > 0 ? 20 : 0,
-        portGap: args.length > 0 ? 60 : 0,
-      }),
-    );
+    const layout = await layOutUniform(model);
     const region = model.nodes.find((n) => n.label === '%0 = flow.dispatch.region')!.id;
     const top = layout.boxes.get(region)!.y;
     const into = layout.edges.filter(
@@ -434,17 +395,7 @@ describe('layoutGraph', () => {
       operand: undefined,
     });
     const model = graphModel(graph, state);
-    const layout = await layoutGraph(
-      model,
-      () => ({ width: 100, height: 24 }),
-      new ELK(),
-      (_, args) => ({
-        header: 24,
-        minWidth: 100,
-        strip: args.length > 0 ? 20 : 0,
-        portGap: args.length > 0 ? 60 : 0,
-      }),
-    );
+    const layout = await layOutUniform(model);
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
     const box = layout.boxes.get(id('%r = scf.for'))!;
     // From the yield carrying it back.

@@ -79,6 +79,5 @@ runs headless when `xvfb-run` is installed, and otherwise opens a window.
 - Every change gets an issue, a branch and a PR that starts with `Fixes #N.` and lists
   Changes and Tests. Don't merge until the maintainer approves. Merges are squashed.
 - Add a test. Navigation tests use the small dumps in `test/fixtures/nav/`.
-- For anything a user would notice, add a line under _Unreleased_ in `CHANGELOG.md` and
-  update the README or tutorial if they describe it.
+- For anything a user would notice, update the README or tutorial if they describe it.
 - Comments and UI text are short, plain sentences. Comments say why, not what.

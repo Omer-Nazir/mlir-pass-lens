@@ -229,18 +229,7 @@ function pick(line: LineRef): void {
   const before = picked;
   picks = togglePick(shown.layout, picks, line);
   picked = unionOf(picks);
-  if (!picked) return unpickFrom(before);
-  lineBox.hide();
-  // Over the selection's colours as they are; a line let go needs them painted afresh.
-  if (before) paintAs(theme());
-  else paintLine(layer, picked);
-}
-
-/** Back from a line that was picked, if any. */
-function unpickFrom(line: PickedLine | undefined): void {
-  if (!line) return;
-  lineBox.hide();
-  paintAs(theme());
+  repaintPicked(before);
 }
 
 /** Lets go of every picked line: back to the colours of the selection. */
@@ -248,7 +237,16 @@ function unpick(): void {
   const before = picked;
   picks = [];
   picked = undefined;
-  unpickFrom(before);
+  repaintPicked(before);
+}
+
+/** Shows the picked lines as they now are, after `before`. */
+function repaintPicked(before: PickedLine | undefined): void {
+  if (!before && !picked) return;
+  lineBox.hide();
+  // Over the selection's colours as they are; a line let go needs them painted afresh.
+  if (before) paintAs(theme());
+  else paintLine(layer, picked);
 }
 /** Only the newest model is drawn: an older layout finishing late is dropped. */
 let latest = 0;
@@ -463,16 +461,20 @@ function boxAt(e: MouseEvent): string | undefined {
 
 svg.addEventListener('pointermove', (e) => {
   markInside(boxAt(e));
+  if (panZoom.dragging || menu.open) {
+    lineBox.hide();
+    return tooltip.hide();
+  }
   // On a picked line, its box says what it links; off them, the box goes.
-  const rows = panZoom.dragging || menu.open ? undefined : rowsOn(lineAt(e.target));
+  const rows = rowsOn(lineAt(e.target));
   if (rows) {
     tooltip.hide();
     return lineBox.show(rows, e.clientX, e.clientY);
   }
   lineBox.hide();
-  const node = panZoom.dragging || menu.open ? undefined : nodeAt(e.target);
+  const node = nodeAt(e.target);
   if (!node) {
-    const context = panZoom.dragging || menu.open ? undefined : contextAt(e.target);
+    const context = contextAt(e.target);
     if (!context) return tooltip.hide();
     return tooltip.show(contextTooltip(context), e.clientX, e.clientY);
   }
@@ -518,10 +520,8 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
   } else if (message?.type === 'tooLarge') {
     // What was drawn no longer matches the view: show the warning instead.
     latest++;
-    picks = [];
-    picked = undefined;
-    lineBox.hide();
     shown = undefined;
+    unpick();
     layer.replaceChildren();
     marks.clear();
     setStatus('');

@@ -2,7 +2,7 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { findOp, findValue, opKey, valueKey } from '../ssa/graphCache';
 import type { Op } from '../ssa/structure';
 import { isRecord } from '../typeGuards';
-import { type Node, nodeKey, type Point, pointKey } from './dataflow';
+import { type Node, nodeKey, opNodeKey, type Point, pointKey } from './dataflow';
 import type { Focus, NavState } from './navState';
 import { otherOpsWithBody } from './regions';
 import { cleanTags, type Tagged } from './tags';
@@ -27,7 +27,7 @@ export interface SavedState {
   anchors: SavedNode[];
   whole: boolean;
   pinned: SavedNode[];
-  group: SavedNode[];
+  coFocus: SavedNode[];
   /** Left out while no node has tags, as in states saved before there were any. */
   tags?: { node: SavedNode; tags: string[] }[];
 }
@@ -71,7 +71,7 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
     anchors: [...state.anchors.values()].map(node),
     whole: state.whole,
     pinned: [...state.pinned.values()].map(node),
-    group: [...state.group.values()].map(node),
+    coFocus: [...state.coFocus.values()].map(node),
     ...(state.tags.size > 0 && {
       tags: [...state.tags.values()].map((t) => ({ node: node(t.node), tags: [...t.tags] })),
     }),
@@ -136,7 +136,6 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
         return undefined;
     }
   };
-  const regionKey = (o: Op): string => nodeKey({ kind: 'op', op: o });
   const tagged = (t: unknown): Tagged | undefined => {
     if (!isRecord(t) || !Array.isArray(t['tags'])) return undefined;
     const [found, tags] = [node(t['node']), cleanTags(t['tags'])];
@@ -145,17 +144,17 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
   return {
     focus,
     pinned: collect(saved['pinned'], node, nodeKey),
-    group: collect(saved['group'], node, nodeKey),
+    coFocus: collect(saved['coFocus'], node, nodeKey),
     tags: collect(saved['tags'], tagged, (t) => nodeKey(t.node)),
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),
     hidden: collect(saved['hidden'], node, nodeKey),
     opened:
       saved['closed'] === undefined
-        ? collect(saved['opened'], op, regionKey)
+        ? collect(saved['opened'], op, opNodeKey)
         : new Map(
-            otherOpsWithBody(graph, collect(saved['closed'], op, regionKey).values()).map((o) => [
-              regionKey(o),
+            otherOpsWithBody(graph, collect(saved['closed'], op, opNodeKey).values()).map((o) => [
+              opNodeKey(o),
               o,
             ]),
           ),

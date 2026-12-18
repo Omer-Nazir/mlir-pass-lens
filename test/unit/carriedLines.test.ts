@@ -1,15 +1,15 @@
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
 import { hideNodes, wholeGraph } from '../../src/core/nav/actions';
-import { nodeKey } from '../../src/core/nav/dataflow';
+import { opNodeKey } from '../../src/core/nav/dataflow';
 import { initialState, type NavState } from '../../src/core/nav/navState';
 import { opsWithBody } from '../../src/core/nav/regions';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { arrowEnds } from '../../src/webview/arrowEnds';
 import { isNear } from '../../src/webview/branches';
-import { type Box, type Layout, layoutGraph, type Point } from '../../src/webview/layout';
+import { type Box, type Layout, type Point } from '../../src/webview/layout';
 import { fixtureBytes } from './fixture';
+import { layOutUniform } from './layouts';
 
 function load(fixture: string): SsaGraph {
   return buildGraph(new TextDecoder().decode(fixtureBytes(fixture)));
@@ -17,26 +17,13 @@ function load(fixture: string): SsaGraph {
 /** The whole graph without a focus, every region expanded. */
 function expanded(graph: SsaGraph): NavState {
   const whole = wholeGraph(graph, initialState(graph, undefined));
-  const opened = new Map(opsWithBody(graph).map((op) => [nodeKey({ kind: 'op', op }), op]));
+  const opened = new Map(opsWithBody(graph).map((op) => [opNodeKey(op), op]));
   return { ...whole, opened };
 }
 /** Each edge as `kind source -> target value`, by the nodes' labels. */
 function lines(model: GraphModel): string[] {
   const label = (id: string) => model.nodes.find((n) => n.id === id)?.label ?? id;
   return model.edges.map((e) => `${e.kind} ${label(e.source)} -> ${label(e.target)} ${e.value}`);
-}
-async function placed(model: GraphModel) {
-  return layoutGraph(
-    model,
-    () => ({ width: 100, height: 24 }),
-    new ELK(),
-    (_, args) => ({
-      header: 24,
-      minWidth: 100,
-      strip: args.length > 0 ? 20 : 0,
-      portGap: args.length > 0 ? 60 : 0,
-    }),
-  );
 }
 
 describe('the lines into and out of regions', () => {
@@ -144,7 +131,7 @@ describe('the line a for loop carries round', () => {
   for (const [terminators, state] of Object.entries(states))
     it(`stays inside its loop's box, with the yields ${terminators}`, async () => {
       const model = graphModel(loop, state);
-      const carries = forLoopCarries(model, await placed(model));
+      const carries = forLoopCarries(model, await layOutUniform(model));
       // Two round the outer loop and one round the inner one, each in its own box.
       expect(carries.map((c) => c.name)).toEqual(['%acc', '%sum', '%a']);
       for (const { edge, box } of carries)
@@ -154,7 +141,7 @@ describe('the line a for loop carries round', () => {
   for (const [terminators, state] of Object.entries(states))
     it(`meets its argument's line under the strip, before that parts to its uses, with the yields ${terminators}`, async () => {
       const model = graphModel(loop, state);
-      const layout = await placed(model);
+      const layout = await layOutUniform(model);
       const arrows = arrowEnds(layout);
       for (const { edge, index, box, uses } of forLoopCarries(model, layout)) {
         const end = edge.points.at(-1)!;
@@ -173,7 +160,7 @@ describe('the line a for loop carries round', () => {
 
   it('shares the yield’s line with the result it also is, then goes up inside', async () => {
     const model = graphModel(loop, expanded(loop));
-    const layout = await placed(model);
+    const layout = await layOutUniform(model);
     const outer = forLoopCarries(model, layout).find((c) => c.name === '%acc')!;
     const exit = layout.edges.findIndex(
       (e) => e.kind === 'exit' && e.source === outer.edge.source && e.value === '%r#0',
@@ -210,7 +197,7 @@ describe('the line a for loop carries round', () => {
       ].join('\n'),
     );
     const model = graphModel(graph, expanded(graph));
-    const layout = await placed(model);
+    const layout = await layOutUniform(model);
     const [carried] = forLoopCarries(model, layout);
     expect(carried!.uses).toEqual([]);
     const end = carried!.edge.points.at(-1)!;
@@ -225,7 +212,7 @@ describe('the line a for loop carries round', () => {
   it('leaves the line from a while loop’s condition as it was: into do’s top', async () => {
     for (const state of Object.values(states)) {
       const model = graphModel(loop, state);
-      const layout = await placed(model);
+      const layout = await layOutUniform(model);
       const node = (id: string) => model.nodes.find((n) => n.id === id)!;
       const into = layout.edges.filter((e) => e.kind === 'carry' && node(e.target).section === 1);
       expect(into.map((e) => node(e.target).label)).toEqual(['%u']);
@@ -282,7 +269,7 @@ describe('the line a while loop carries back', () => {
   for (const [terminators, state] of Object.entries(states))
     it(`meets its argument's line under before's strip, inside the loop, with the yields ${terminators}`, async () => {
       const model = graphModel(loop, state);
-      const layout = await placed(model);
+      const layout = await layOutUniform(model);
       const carries = whileLoopCarries(model, layout);
       expect(carries.map((c) => c.name)).toEqual(['%v']);
       meetsUnderTheStrip(layout, carries[0]!);
@@ -307,7 +294,7 @@ describe('the line a while loop carries back', () => {
   for (const [terminators, state] of Object.entries(kept))
     it(`does so for an argument carried round unchanged, with the yields ${terminators}`, async () => {
       const model = graphModel(unchanged, state);
-      const layout = await placed(model);
+      const layout = await layOutUniform(model);
       const carries = whileLoopCarries(model, layout);
       expect(carries.map((c) => c.name)).toEqual(['%v', '%k']);
       for (const carry of carries) meetsUnderTheStrip(layout, carry);
@@ -315,7 +302,7 @@ describe('the line a while loop carries back', () => {
 
   it('starts an argument carried round unchanged on its own line in do', async () => {
     const model = graphModel(unchanged, yields(unchanged, expanded(unchanged)));
-    const layout = await placed(model);
+    const layout = await layOutUniform(model);
     const carry = whileLoopCarries(model, layout).find((c) => c.name === '%k')!;
     const source = model.nodes.find((n) => n.id === carry.edge.source)!;
     expect(source.label).toBe('%t');
@@ -349,7 +336,7 @@ describe('the line a while loop carries back', () => {
     );
     for (const state of [expanded(graph), yields(graph, expanded(graph))]) {
       const model = graphModel(graph, state);
-      const layout = await placed(model);
+      const layout = await layOutUniform(model);
       const carries = whileLoopCarries(model, layout);
       expect(carries.map((c) => c.name)).toEqual(['%v', '%n']);
       meetsUnderTheStrip(layout, carries[0]!);
@@ -379,7 +366,7 @@ describe('arrowEnds', () => {
           .map((op) => ({ kind: 'op', op })),
       ),
     ]) {
-      const layout = await placed(graphModel(loop, state));
+      const layout = await layOutUniform(graphModel(loop, state));
       const arrows = arrowEnds(layout);
       const carried = layout.edges.flatMap((e, i) => (e.kind === 'carry' ? [i] : []));
       expect(carried).toHaveLength(5);
@@ -389,7 +376,7 @@ describe('arrowEnds', () => {
 
   it('gives no arrowhead to an operand’s line into an argument used inside', async () => {
     const loop = load('nav/loop.mlir');
-    const layout = await placed(graphModel(loop, expanded(loop)));
+    const layout = await layOutUniform(graphModel(loop, expanded(loop)));
     const used = new Set(
       [...layout.strips.values()].flat().flatMap((name) => (name.used ? [name.id] : [])),
     );

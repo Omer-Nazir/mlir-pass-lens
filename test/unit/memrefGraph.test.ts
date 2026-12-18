@@ -1,4 +1,3 @@
-import ELK from 'elkjs/lib/elk.bundled.js';
 import { describe, expect, it } from 'vitest';
 import { type GraphModel, graphModel } from '../../src/core/graph/graphModel';
 import {
@@ -14,24 +13,15 @@ import { initialState, type NavState } from '../../src/core/nav/navState';
 import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { arrowEnds } from '../../src/webview/arrowEnds';
 import { changeStub } from '../../src/webview/detours';
-import { type Layout, layoutGraph, type PlacedEdge, type Point } from '../../src/webview/layout';
-import { junctionNameSize, nodeSize, regionFrame } from '../../src/webview/sizes';
+import { type Layout, type PlacedEdge, type Point } from '../../src/webview/layout';
 import { fixtureBytes } from './fixture';
+import { layOut } from './layouts';
 import { caseGraph, CASES, graphOf } from './memrefCases';
 
-const metrics = { measure: (text: string) => text.length * 8, lineHeight: 18 };
 const MEMREF = 'memref<8xf32>';
 const ALLOCATED = `%m = memref.alloc() : ${MEMREF}`;
 /** How long an arrowhead is along its line. */
 const ARROWHEAD = 8;
-const layOut = (model: GraphModel): Promise<Layout> =>
-  layoutGraph(
-    model,
-    (node, loopVariable) => nodeSize(node, metrics, loopVariable),
-    new ELK(),
-    (node, names, loose) => regionFrame(node, metrics, names, loose),
-    (name) => junctionNameSize(name, metrics),
-  );
 
 const target = (node: Node) => ({ node, value: undefined, operand: undefined });
 const opAt = (graph: SsaGraph, line: number): Node => focusAt(graph, line, 0)!.node;

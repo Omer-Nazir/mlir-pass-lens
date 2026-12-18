@@ -15,7 +15,7 @@ import {
   unfocus,
   wholeGraph,
 } from '../../src/core/nav/actions';
-import { nodeKey } from '../../src/core/nav/dataflow';
+import { nodeKey, opNodeKey } from '../../src/core/nav/dataflow';
 import { lineStyles } from '../../src/core/nav/lineStyles';
 import { initialState, type NavState, visibleNodes } from '../../src/core/nav/navState';
 import { opsWithBody } from '../../src/core/nav/regions';
@@ -44,7 +44,7 @@ const labels = (state: NavState, on: SsaGraph = graph) =>
 /** The same view with every region open. */
 const openAll = (state: NavState, on: SsaGraph = graph): NavState => ({
   ...state,
-  opened: new Map(opsWithBody(on).map((op) => [nodeKey({ kind: 'op', op }), op])),
+  opened: new Map(opsWithBody(on).map((op) => [opNodeKey(op), op])),
 });
 const all = openAll(whole);
 /** The region ops whose regions are open. */

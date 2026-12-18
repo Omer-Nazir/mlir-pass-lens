@@ -6,7 +6,7 @@ import {
   isExpanded,
   targetAt,
 } from '../../src/core/nav/actions';
-import { computeLevels, computeRoles, nodeKey } from '../../src/core/nav/dataflow';
+import { computeLevels, computeRoles, opNodeKey } from '../../src/core/nav/dataflow';
 import { focusAt } from '../../src/core/nav/focusAt';
 import { isChainEnd } from '../../src/core/nav/lineStyles';
 import { initialState, reachedPath, visibleNodes } from '../../src/core/nav/navState';
@@ -162,7 +162,7 @@ describe('leaving a region', () => {
     const levels = computeLevels(graph, focus);
     const byLine = (line: number) => {
       const op = graph.structure.ops.find((o) => o.startLine === line)!;
-      const key = nodeKey({ kind: 'op', op });
+      const key = opNodeKey(op);
       return [roles.get(key), levels.get(key)];
     };
     expect(byLine(5)).toEqual(['consumer', 1]);

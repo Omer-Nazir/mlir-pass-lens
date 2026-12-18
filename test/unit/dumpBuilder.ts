@@ -1,5 +1,5 @@
 import type { Dump } from '../../src/core/dump/dump';
-import type { When } from '../../src/core/dump/header';
+import type { Scope, When } from '../../src/core/dump/header';
 
 /** Builds dumps for tests from compact specs like `After cse @f #abc`. */
 export function makeDumps(
@@ -30,4 +30,13 @@ export function makeDumps(
     fingerprint: s.content ?? `content-${index}`,
     source: { kind: 'range', headerLine: index, body: [] },
   }));
+}
+
+/** Gives each dump the scope path at the same position in `paths`. */
+export function withPaths(dumps: Dump[], paths: Scope[][]): Dump[] {
+  dumps.forEach((d, i) => {
+    d.scopePath = paths[i]!;
+    d.scopeKey = paths[i]!.map((s) => `${s.opName}@${s.symbol}`).join('>');
+  });
+  return dumps;
 }

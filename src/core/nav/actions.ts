@@ -10,6 +10,7 @@ import {
   type Node,
   nodeKey,
   nodeOfValue,
+  opNodeKey,
   type Point,
   pointKey,
   pointOwner,
@@ -22,7 +23,7 @@ import {
   type Focus,
   focusOnValue,
   initialPoints,
-  inGroup,
+  inCoFocus,
   initialState,
   isEmpty,
   type NavState,
@@ -159,7 +160,7 @@ function shownBut(
 
 /** Whether a node is in a region of an op with one of these keys. */
 function insideOf(keys: { has(key: string): boolean }): (node: Node) => boolean {
-  return (node) => enclosingOps(node).some((op) => keys.has(nodeKey({ kind: 'op', op })));
+  return (node) => enclosingOps(node).some((op) => keys.has(opNodeKey(op)));
 }
 
 /**
@@ -230,7 +231,7 @@ export function unfocus(graph: SsaGraph, state: NavState): NavState {
   const anchors = new Map([[nodeKey(node), node]]);
   return connect(
     graph,
-    { ...state, focus: undefined, trace: undefined, anchors, group: new Map() },
+    { ...state, focus: undefined, trace: undefined, anchors, coFocus: new Map() },
     shownBut(graph, state),
   );
 }
@@ -270,7 +271,7 @@ export function expandRegions(
   const inside = new Set<Op>();
   // In text order, so an op comes after the one around it.
   for (const op of opsWithBody(graph)) {
-    const key = nodeKey({ kind: 'op', op });
+    const key = opNodeKey(op);
     const { owner } = op.block.region;
     const start = starts.has(key);
     if (!start && !(owner && inside.has(owner))) continue;
@@ -302,7 +303,7 @@ export function collapseRegions(
   } else if (depth === 'all') closing = () => true;
   else {
     const outer = new Set(outermost(visibleNodes(graph, state)).map(nodeKey));
-    closing = (op) => outer.has(nodeKey({ kind: 'op', op }));
+    closing = (op) => outer.has(opNodeKey(op));
   }
   return closeRegions(
     graph,
@@ -314,7 +315,7 @@ export function collapseRegions(
 /** The shown nodes that are in no other shown op. */
 function outermost(shown: ReadonlyMap<string, Node>): Node[] {
   return [...shown.values()].filter(
-    (node) => !enclosingOps(node).some((op) => shown.has(nodeKey({ kind: 'op', op }))),
+    (node) => !enclosingOps(node).some((op) => shown.has(opNodeKey(op))),
   );
 }
 
@@ -329,15 +330,14 @@ export function wholeGraph(graph: SsaGraph, state: NavState): NavState {
   const bare: NavState = { ...state, hidden: new Map() };
   const opened = openAround(state.opened, visibleNodes(graph, bare).values());
   if (!topLevel(graph).some((node) => opened.has(nodeKey(node))))
-    for (const op of overviewOps(graph)) opened.set(nodeKey({ kind: 'op', op }), op);
+    for (const op of overviewOps(graph)) opened.set(opNodeKey(op), op);
   return { ...bare, opened, anchors: new Map(), whole: true };
 }
 
 /** The open regions with those around some nodes. */
 function openAround(opened: ReadonlyMap<string, Op>, nodes: Iterable<Node>): Map<string, Op> {
   const all = new Map(opened);
-  for (const node of nodes)
-    for (const op of enclosingOps(node)) all.set(nodeKey({ kind: 'op', op }), op);
+  for (const node of nodes) for (const op of enclosingOps(node)) all.set(opNodeKey(op), op);
   return all;
 }
 
@@ -368,14 +368,14 @@ function closeRegions(graph: SsaGraph, state: NavState, regions: readonly string
     opened: new Map([...state.opened].filter(([k]) => !keys.has(k))),
   });
   const aroundFocus = new Set(
-    (state.focus ? enclosingOps(state.focus.node) : []).map((op) => nodeKey({ kind: 'op', op })),
+    (state.focus ? enclosingOps(state.focus.node) : []).map((op) => opNodeKey(op)),
   );
   // Those around the focus first: what only they showed is then not kept.
   const around = without(new Set([...closing].filter((key) => aroundFocus.has(key))));
   for (const key of aroundFocus) closing.delete(key);
   if (closing.size === 0) return around;
   const inside = (node: Node): boolean =>
-    enclosingOps(node).some((op) => closing.has(nodeKey({ kind: 'op', op })));
+    enclosingOps(node).some((op) => closing.has(opNodeKey(op)));
   const traced = traceOf(graph, state);
   return connect(
     graph,
@@ -384,7 +384,7 @@ function closeRegions(graph: SsaGraph, state: NavState, regions: readonly string
       opened: new Map([...around.opened].filter(([k]) => !closing.has(k))),
       trace: traced && [...traced.nodes.values()].some(inside) ? undefined : state.trace,
       anchors: new Map([...state.anchors].filter(([, node]) => !inside(node))),
-      group: new Map([...state.group].filter(([, node]) => !inside(node))),
+      coFocus: new Map([...state.coFocus].filter(([, node]) => !inside(node))),
     },
     shownBut(graph, around, (node) => !inside(node)),
   );
@@ -467,14 +467,11 @@ export function isExpanded(state: NavState, node: Node, way: BadgeWay): boolean 
 /** A click on an op's badge: collapses that way if it is expanded, else expands it. */
 export function toggleWay(graph: SsaGraph, state: NavState, node: Node, way: BadgeWay): NavState {
   const whole: Target = { node, value: undefined, operand: undefined };
-  if (isExpanded(state, node, way)) {
-    return way === 'producers'
-      ? collapseProducers(graph, state, whole)
-      : collapseConsumers(graph, state, whole);
-  }
-  return way === 'producers'
-    ? expandProducers(graph, state, whole)
-    : expandConsumers(graph, state, whole);
+  const [expandWay, collapseWay] =
+    way === 'producers'
+      ? [expandProducers, collapseProducers]
+      : [expandConsumers, collapseConsumers];
+  return (isExpanded(state, node, way) ? collapseWay : expandWay)(graph, state, whole);
 }
 
 /**
@@ -600,7 +597,7 @@ export function focusOfTarget(graph: SsaGraph, target: Target): Focus {
  * keeps everything it showed, hung from the new focus as if it had been
  * expanded from there. The whole graph stays whole: the regions around a node
  * not shown open. In any other view, only expansion points reachable from such
- * a node stay. Either way, points no longer reached are dropped. The group of
+ * a node stay. Either way, points no longer reached are dropped. The co-focus of
  * ops the focus came from stays one while the focus is in it.
  */
 export function focusHere(graph: SsaGraph, before: NavState, focus: Focus): NavState {
@@ -617,7 +614,7 @@ export function focusHere(graph: SsaGraph, before: NavState, focus: Focus): NavS
     hidden: new Map([...state.hidden].filter(([k]) => k !== focusKey)),
     trace: undefined,
     anchors: new Map(),
-    group: inGroup(state, focus.node) ? state.group : new Map(),
+    coFocus: inCoFocus(state, focus.node) ? state.coFocus : new Map(),
   };
   return onlyReached(graph, connect(graph, next, keeps ? shownBut(graph, state) : new Map()));
 }
@@ -632,12 +629,12 @@ export function focusOnly(state: NavState): NavState {
     opened: new Map(),
     anchors: new Map(),
     whole: false,
-    group: new Map(),
+    coFocus: new Map(),
   };
 }
 
 /**
- * Reset View: the current focus, and its group, back in the initial state, without pins. Without
+ * Reset View: the current focus, and its co-focus, back in the initial state, without pins. Without
  * a focus only the whole graph has one to go back to: the overview.
  */
 export function resetView(graph: SsaGraph, state: NavState): NavState {
@@ -778,10 +775,11 @@ export function applicableActions(
 ): ApplicableActions {
   const changes = (next: NavState) => !sameState(next, state);
   const onNode = { ...target, operand: undefined };
+  // The command expands only the operand when the cursor is on one.
+  const expands = changes(expandProducers(graph, state, target));
   return {
-    // The command expands only the operand when the cursor is on one.
-    expandProducers: changes(expandProducers(graph, state, target)),
-    expandOperand: target.operand !== undefined && changes(expandProducers(graph, state, target)),
+    expandProducers: expands,
+    expandOperand: target.operand !== undefined && expands,
     expandConsumers: changes(expandConsumers(graph, state, target)),
     collapseProducers: changes(collapseProducers(graph, state, onNode)),
     collapseOperand: changes(collapseOperand(graph, state, target)),

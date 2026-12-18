@@ -13,8 +13,9 @@ import {
 import { focusAt } from '../../src/core/nav/focusAt';
 import { initialState } from '../../src/core/nav/navState';
 import { nodeTint } from '../../src/core/nav/nodeTint';
-import { buildGraph, type SsaGraph, type Value } from '../../src/core/ssa/graph';
+import { buildGraph, type SsaGraph } from '../../src/core/ssa/graph';
 import { regionExit, whileLoop } from '../../src/core/ssa/regionExit';
+import { opAt, valueNamed } from './fixture';
 
 const WHILE = [
   'func.func @f(%init: f32, %lim: f32) -> f32 {', // 0
@@ -31,12 +32,6 @@ const WHILE = [
   '}', // 11
 ];
 
-const valueNamed = (graph: SsaGraph, name: string): Value =>
-  graph.values.find((v) => v.name === name)!;
-const opAt = (graph: SsaGraph, line: number): Node => ({
-  kind: 'op',
-  op: graph.structure.ops.find((o) => o.startLine === line)!,
-});
 const arg = (graph: SsaGraph, name: string): Node => ({
   kind: 'argument',
   value: valueNamed(graph, name),
