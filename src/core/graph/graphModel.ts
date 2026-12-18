@@ -26,8 +26,9 @@ import type { SsaGraph, Value } from '../ssa/graph';
 import { hasNextIteration } from '../ssa/memory';
 import { regionExit, whileLoop } from '../ssa/regionExit';
 import { argumentGroup, type OperandGroups, operandGroups } from './operandGroups';
-import { BUILT_IN_QUOTED_NAME_OPS, type QuotedNameOps, quotedName } from './quotedName';
-import { OP_NAME_LIMIT, shortOpName } from './shortOpName';
+import { label } from './nodeLabel';
+import { boxAround, type GroupPlan, planGroups, type ShownGroup } from './groupShape';
+import { BUILT_IN_QUOTED_NAME_OPS, type QuotedNameOps } from './quotedName';
 import type { Op, Region } from '../ssa/structure';
 
 /** A value a node defines, with its type as printed (for the tooltip). */
@@ -36,10 +37,26 @@ export interface TypedName {
   type: string | undefined;
 }
 
-/** One visible op or block argument. Plain data: it is posted to the webview as is. */
+/** What a user's group of ops is, on the node a closed group is and the box an open one is. */
+export interface GroupInfo {
+  /** Its key in `NavState.groups`: what a chevron or menu acts on. Also the node's or box's id. */
+  key: string;
+  /** The name shown: the user's, else the label of its last op. */
+  name: string;
+  /** How many ops the user put in it (the ops in their regions are not counted). */
+  count: number;
+  /** The labels of those ops, in source order, for a tooltip. */
+  ops: string[];
+  open: boolean;
+}
+
+/**
+ * One visible op or block argument, or a closed group standing for several
+ * of them. Plain data: it is posted to the webview as is.
+ */
 export interface GraphNode {
   id: string;
-  kind: 'op' | 'argument';
+  kind: 'op' | 'argument' | 'group';
   /** Short: result names and op name (a long one cut in the middle), or the argument's name. Types go in `types`. */
   label: string;
   /** The ways it can be expanded at all: the focus offers several levels of each. */
@@ -59,6 +76,8 @@ export interface GraphNode {
   pinned: boolean;
   /** One of the several ops the focus was followed to from another pass. */
   grouped: boolean;
+  /** For a closed group (`kind` is `group`): what it is; its flags below are its ops' together. */
+  group: GroupInfo | undefined;
   /** The user's tags, in their order; none on most nodes. */
   tags: string[];
   /** The op's header as written (locations dropped, long ones cut), or what declares the argument. */
@@ -92,13 +111,14 @@ export interface GraphNode {
 }
 
 /**
- * A region op the view doesn't show, drawn as a box because an argument of its
- * region is shown: it says whose argument that is, and which of the shown ops
- * are in there with it. It is no node: nothing can be done to it.
+ * A box that is no node: nothing but a frame around nodes. Either a region op
+ * the view doesn't show, drawn because an argument of its region is shown: it
+ * says whose argument that is, and which of the shown ops are in there with
+ * it; or an open group (`group` is set), named for the group.
  */
 export type ContextBox = Pick<
   GraphNode,
-  'id' | 'label' | 'summary' | 'types' | 'box' | 'section' | 'sections' | 'operandGroups'
+  'id' | 'label' | 'summary' | 'types' | 'box' | 'section' | 'sections' | 'operandGroups' | 'group'
 >;
 
 /**
@@ -156,7 +176,7 @@ export interface GraphEdge {
 
 export interface GraphModel {
   nodes: GraphNode[];
-  /** Boxes around some of the nodes, of ops that are not among them; outer ones first. */
+  /** Boxes around some of the nodes, of ops that are not among them and of open groups; outer ones first. */
   boxes: ContextBox[];
   edges: GraphEdge[];
 }
@@ -184,15 +204,20 @@ export function graphModel(
     (op) => visible.has(keyOf(op)),
   );
 
-  const around = contextOps(visible);
+  const plan = planGroups(graph, state, visible);
+  const around = contextOps(visible, (op) => plan.closed.some((g) => g.covered.has(op.id)));
   const boxed = new Map([...visible, ...around]);
-  const placed = (node: Node): Pick<GraphNode, 'box' | 'section'> => {
-    const box = enclosingVisible(boxed, node);
-    return { box, section: box === undefined ? undefined : sectionIn(boxed.get(box)!, node) };
+  /** Where a node is drawn: in a region op's box or an open group's, the innermost. */
+  const placed = (node: Node, floor = 0): Pick<GraphNode, 'box' | 'section'> => {
+    const box = boxAround(boxed, plan.open, node, floor);
+    const holder = box === undefined ? undefined : boxed.get(box);
+    return { box, section: holder && sectionIn(holder, node) };
   };
-  const { edges, modifies } = flowOf(graph, visible, ordered, around);
+  const flow = flowOf(graph, visible, ordered, around);
+  const edges = throughGroups(flow.edges, plan);
+  const { modifies } = flow;
 
-  const nodes = ordered.map((node): GraphNode => {
+  const built = ordered.map((node): GraphNode => {
     const id = nodeKey(node);
     const ways: BadgeWay[] = nothingToExpand
       ? []
@@ -218,6 +243,7 @@ export function graphModel(
       traced: traced?.has(id) ?? false,
       pinned: state.pinned.has(id),
       grouped: state.group.has(id),
+      group: undefined,
       tags: [...(state.tags.get(id)?.tags ?? [])],
       summary: summary(graph, node),
       types: definedTyped(graph, node),
@@ -231,27 +257,161 @@ export function graphModel(
     };
   });
 
-  const boxes = inOrder(around).map((node): ContextBox => ({
-    id: nodeKey(node),
-    label: label(graph, node, quotedOps),
-    summary: summary(graph, node),
-    types: definedTyped(graph, node),
-    ...placed(node),
-    sections: regionNames(graph, node.op),
-    operandGroups: operandGroups(graph, node.op),
-  }));
+  const byId = new Map(built.map((n) => [n.id, n]));
+  const nodes = [
+    ...built.filter((n) => !plan.absorbed.has(n.id)),
+    ...plan.closed.map((g): GraphNode => {
+      const info = groupInfo(graph, g, quotedOps);
+      const members = g.members.flatMap((m) => byId.get(nodeKey(m)) ?? []);
+      const first: Node = { kind: 'op', op: g.group.ops[0]! };
+      const lead = leadMember(members);
+      return {
+        id: g.key,
+        kind: 'group',
+        label: info.name,
+        ways: [],
+        expanded: [],
+        region: undefined,
+        subRegions: [],
+        focus: members.some((m) => m.focus),
+        tint: lead.tint,
+        loopLevels: lead.loopLevels,
+        traced: members.some((m) => m.traced),
+        pinned: members.every((m) => m.pinned),
+        grouped: members.some((m) => m.grouped),
+        group: info,
+        tags: [],
+        summary: info.ops.join('\n'),
+        types: members.flatMap((m) => (m.kind === 'op' ? m.types : [])),
+        line: Math.min(...members.map((m) => m.line)),
+        parent: enclosingVisible(visible, first),
+        ...placed(first, g.covered.size),
+        sections: undefined,
+        modifies: [],
+        operandGroups: undefined,
+        argumentGroup: undefined,
+      };
+    }),
+  ].sort((a, b) => a.line - b.line);
+
+  const contextBoxes = inOrder(around).map((node): [ContextBox, number] => [
+    {
+      id: nodeKey(node),
+      label: label(graph, node, quotedOps),
+      summary: summary(graph, node),
+      types: definedTyped(graph, node),
+      ...placed(node),
+      sections: regionNames(graph, node.op),
+      operandGroups: operandGroups(graph, node.op),
+      group: undefined,
+    },
+    nodeLine(node),
+  ]);
+  const groupBoxes = plan.open.map((g): [ContextBox, number] => {
+    const info = groupInfo(graph, g, quotedOps);
+    const first: Node = { kind: 'op', op: g.group.ops[0]! };
+    return [
+      {
+        id: g.key,
+        label: info.name,
+        summary: info.ops.join('\n'),
+        types: [],
+        ...placed(first, g.covered.size),
+        sections: undefined,
+        operandGroups: undefined,
+        group: info,
+      },
+      nodeLine(first),
+    ];
+  });
+  // Outer boxes first: by line, a group before a region op starting on its line, a bigger group before a smaller.
+  const size = new Map(plan.open.map((g) => [g.key, g.covered.size]));
+  const boxes = [...groupBoxes, ...contextBoxes]
+    .sort(
+      ([a, aLine], [b, bLine]) =>
+        aLine - bLine ||
+        Number(b.group !== undefined) - Number(a.group !== undefined) ||
+        (size.get(b.id) ?? 0) - (size.get(a.id) ?? 0),
+    )
+    .map(([box]) => box);
   return { nodes, boxes, edges };
+}
+
+/** What a group is, as its node or box tells it. */
+function groupInfo(graph: SsaGraph, g: ShownGroup, quotedOps: QuotedNameOps): GroupInfo {
+  const ops = g.group.ops.map((op) => label(graph, { kind: 'op', op }, quotedOps));
+  return {
+    key: g.key,
+    name: g.group.name ?? ops[ops.length - 1] ?? '',
+    count: ops.length,
+    ops,
+    open: g.group.open,
+  };
+}
+
+/**
+ * The member a closed group is coloured as: the focus if it is in the group,
+ * else the one nearest it, else the first.
+ */
+function leadMember(members: readonly GraphNode[]): GraphNode {
+  const level = (n: GraphNode): number => n.tint.level ?? Infinity;
+  return (
+    members.find((m) => m.focus) ??
+    members.filter((m) => m.tint.role !== 'plain').sort((a, b) => level(a) - level(b))[0] ??
+    members[0]!
+  );
+}
+
+/**
+ * The edges with every end in a closed group moved to the group, one line per
+ * value; those between two ops of the group are dropped. What the group's
+ * ops had of a loop's variable or section no longer applies.
+ */
+function throughGroups(edges: GraphEdge[], plan: GroupPlan): GraphEdge[] {
+  const { absorbed } = plan;
+  if (absorbed.size === 0) return edges;
+  const seen = new Set<string>();
+  const moved: GraphEdge[] = [];
+  for (const edge of edges) {
+    const source = absorbed.get(edge.source) ?? edge.source;
+    const target = absorbed.get(edge.target) ?? edge.target;
+    if (source === edge.source && target === edge.target) {
+      moved.push(edge);
+      continue;
+    }
+    if (source === target) continue;
+    const intoGroup = target !== edge.target;
+    const next: GraphEdge = {
+      ...edge,
+      source,
+      target,
+      bound: intoGroup ? undefined : edge.bound,
+      section: intoGroup ? undefined : edge.section,
+      loop: edge.loop !== undefined && absorbed.has(edge.loop) ? undefined : edge.loop,
+    };
+    const key = [source, target, next.kind, next.value, next.as, next.section, next.operand].join(
+      '|',
+    );
+    if (seen.has(key)) continue;
+    seen.add(key);
+    moved.push(next);
+  }
+  return moved;
 }
 
 type OpNode = Extract<Node, { kind: 'op' }>;
 
-/** The ops of the regions whose arguments are shown, that are not shown themselves. */
-function contextOps(visible: ReadonlyMap<string, Node>): Map<string, OpNode> {
+/** The ops of the regions whose arguments are shown, that are not shown themselves nor swallowed by a closed group. */
+function contextOps(
+  visible: ReadonlyMap<string, Node>,
+  swallowed: (op: Op) => boolean,
+): Map<string, OpNode> {
   const ops = new Map<string, OpNode>();
   for (const node of visible.values()) {
     const op = node.kind === 'argument' ? node.value.region.owner : undefined;
     const owner: OpNode | undefined = op && { kind: 'op', op };
-    if (owner && !visible.has(nodeKey(owner))) ops.set(nodeKey(owner), owner);
+    if (owner && !visible.has(nodeKey(owner)) && !swallowed(owner.op))
+      ops.set(nodeKey(owner), owner);
   }
   return ops;
 }
@@ -466,23 +626,6 @@ function order(a: Node, b: Node): number {
   if (a.kind !== b.kind) return a.kind === 'op' ? -1 : 1;
   const id = (n: Node): number => (n.kind === 'op' ? n.op.id : n.value.id);
   return id(a) - id(b);
-}
-
-/**
- * `%0 = arith.addf`, `%5:2 = scf.for`, `func.return`, `%1 = "onnx.Relu"` for
- * an op wrapping another by name; an argument's own name.
- */
-function label(graph: SsaGraph, node: Node, quotedOps: QuotedNameOps): string {
-  if (node.kind === 'argument') return node.value.name;
-  const results = graph.info[node.op.id]!.header.results;
-  const names = results.map((r) => (r.count > 1 ? `${r.name}:${r.count}` : r.name)).join(', ');
-  const quoted = quotedName(graph.structure.scanned, node.op, quotedOps);
-  // The quotes count towards the limit, so a quoted name is as wide as any other.
-  const name =
-    quoted === undefined
-      ? shortOpName(node.op.name)
-      : `"${shortOpName(quoted, OP_NAME_LIMIT - 2)}"`;
-  return names ? `${names} = ${name}` : name;
 }
 
 /** Long attribute dictionaries make headers of thousands of characters: a tooltip shows the start. */

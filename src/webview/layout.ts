@@ -226,6 +226,8 @@ const inPort = (id: string, value: string) => `${id}:in:${value}`;
 const outPort = (id: string, edge: number) => `${id}:out:${edge}`;
 const resultPort = (id: string, value: string) => `${id}:result:${value}`;
 const argPort = (id: string, argument: string) => `${id}:arg:${argument}`;
+/** A value carried back to an earlier section comes in at its bottom, and up inside to its argument's line. */
+const backPort = (id: string, argument: string) => `${id}:back:${argument}`;
 /** A loop's start, step and end each come in through a port of their own, and join at one on its variable. */
 const boundPort = (id: string, role: BoundRole) => `${id}:bound:${role}`;
 const joinPort = (id: string) => `${id}:join`;
@@ -469,6 +471,23 @@ async function layOutOnce(
     const fromInside = within(e.source, box) && argBox(e.source) !== box;
     return fromInside || e.source === e.target ? box : undefined;
   };
+  /**
+   * For a value carried back from a later section of a loop to an argument of an earlier one
+   * (from an `scf.while`'s `do` to its `before`) that something there uses: that section. Its
+   * line goes up inside the loop's box, in at the section's bottom and up inside it, and meets
+   * the argument's line under the strip, before that parts to its uses, as a for loop's does.
+   * One nothing uses has no line there to meet: it ends at the argument's name, on the top.
+   */
+  const carriedBack = (e: GraphEdge): string | undefined => {
+    const box = e.kind === 'carry' ? argBox(e.target) : undefined;
+    const section = box === undefined ? undefined : sections.get(box);
+    if (!section || !edges.some((o) => o.source === e.target)) return undefined;
+    const from = enclosing(e.source).flatMap((b) => {
+      const around = sections.get(b);
+      return around?.owner === section.owner ? [around] : [];
+    })[0];
+    return from && from.index > section.index ? box : undefined;
+  };
   /** The edges each value leaves a node by, its results' in their order. */
   const leavingBy = new Map<string, Map<string, number[]>>();
   edges.forEach((e, i) => {
@@ -563,7 +582,10 @@ async function layOutOnce(
     }
     grouped(node, bottomWidth(id, size(node, false).width));
   }
-  /** Ports on a box's top for edges entering it, and on its bottom for edges leaving. */
+  /**
+   * Ports on a box's top for edges entering it, and on its bottom for edges leaving, or coming
+   * back into a section from a later one.
+   */
   const entryPorts = new Map<string, Set<string>>();
   const exitPorts = new Map<string, Set<string>>();
   /** The box (or section) each port is on. */
@@ -688,14 +710,35 @@ async function layOutOnce(
    * together as it likes, and could have the carried line meet it past where one parts.
    */
   const merges = new Map<string, Tap>();
-  for (const e of edges) {
-    const box = carriedIn(e);
+  /**
+   * Those of them a value carried back into a section meets: in the section's first layer,
+   * right under the strip. That line comes up into the point from below, and ELK would
+   * otherwise put it down beside the uses, far under the strip.
+   */
+  const underStrip = new Set<string>();
+  /**
+   * By edge, for an argument of a later section carried back unchanged: the point under that
+   * section's strip its line leaves the argument's from. ELK runs a line from a box's top
+   * port to its bottom one round the box, outside.
+   */
+  const passedBack = new Map<number, Tap>();
+  edges.forEach((e, i) => {
+    const back = carriedBack(e);
+    const from = back === undefined ? undefined : argBox(e.source);
+    if (from !== undefined) {
+      const tap: Tap = { id: `tap:${from}:${e.source}:${i}`, container: from, links: 0 };
+      tapsIn.set(from, [...(tapsIn.get(from) ?? []), tap]);
+      passedBack.set(i, tap);
+    }
+    const box = carriedIn(e) ?? back;
     if (box === undefined || merges.has(e.target) || !edges.some((o) => o.source === e.target))
-      continue;
-    const tap: Tap = { id: `tap:${box}:${e.target}`, container: box, links: 0 };
+      return;
+    // A value carried back into a section comes into the point's top too, beside its argument.
+    const tap: Tap = { id: `tap:${box}:${e.target}`, container: box, links: back ? 1 : 0 };
     tapsIn.set(box, [...(tapsIn.get(box) ?? []), tap]);
     merges.set(e.target, tap);
-  }
+    if (back !== undefined) underStrip.add(tap.id);
+  });
   /**
    * By loop and line into it, the point under the loop's top where the line parts, for a
    * change read by the next iteration: it comes round to meet the line above that point. ELK
@@ -719,6 +762,8 @@ async function layOutOnce(
   const pieces: string[][] = edges.map(() => []);
   /** The edges that end where another line goes on. */
   const joined = new Set<number>();
+  /** The values carried back into a section, with the point on the argument's line they meet above. */
+  const meeting = new Map<number, Tap>();
   const route = (i: number): void => {
     const e = edges[i]!;
     const ids = pieces[i]!;
@@ -750,6 +795,26 @@ async function layOutOnce(
       const opts = { shared: true, layoutOptions: STRAIGHT };
       ids.push(add(mergeBox, nextId(), from, `${merge.id}:in`, opts));
       from = `${merge.id}:out`;
+    }
+    // Carried back into an earlier section: out of the later one, up inside the loop's box, in
+    // at the earlier one's bottom and up to the argument's line. Into its top, it would meet
+    // that line above the strip.
+    const back = carriedBack(e);
+    const backTap = back === undefined ? undefined : merges.get(e.target);
+    const owner = back === undefined ? undefined : parentOf(back);
+    if (back !== undefined && backTap && owner !== undefined) {
+      const passing = passedBack.get(i);
+      if (passing) {
+        ids.push(add(passing.container, nextId(), from, `${passing.id}:in`));
+        from = `${passing.id}:out`;
+      }
+      const out = enclosing(e.source);
+      for (const box of out.slice(0, out.indexOf(owner)))
+        piece(box, () => port(exitPorts, box, outPort(box, i)));
+      piece(owner, () => port(exitPorts, back, backPort(back, e.target)));
+      piece(back, () => `${backTap.id}:link:0`);
+      meeting.set(i, backTap);
+      return;
     }
     const targetBox = argBox(e.target);
     const leaving = isLeaving(e);
@@ -869,7 +934,10 @@ async function layOutOnce(
     id: tap.id,
     width: 2,
     height: 2,
-    layoutOptions: { 'elk.portConstraints': 'FIXED_SIDE' },
+    layoutOptions: {
+      'elk.portConstraints': 'FIXED_SIDE',
+      ...(underStrip.has(tap.id) && { 'elk.layered.layering.layerConstraint': 'FIRST' }),
+    },
     ports: [
       { id: `${tap.id}:in`, ...north },
       ...Array.from({ length: tap.links }, (_, n) => ({ id: `${tap.id}:link:${n}`, ...north })),
@@ -1111,6 +1179,9 @@ async function layOutOnce(
     const dot = splitOf.get(i);
     const own = dot ? startingAt(points, dot) : points;
     if (linked.has(i)) return intoSide(own, lineAt(i));
+    // Carried back into a section: to the argument's line, not down along it.
+    const tap = meeting.get(i);
+    if (tap) return intoSide(own, mergeLine(tap), 0);
     // Round to the top of a loop: up to the line it joins, not along it.
     if (joined.has(i)) return upTo(points, entryRuns(i));
     return own;
@@ -1151,6 +1222,11 @@ async function layOutOnce(
       if ([...taps.values()].includes(tap)) return tapPoints(line, tap);
     return [];
   };
+  /** An argument's line, from its port down to the point where it parts to its uses. */
+  const mergeLine = (tap: Tap): Point[] => {
+    const into = [...pieceInto].find(([, target]) => target === `${tap.id}:in`);
+    return (into && routes.get(into[0])) ?? [];
+  };
   /** A line's points down to the one changes run into. */
   const tapPoints = (line: number, tap: Tap): Point[] => {
     const ids = pieces[line]!;
@@ -1190,7 +1266,7 @@ async function layOutOnce(
   }
   const labels: EdgeLabel[] = [];
   // Where the next iteration's lines come round to the top of the loop.
-  for (const i of joined) {
+  for (const i of [...joined, ...meeting.keys()]) {
     const at = pointsOf(i).slice(-1)[0];
     if (at) dots.push({ at, modified: false, edges: [i] });
   }
@@ -1319,7 +1395,7 @@ async function layOutOnce(
     forks,
     edges: edges.map((e, i) => ({
       ...e,
-      open: joined.has(i) || (!linked.has(i) && isOut(e) && goesOn(e)),
+      open: joined.has(i) || meeting.has(i) || (!linked.has(i) && isOut(e) && goesOn(e)),
       ...leavingPart(i),
     })),
   };
@@ -1397,8 +1473,8 @@ interface Run {
   after: Point | undefined;
 }
 
-/** A line's points when it runs into the side of another, `line`, beside its end. */
-function intoSide(points: Point[], line: readonly Point[]): Point[] {
+/** A line's points when it runs into the side of another, `line`, beside its end: `gap` short of it. */
+function intoSide(points: Point[], line: readonly Point[], gap = LINK_GAP): Point[] {
   const [from, corner, end] = points.slice(-3);
   if (!from || !corner || !end || Math.abs(from.y - corner.y) > 0.5) return points;
   const side = line.findIndex((p, i) => {
@@ -1412,7 +1488,7 @@ function intoSide(points: Point[], line: readonly Point[]): Point[] {
     );
   });
   if (side === -1) return points;
-  const x = line[side]!.x + (from.x < corner.x ? -LINK_GAP : LINK_GAP);
+  const x = line[side]!.x + (from.x < corner.x ? -gap : gap);
   return [...points.slice(0, -2), { x, y: corner.y }];
 }
 

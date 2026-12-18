@@ -184,6 +184,11 @@ All notable changes to MLIR Pass Lens are listed here. The format follows
   dot under the strip, before that line branches to its uses, instead of
   leaving through the box's bottom and coming back in at its top
   ([#130](https://github.com/omernazir-10xe/mlir-pass-lens/issues/130)).
+- In the graph, the line an open `scf.while` carries from `scf.yield` back to
+  an argument of `before` comes up into `before` from below and meets the
+  argument's line at a dot under the strip, before that line branches to its
+  uses, as in an `scf.for`. It used to end at `before`'s top
+  ([#145](https://github.com/omernazir-10xe/mlir-pass-lens/issues/145)).
 - While there is a trace, everything off it loses its colour and fades, in the
   navigation view and the graph. The outline around traced ops is gone; the
   scrollbar still marks them. Probing an op shows that op's colours instead

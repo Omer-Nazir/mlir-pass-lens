@@ -526,9 +526,16 @@ describe('layoutGraph', () => {
     const into = edge('scf.condition', '%arg2');
     expect(into).toMatchObject({ kind: 'carry', value: '%arg1' });
     expect(last(into).y).toBeCloseTo(after!.y, 0);
-    // The yield carries %next back into before, out of do's bottom and round.
-    expect(edge('scf.yield', '%arg1')).toMatchObject({ kind: 'carry', value: '%next' });
-    expect(last(edge('scf.yield', '%arg1')).y).toBeCloseTo(before!.y, 0);
+    // The yield carries %next back into before, out of do's bottom, round and up inside before
+    // to %arg1's line, under its strip.
+    const back = edge('scf.yield', '%arg1');
+    expect(back).toMatchObject({ kind: 'carry', value: '%next' });
+    expect(last(back).y).toBeGreaterThan(before!.y + 24 + 20);
+    expect(last(back).y).toBeLessThan(before!.y + before!.height);
+    for (const p of back.points) {
+      expect(p.y).toBeGreaterThan(box.y);
+      expect(p.y).toBeLessThan(box.y + box.height);
+    }
     // The exit ends where the line to the result's user starts.
     const exit = edge('scf.condition', '%res = scf.while');
     const use = edge('%res = scf.while', '%out = arith.negf');
@@ -656,14 +663,18 @@ describe('layoutGraph', () => {
     const model = graphModel(graph, state);
     const layout = await layoutGraph(model, () => ({ width: 100, height: 24 }), new ELK());
     const id = (label: string) => model.nodes.find((n) => n.label === label)!.id;
-    // The yield passes %next one way only, back round the loop: it isn't named, and has no dot.
+    // The yield passes %next one way only, back round the loop: it isn't named, and its only
+    // dot is where it meets %arg1's line.
     expect(layout.labels.map((l) => l.text)).toEqual(['%arg1']);
     const from = (dot: { edges: number[] }) => layout.edges[dot.edges[0]!]!.source;
     const dots = layout.dots.filter((d) => from(d) === id('scf.condition'));
     expect(dots).toHaveLength(1);
     const targets = dots[0]!.edges.map((i) => layout.edges[i]!.target).sort();
     expect(targets).toEqual([id('%arg2'), id('%res = scf.while')].sort());
-    expect(layout.dots.some((d) => from(d) === id('scf.yield'))).toBe(false);
+    const back = layout.edges.findIndex((e) => e.source === id('scf.yield'));
+    const meeting = layout.dots.filter((d) => from(d) === id('scf.yield'));
+    expect(meeting.map((d) => d.edges)).toEqual([[back]]);
+    expect(meeting[0]!.at).toEqual(layout.edges[back]!.points.at(-1));
   });
 
   /** Two loops, one in the other, sharing their start and step. */

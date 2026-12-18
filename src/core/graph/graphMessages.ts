@@ -10,6 +10,7 @@ import type {
   GraphEdge,
   GraphModel,
   GraphNode,
+  GroupInfo,
   LoopBound,
   TypedName,
 } from './graphModel';
@@ -306,7 +307,19 @@ function hasBoxFields(v: Record<string, unknown>): boolean {
     (v['section'] === undefined || typeof v['section'] === 'number') &&
     (v['sections'] === undefined ||
       (Array.isArray(v['sections']) && v['sections'].every((n) => typeof n === 'string'))) &&
-    (v['operandGroups'] === undefined || isOperandGroups(v['operandGroups']))
+    (v['operandGroups'] === undefined || isOperandGroups(v['operandGroups'])) &&
+    (v['group'] === undefined || isGroupInfo(v['group']))
+  );
+}
+
+function isGroupInfo(v: unknown): v is GroupInfo {
+  return (
+    isRecord(v) &&
+    typeof v['key'] === 'string' &&
+    typeof v['name'] === 'string' &&
+    isCount(v['count']) &&
+    isNames(v['ops']) &&
+    typeof v['open'] === 'boolean'
   );
 }
 
@@ -322,7 +335,7 @@ function isNode(v: unknown): v is GraphNode {
   return (
     isRecord(v) &&
     hasBoxFields(v) &&
-    (v['kind'] === 'op' || v['kind'] === 'argument') &&
+    (v['kind'] === 'op' || v['kind'] === 'argument' || v['kind'] === 'group') &&
     Array.isArray(v['ways']) &&
     v['ways'].every(isWay) &&
     Array.isArray(v['expanded']) &&
