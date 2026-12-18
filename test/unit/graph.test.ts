@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildGraph,
-  consumersOf,
-  producersOf,
-  type SsaGraph,
-  type Value,
-} from '../../src/core/ssa/graph';
+import { buildGraph, producersOf, type SsaGraph, type Value } from '../../src/core/ssa/graph';
 
 const graphOf = (...lines: string[]) => buildGraph(lines.join('\n'));
 const opAt = (g: SsaGraph, line: number) => g.structure.ops.find((o) => o.startLine === line)!;
@@ -147,8 +141,7 @@ describe('buildGraph', () => {
     expect(producersOf(g, generic).map((p) => [p.value.name, p.captured])).toEqual([
       ['%scale', true],
     ]);
-    expect(consumersOf(g, opAt(g, 0))).toEqual([generic]);
-    expect(consumersOf(g, generic)).toEqual([opAt(g, 6)]);
+    expect(g.info[generic.id]!.results[0]!.uses.map((u) => u.op)).toEqual([opAt(g, 6)]);
   });
 
   it('reads arguments declared where a later region opens', () => {

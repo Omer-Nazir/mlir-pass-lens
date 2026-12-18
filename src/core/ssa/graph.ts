@@ -241,10 +241,3 @@ export function producersOf(graph: SsaGraph, op: Op): Producer[] {
   }
   return [...producers.values()];
 }
-
-/** Ops using any of this op's results, in text order. */
-export function consumersOf(graph: SsaGraph, op: Op): Op[] {
-  const users = new Set<Op>();
-  for (const result of graph.info[op.id]!.results) for (const use of result.uses) users.add(use.op);
-  return [...users].sort((a, b) => a.id - b.id);
-}

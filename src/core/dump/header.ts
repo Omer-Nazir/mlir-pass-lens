@@ -34,11 +34,10 @@ export function unknownHeader(when: When = 'After'): DumpHeader {
 
 /** How every dump header starts. */
 export const DUMP_HEADER_PREFIX = '// -----// IR Dump';
-const PREFIX = DUMP_HEADER_PREFIX;
 const SUFFIX = '//----- //';
 
 export function isHeaderLine(line: string): boolean {
-  return line.startsWith(PREFIX) && line.trimEnd().endsWith(SUFFIX);
+  return line.startsWith(DUMP_HEADER_PREFIX) && line.trimEnd().endsWith(SUFFIX);
 }
 
 /** The op name a line starts with (after any results); `module` is `builtin.module`. */
@@ -76,7 +75,7 @@ export function scopeLabel(scope: Scope | undefined): string {
  */
 export function parseHeader(line: string): DumpHeader {
   const trimmed = line.trimEnd();
-  const inner = trimmed.slice(PREFIX.length, trimmed.length - SUFFIX.length).trim();
+  const inner = trimmed.slice(DUMP_HEADER_PREFIX.length, trimmed.length - SUFFIX.length).trim();
   const whenMatch = /^(Before|After)\b\s*/.exec(inner);
   const when: When = whenMatch?.[1] === 'Before' ? 'Before' : 'After';
   const unknown = unknownHeader(when);
