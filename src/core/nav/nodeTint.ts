@@ -18,6 +18,7 @@ import {
   type Role,
   roleOf,
   sourcesOf,
+  uniqueNodes,
   usedValues,
   type ValueSource,
 } from './dataflow';
@@ -50,17 +51,14 @@ export function nodeTint(graph: SsaGraph, state: NavState, node: Node): Tint {
   const focus = state.focus?.node;
   // Without a focus nothing is marked.
   if (!focus) return PLAIN;
-  const walked = walkTint(graph, focus, node);
-  if (walked) return walked;
-  const role = 'related';
   const key = nodeKey(node);
-  const inBody = regionTints(graph, state).get(key);
-  if (inBody) return inBody;
+  const tint = walkTint(graph, focus, node) ?? regionTints(graph, state).get(key);
+  if (tint) return tint;
   // Expanding a body node's producers or consumers asks to see them marked.
-  if (expandedTargets(graph, state).has(key)) return { role, level: undefined };
-  return enclosingOps(node).some((op) => state.opened.has(nodeKey({ kind: 'op', op })))
-    ? PLAIN
-    : { role, level: undefined };
+  const inOpened =
+    !expandedTargets(graph, state).has(key) &&
+    enclosingOps(node).some((op) => state.opened.has(nodeKey({ kind: 'op', op })));
+  return inOpened ? PLAIN : { role: 'related', level: undefined };
 }
 
 /** The tint of a node the walks from the focus reach, or pass by as a loop's terminator. */
@@ -202,7 +200,7 @@ function entries(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] 
         starts.push({ kind: 'op', op: child });
     }
   }
-  return unique(starts);
+  return uniqueNodes(starts);
 }
 
 function isWithin(node: Node, op: Op): boolean {
@@ -244,14 +242,4 @@ function exits(graph: SsaGraph, op: Op, tintOf: (node: Node) => Tint): Node[] {
   );
   const used = all.filter((exit) => exit.used);
   return (used.length > 0 ? used : all).map(({ inner }): Node => ({ kind: 'op', op: inner }));
-}
-
-function unique(nodes: Node[]): Node[] {
-  const seen = new Set<string>();
-  return nodes.filter((node) => {
-    const key = nodeKey(node);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
 }

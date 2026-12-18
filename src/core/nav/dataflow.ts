@@ -475,7 +475,7 @@ export function roleOf(roles: Map<string, Role>, node: Node): Role {
   return roles.get(nodeKey(node)) ?? 'related';
 }
 
-function uniqueNodes(nodes: Node[]): Node[] {
+export function uniqueNodes(nodes: Node[]): Node[] {
   const seen = new Set<string>();
   return nodes.filter((n) => {
     const key = nodeKey(n);
