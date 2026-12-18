@@ -14,6 +14,7 @@ import {
   producerPoints,
 } from './dataflow';
 import { enclosingOps, regionBody, topLevel } from './regions';
+import { type OpGroup, sameGroups } from './groups';
 import { sameTags, type Tagged } from './tags';
 
 /** What the view is about: a value, or an op without results. */
@@ -52,6 +53,8 @@ export interface NavState {
    * several (see `matchFocus`): shown, and marked, while the focus is among them.
    */
   group: ReadonlyMap<string, Node>;
+  /** The groups the user made, by group key: they change how the graph draws ops, not what is shown. */
+  groups: ReadonlyMap<string, OpGroup>;
   /** The user's tags, by node key: on nodes shown or not; they change nothing that is shown. */
   tags: ReadonlyMap<string, Tagged>;
 }
@@ -88,7 +91,7 @@ export function sameState(a: NavState, b: NavState): boolean {
     return false;
   if (a.group.size !== b.group.size || [...a.group.keys()].some((k) => !b.group.has(k)))
     return false;
-  if (!sameTags(a.tags, b.tags)) return false;
+  if (!sameGroups(a.groups, b.groups) || !sameTags(a.tags, b.tags)) return false;
   return [...a.points.keys()].every((k) => b.points.has(k));
 }
 
@@ -112,6 +115,7 @@ export function initialState(graph: SsaGraph, focus: Focus | undefined): NavStat
     whole: false,
     pinned: new Map(),
     group: new Map(),
+    groups: new Map(),
     tags: new Map(),
   };
 }
