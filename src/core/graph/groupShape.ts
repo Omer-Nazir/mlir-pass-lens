@@ -1,4 +1,4 @@
-import { type Node, nodeKey } from '../nav/dataflow';
+import { type Node, nodeKey, nodeLine } from '../nav/dataflow';
 import { opsTakenBy, parentGroup } from '../nav/groupRules';
 import type { OpGroup } from '../nav/groups';
 import type { NavState } from '../nav/navState';
@@ -77,6 +77,33 @@ export function closedGroupOf(
   key: string,
 ): string | undefined {
   return planGroups(graph, state, visible).absorbed.get(key);
+}
+
+/**
+ * What the graph draws for a node key or a group's key: the node, the closed
+ * group standing for it, or the closed group itself. Undefined when it draws
+ * neither, as for an open group, which is a box.
+ */
+export function drawnAs(
+  graph: SsaGraph,
+  state: NavState,
+  visible: ReadonlyMap<string, Node>,
+  key: string,
+): string | undefined {
+  const plan = planGroups(graph, state, visible);
+  if (visible.has(key)) return plan.absorbed.get(key) ?? key;
+  return plan.closed.some((g) => g.key === key) ? key : undefined;
+}
+
+/** The shown nodes a closed group stands for, in source order; none for any other key. */
+export function closedMembers(
+  graph: SsaGraph,
+  state: NavState,
+  visible: ReadonlyMap<string, Node>,
+  key: string,
+): Node[] {
+  const group = planGroups(graph, state, visible).closed.find((g) => g.key === key);
+  return [...(group?.members ?? [])].sort((a, b) => nodeLine(a) - nodeLine(b));
 }
 
 /**

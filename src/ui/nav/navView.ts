@@ -13,7 +13,7 @@ import {
 import { keptSelection } from '../../core/nav/selectedNodes';
 import type { Selection } from '../../core/nav/selection';
 import { layoutView, type ViewLines } from '../../core/nav/viewLines';
-import { nodeKey } from '../../core/nav/dataflow';
+import { viewSelection } from '../../core/graph/viewSelection';
 import type { SsaGraph } from '../../core/ssa/graph';
 import type { GraphCache } from '../../core/ssa/graphCache';
 import type { GapFolds } from './gapFolds';
@@ -85,11 +85,7 @@ export class NavView {
 
   /** Probes a node; the focus with everything is no probe. Changes only the colours. */
   select(selection: Selection | undefined): void {
-    const { focus } = this.state;
-    const isDefault =
-      selection?.id === undefined ||
-      (!selection.direct && focus !== undefined && selection.id === nodeKey(focus.node));
-    this.selected = isDefault ? undefined : selection;
+    this.selected = viewSelection(this.graph, this.state, selection);
     this.restyle();
   }
 

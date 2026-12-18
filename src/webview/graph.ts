@@ -161,6 +161,9 @@ const panZoom = new PanZoom(svg, layer, (e) => {
   }
   clearMarks();
   tapped = { id: node.id, x: e.clientX, y: e.clientY };
+  // A closed group is probed at once: the navigation view shows only its first op, and its
+  // colours say what the group as a whole stands to.
+  if (node.kind === 'group') probe({ id: node.id, direct: false });
   // Without waiting for a second click: a probe changes only colours, which this leaves alone.
   api.postMessage({ type: 'showCode', id: node.id });
 });
