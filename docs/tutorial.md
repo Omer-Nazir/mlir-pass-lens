@@ -22,16 +22,23 @@ best dumps.
 ## 2. Open the dump
 
 Click the MLIR Pass Lens icon in the activity bar, then _Open Dump File…_.
-_Open Dump Folder…_ opens a folder written by `--mlir-print-ir-tree-dir`.
-You can also right-click a file in the Explorer and choose _MLIR Pass Lens_ ›
-_Open Dump File…_, or use _Open Recent Dump…_.
+Other ways to open a dump:
+
+- _Open Dump Folder…_, for a folder written by `--mlir-print-ir-tree-dir`.
+- Right-click a file in the Explorer and choose _MLIR Pass Lens_ › _Open Dump
+  File…_.
+- _Open Recent Dump…_.
+
 A large dump takes a few seconds: a bar moves at the top of the view until its
 passes are listed.
 
-You don't need the pass list to look at a value: in any MLIR file, right-click
-it and choose _MLIR Pass Lens_ › _Navigate Value_ or _Open in Graph_, or click
-_Navigation View_ or _View as Graph_ in the title bar. In a dump, they open on
-the pass the cursor is in (steps 5 and 8).
+You don't need the pass list to look at a value. In any MLIR file:
+
+- right-click it and choose _MLIR Pass Lens_ › _Navigate Value_ or _Open in
+  Graph_;
+- or click _Navigation View_ or _View as Graph_ in the title bar.
+
+In a dump, they open on the pass the cursor is in (steps 5 and 8).
 
 To compare two compiles, open the second dump too, from the `…` menu in the view's
 title bar. Each dump then has its own header in the pass list, with buttons to
