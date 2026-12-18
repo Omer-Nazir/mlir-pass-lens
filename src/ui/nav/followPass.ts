@@ -22,11 +22,12 @@ const NOTE_MS = 8000;
  * `: 8 ops at this location`, or `: 4 of 10 ops` when the pass left the others
  * alone. A location a pass made of several counts as each of them.
  */
-function foundHow({ by, group, atLocation }: FocusMatch): string {
+function foundHow({ by, coFocus, atLocation }: FocusMatch): string {
   if (by === 'position') return ' by op name and position';
   const at = by === 'fused' ? 'fused location' : 'location';
-  if (group.size === 0) return ` by ${at}`;
-  const count = group.size === atLocation ? `${group.size}` : `${group.size} of ${atLocation}`;
+  if (coFocus.size === 0) return ` by ${at}`;
+  const count =
+    coFocus.size === atLocation ? `${coFocus.size}` : `${coFocus.size} of ${atLocation}`;
   return `: ${count} ops at this ${at}`;
 }
 
@@ -63,7 +64,7 @@ export class FollowPass implements vscode.Disposable {
     }
     const cache = new GraphCache(target.text, { memory: view.graph.memory });
     const focus = view.state.focus;
-    const match = focus && matchFocus(view.graph, focus, cache.graph, view.state.group);
+    const match = focus && matchFocus(view.graph, focus, cache.graph, view.state.coFocus);
     if (focus && !match) {
       const name = focus.value?.name ?? nodeLabel(view.graph, focus.node);
       const open = 'Open Without Focus';

@@ -3,7 +3,7 @@ import { arrowEnds } from './arrowEnds';
 import { trunkKind } from './branches';
 import type { Detour } from './detours';
 import { aboutMemref } from './aboutMemref';
-import { groupOutlineOf, markOutlineOf, type Rounded } from './outlines';
+import { coFocusOutlineOf, markOutlineOf, type Rounded } from './outlines';
 import { lineName, type LineRef } from './pickedLine';
 import type {
   BoundName,
@@ -134,7 +134,7 @@ export function drawScene(
     }
   }
   const arrows = arrowEnds(layout);
-  const grouped = new Set(model.nodes.filter((n) => n.grouped).map((n) => n.id));
+  const coFocus = new Set(model.nodes.filter((n) => n.coFocus).map((n) => n.id));
   // A memref's line into an op that modifies it ends in the change's arrowhead.
   const modified = new Set(layout.detours.map((d) => changeKey(d.node, d.name)));
   const changes = (edge: PlacedEdge) => modified.has(changeKey(edge.target, edge.value));
@@ -143,7 +143,7 @@ export function drawScene(
   layout.edges.forEach((edge, index) => {
     if (edge.points.length < 2) return;
     // A value leaving a region ends inside its box, a loop's bound at the variable in it.
-    const atOutline = grouped.has(edge.target) && edge.kind !== 'exit' && !edge.bound && !edge.open;
+    const atOutline = coFocus.has(edge.target) && edge.kind !== 'exit' && !edge.bound && !edge.open;
     const points = atOutline ? toOutline(edge.points) : edge.points;
     // What it shares with others is drawn once, as a trunk.
     const own = points.slice(edge.branch);
@@ -164,7 +164,7 @@ export function drawScene(
   // The rest of a value's line into an op's other groups: drawn, coloured and named as the line.
   for (const fork of layout.forks) {
     const edge = layout.edges[fork.edge]!;
-    const points = grouped.has(edge.target) ? toOutline(fork.points) : fork.points;
+    const points = coFocus.has(edge.target) ? toOutline(fork.points) : fork.points;
     edges.append(edgePath(edge, fork.edge, points, edge.kind, { changes: changes(edge) }));
     hits.append(hitPath(points, { edge: fork.edge }));
   }
@@ -600,20 +600,20 @@ export function arrowOf(kind: string, linked: boolean, changes = false): string 
   return linked ? 'url(#arrow-linked)' : 'url(#arrow)';
 }
 
-/** Where a line into a node with a group outline ends: on the outline, short of the box. */
+/** Where a line into a node with a co-focus outline ends: on the outline, short of the box. */
 const OUTLINE_END = 3;
 
 /**
- * The outlines around a node's box: its group's, if it is one of the ops the
+ * The outlines around a node's box: its co-focus's, if it is one of the ops the
  * focus was followed to from another pass, and its mark's, shown only while
- * it is marked. The mark's goes outside the group's, so both show.
+ * it is marked. The mark's goes outside the co-focus's, so both show.
  */
 function outlines(node: GraphNode, box: Rounded): SVGRectElement[] {
-  if (!node.grouped) return [markOutline(markOutlineOf(box, undefined))];
-  const group = groupOutlineOf({ ...box, rx: CORNER });
-  const outline = shaped(group);
-  outline.setAttribute('class', 'group-outline');
-  return [markOutline(markOutlineOf(box, group)), outline];
+  if (!node.coFocus) return [markOutline(markOutlineOf(box, undefined))];
+  const coFocus = coFocusOutlineOf({ ...box, rx: CORNER });
+  const outline = shaped(coFocus);
+  outline.setAttribute('class', 'coFocus-outline');
+  return [markOutline(markOutlineOf(box, coFocus)), outline];
 }
 
 /** A mark's outline, hidden until its node is marked. */

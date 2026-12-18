@@ -50,8 +50,8 @@ body { background: var(--vscode-editor-background); color: var(--vscode-editor-f
 #graph .node-base { fill: var(--vscode-editor-background); }
 #graph .node-tint { stroke-width: 1; }
 #graph .selected .node-tint { stroke-width: 2; }
-#graph .group-outline { fill: none; stroke: var(--vscode-mlirPassLens-groupMark); stroke-width: 2; pointer-events: none; }
-#graph .selected .group-outline { stroke-width: 3; }
+#graph .co-focus-outline { fill: none; stroke: var(--vscode-mlirPassLens-groupMark); stroke-width: 2; pointer-events: none; }
+#graph .selected .co-focus-outline { stroke-width: 3; }
 #graph .mark-outline { display: none; fill: none; stroke: var(--vscode-focusBorder); stroke-width: 2; pointer-events: none; }
 #graph .marked > .mark-outline { display: inline; }
 #graph .faded { opacity: 0.35; }

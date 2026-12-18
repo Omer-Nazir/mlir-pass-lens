@@ -63,7 +63,7 @@ export function rebaseState(from: SsaGraph, to: SsaGraph, state: NavState): NavS
     opened,
     anchors: nodes(state.anchors),
     pinned: nodes(state.pinned),
-    group: nodes(state.group),
+    coFocus: nodes(state.coFocus),
     tags,
     trace: focus && rebaseTrace(to, focus, state.trace, node),
   };

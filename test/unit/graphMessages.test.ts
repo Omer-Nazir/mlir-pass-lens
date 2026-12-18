@@ -22,7 +22,7 @@ const MODEL: GraphModel = {
       traced: false,
       pinned: false,
       hidden: false,
-      grouped: false,
+      coFocus: false,
       tags: [],
       summary: '%0 = arith.negf %a : f32',
       types: [{ name: '%0', type: 'f32' }],

@@ -12,7 +12,7 @@ const PLAIN = {
   tint: { role: 'plain', level: undefined },
   loopLevels: undefined,
   pinned: false,
-  grouped: false,
+  coFocus: false,
   tags: [] as string[],
   operandGroups: undefined,
 } as const;
@@ -95,8 +95,8 @@ describe('tooltipText', () => {
   });
 
   it('says a node is one of those the focus was followed to', () => {
-    const node = { ...PLAIN, summary: 'op', types: [], grouped: true };
-    expect(tooltipText(node)).toBe('One of the ops the focus became in this pass\n\nop');
+    const node = { ...PLAIN, summary: 'op', types: [], coFocus: true };
+    expect(tooltipText(node)).toBe('Co-focus: one of the ops the focus became in this pass\n\nop');
   });
 
   it('starts with the badge and how far the node is from the focus', () => {

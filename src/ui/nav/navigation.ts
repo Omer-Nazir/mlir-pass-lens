@@ -919,11 +919,11 @@ export class Navigation implements vscode.Disposable {
     from: NavView,
     source: NavSource,
     cache: GraphCache,
-    match: Pick<FocusMatch, 'focus' | 'group'> | undefined,
+    match: Pick<FocusMatch, 'focus' | 'coFocus'> | undefined,
     levels: { producers: number; consumers: number },
   ): Promise<NavView> {
     const view = this.createView(source, cache, match?.focus);
-    let state: NavState = { ...view.state, group: match?.group ?? new Map() };
+    let state: NavState = { ...view.state, coFocus: match?.coFocus ?? new Map() };
     // The first level each way is shown already.
     if (from.state.whole) state = wholeGraph(cache.graph, state);
     else

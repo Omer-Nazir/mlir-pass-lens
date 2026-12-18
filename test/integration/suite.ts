@@ -1122,18 +1122,18 @@ export async function run(): Promise<void> {
     .findIndex((l) => l.includes('linalg.matmul'));
   split.selection = new vscode.Selection(matmul, 3, matmul, 3);
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
-  const groupSize = () => {
+  const coFocusSize = () => {
     const view = api.navigation.activeView()!;
     const shown = visibleNodes(view.graph, view.state);
-    return [...view.state.group.keys()].filter((key) => shown.has(key)).length;
+    return [...view.state.coFocus.keys()].filter((key) => shown.has(key)).length;
   };
-  assert.equal(groupSize(), 0);
+  assert.equal(coFocusSize(), 0);
   await vscode.commands.executeCommand('mlirPassLens.nextPass');
   assert.equal(focusOf(), 'quantized-matmul %7 linalg.generic', 'the op whose result is used');
-  assert.equal(groupSize(), 8);
+  assert.equal(coFocusSize(), 8);
   await vscode.commands.executeCommand('mlirPassLens.nextPass');
   assert.equal(focusOf(), 'canonicalize %17 linalg.generic');
-  assert.equal(groupSize(), 8, 'the next step keeps the group');
+  assert.equal(coFocusSize(), 8, 'the next step keeps the co-focus');
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
   assert.equal(focusOf(), 'cse %2 linalg.matmul');
@@ -1207,7 +1207,7 @@ export async function run(): Promise<void> {
   await vscode.commands.executeCommand('mlirPassLens.navigateValue');
   await vscode.commands.executeCommand('mlirPassLens.previousPass');
   assert.equal(focusOf(), 'iree-stream-elide-async-copies %4 stream.async.dispatch');
-  assert.equal(groupSize(), 3, 'the dispatches it was made of');
+  assert.equal(coFocusSize(), 3, 'the dispatches it was made of');
 
   // Hide Locations folds the alias lines and leaves the text, the cursor and the focus alone.
   const locView = activeEditor()!;

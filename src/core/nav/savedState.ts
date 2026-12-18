@@ -27,7 +27,7 @@ export interface SavedState {
   anchors: SavedNode[];
   whole: boolean;
   pinned: SavedNode[];
-  group: SavedNode[];
+  coFocus: SavedNode[];
   /** Left out while no node has tags, as in states saved before there were any. */
   tags?: { node: SavedNode; tags: string[] }[];
 }
@@ -71,7 +71,7 @@ export function saveState(graph: SsaGraph, state: NavState): SavedState {
     anchors: [...state.anchors.values()].map(node),
     whole: state.whole,
     pinned: [...state.pinned.values()].map(node),
-    group: [...state.group.values()].map(node),
+    coFocus: [...state.coFocus.values()].map(node),
     ...(state.tags.size > 0 && {
       tags: [...state.tags.values()].map((t) => ({ node: node(t.node), tags: [...t.tags] })),
     }),
@@ -144,7 +144,7 @@ export function loadState(graph: SsaGraph, saved: unknown): NavState | undefined
   return {
     focus,
     pinned: collect(saved['pinned'], node, nodeKey),
-    group: collect(saved['group'], node, nodeKey),
+    coFocus: collect(saved['coFocus'], node, nodeKey),
     tags: collect(saved['tags'], tagged, (t) => nodeKey(t.node)),
     points: collect(saved['points'], point, pointKey),
     trace: focus && loadTrace(graph, focus, saved['trace'], node),

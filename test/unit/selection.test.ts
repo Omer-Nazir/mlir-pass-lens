@@ -20,7 +20,7 @@ const node = (id: string, tint: Tint) => ({
   focus: tint.role === 'focus',
   tint,
   traced: false,
-  grouped: false,
+  coFocus: false,
   parent: undefined as string | undefined,
 });
 
@@ -119,21 +119,21 @@ describe('neighbourhood', () => {
     expect(neighbourhood(traced, EDGES, { id: 'c', direct: true }).path).toBeUndefined();
   });
 
-  it("marks only the focus's group, and what is in its regions, while the focus is selected", () => {
-    const grouped = NODES.map((n) => ({
+  it("marks only the focus's co-focus, and what is in its regions, while the focus is selected", () => {
+    const coFocus = NODES.map((n) => ({
       ...n,
-      grouped: ['b', 'c'].includes(n.id),
+      coFocus: ['b', 'c'].includes(n.id),
       parent: n.id === 'x' ? 'b' : undefined,
     }));
     const all = { id: 'c', direct: false };
-    const { marks, path } = neighbourhood(grouped, EDGES, all);
+    const { marks, path } = neighbourhood(coFocus, EDGES, all);
     expect([...marks.keys()].sort()).toEqual(['b', 'c', 'x']);
     // The rest is grey, not faded.
     expect(path).toBeUndefined();
     // A trace, or another selection, wins.
-    const traced = grouped.map((n) => ({ ...n, traced: ['a', 'b', 'c'].includes(n.id) }));
+    const traced = coFocus.map((n) => ({ ...n, traced: ['a', 'b', 'c'].includes(n.id) }));
     expect([...neighbourhood(traced, EDGES, all).marks.keys()].sort()).toEqual(['a', 'b', 'c']);
-    expect(neighbourhood(grouped, EDGES, { id: 'c', direct: true }).marks.has('d')).toBe(true);
+    expect(neighbourhood(coFocus, EDGES, { id: 'c', direct: true }).marks.has('d')).toBe(true);
   });
 
   it('marks nothing without a selection', () => {
