@@ -35,9 +35,8 @@ const LEVELS: [string, LevelsChoice][] = [
  * A hidden node shown faded has only Unhide.
  */
 export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
-  const id = node.id;
-  if (node.hidden)
-    return [{ kind: 'action', label: 'Unhide', message: { type: 'act', id, action: 'unhide' } }];
+  const act = (label: string, action: NodeAction): MenuEntry => actEntry(label, node.id, action);
+  if (node.hidden) return [act('Unhide', 'unhide')];
   const entries: MenuEntry[] = [];
   if (node.focus) {
     for (const way of node.ways) {
@@ -46,58 +45,21 @@ export function menuEntries(node: GraphNode, hasFocus: boolean): MenuEntry[] {
         label: `${way === 'producers' ? '▲' : '▼'} Levels`,
         choices: LEVELS.map(([label, levels]) => ({
           label,
-          message: { type: 'levels', id, way, levels },
+          message: { type: 'levels', id: node.id, way, levels },
         })),
       });
     }
   } else {
-    entries.push({
-      kind: 'action',
-      label: 'Focus Here',
-      message: { type: 'act', id, action: 'focusHere' },
-    });
-    if (hasFocus)
-      entries.push({
-        kind: 'action',
-        label: 'Trace to Focus',
-        message: { type: 'act', id, action: 'traceToFocus' },
-      });
-    entries.push({ kind: 'action', label: 'Hide', message: { type: 'act', id, action: 'hide' } });
+    entries.push(act('Focus Here', 'focusHere'));
+    if (hasFocus) entries.push(act('Trace to Focus', 'traceToFocus'));
+    entries.push(act('Hide', 'hide'));
   }
-  entries.push({
-    kind: 'action',
-    label: node.pinned ? 'Unpin' : 'Pin',
-    message: { type: 'act', id, action: node.pinned ? 'unpin' : 'pin' },
-  });
-  entries.push({
-    kind: 'action',
-    label: 'Add Tag…',
-    message: { type: 'act', id, action: 'addTag' },
-  });
-  if (node.tags.length > 0)
-    entries.push({
-      kind: 'action',
-      label: 'Edit Tags…',
-      message: { type: 'act', id, action: 'editTags' },
-    });
-  if (node.traced)
-    entries.push({
-      kind: 'action',
-      label: 'Clear Trace',
-      message: { type: 'act', id, action: 'clearTrace' },
-    });
-  if (node.region === 'closed')
-    entries.push({
-      kind: 'action',
-      label: 'Open Region',
-      message: { type: 'act', id, action: 'openRegion' },
-    });
-  if (node.region === 'open')
-    entries.push({
-      kind: 'action',
-      label: 'Close Region',
-      message: { type: 'act', id, action: 'closeRegion' },
-    });
+  entries.push(node.pinned ? act('Unpin', 'unpin') : act('Pin', 'pin'));
+  entries.push(act('Add Tag…', 'addTag'));
+  if (node.tags.length > 0) entries.push(act('Edit Tags…', 'editTags'));
+  if (node.traced) entries.push(act('Clear Trace', 'clearTrace'));
+  if (node.region === 'closed') entries.push(act('Open Region', 'openRegion'));
+  if (node.region === 'open') entries.push(act('Close Region', 'closeRegion'));
   entries.push(...subRegionEntries(node));
   if (node.focus) entries.push(viewEntry('Unfocus', 'unfocus'));
   return entries;
@@ -145,11 +107,9 @@ const SUB_REGIONS: [SubRegionWay, string, NodeAction][] = [
 ];
 
 function subRegionEntries({ id, subRegions }: GraphNode): MenuEntry[] {
-  return SUB_REGIONS.filter(([way]) => subRegions.includes(way)).map(([, label, action]) => ({
-    kind: 'action',
-    label,
-    message: { type: 'act', id, action },
-  }));
+  return SUB_REGIONS.filter(([way]) => subRegions.includes(way)).map(([, label, action]) =>
+    actEntry(label, id, action),
+  );
 }
 
 /** For the whole graph: one level is the ops in no box. */
@@ -193,6 +153,10 @@ export function viewEntries(
 
 function centerEntry(label: string, on: CenterOn['on']): MenuEntry {
   return { kind: 'action', label, message: { type: 'center', on } };
+}
+
+function actEntry(label: string, id: string, action: NodeAction): MenuEntry {
+  return { kind: 'action', label, message: { type: 'act', id, action } };
 }
 
 function viewEntry(label: string, action: ViewAction): MenuEntry {

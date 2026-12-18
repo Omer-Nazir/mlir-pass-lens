@@ -1,4 +1,4 @@
-import type { Layout, PlacedEdge } from './layout';
+import type { Layout } from './layout';
 
 /**
  * Whether each line ends in an arrowhead, by index into the layout's edges.
@@ -12,13 +12,8 @@ export function arrowEnds(layout: Pick<Layout, 'edges' | 'strips'>): boolean[] {
   const through = new Set(
     [...layout.strips.values()].flat().flatMap((name) => (name.used ? [name.id] : [])),
   );
-  return layout.edges.map((edge) => endsInArrow(edge, through));
-}
-
-function endsInArrow(
-  { kind, target, open }: Pick<PlacedEdge, 'kind' | 'target' | 'open'>,
-  through: ReadonlySet<string>,
-): boolean {
-  if (kind === 'carry' || kind === 'next') return true;
-  return !open && !through.has(target);
+  return layout.edges.map(
+    ({ kind, target, open }) =>
+      kind === 'carry' || kind === 'next' || (!open && !through.has(target)),
+  );
 }

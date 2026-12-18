@@ -1,9 +1,9 @@
 import type { PickedLine } from './pickedLine';
 
 /** The arrowhead of a picked line, in the focus border colour. */
-export const PICKED_ARROW = 'url(#arrow-picked)';
+const PICKED_ARROW = 'url(#arrow-picked)';
 /** The arrowhead pointing out of an op at the start of a picked memref's line out of it. */
-export const PICKED_OUT_ARROW = 'url(#arrow-picked-out)';
+const PICKED_OUT_ARROW = 'url(#arrow-picked-out)';
 
 /**
  * Draws a double-clicked line over the colours `paint` gave: the line and
