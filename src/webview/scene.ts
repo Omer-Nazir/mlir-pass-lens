@@ -612,7 +612,7 @@ function outlines(node: GraphNode, box: Rounded): SVGRectElement[] {
   if (!node.coFocus) return [markOutline(markOutlineOf(box, undefined))];
   const coFocus = coFocusOutlineOf({ ...box, rx: CORNER });
   const outline = shaped(coFocus);
-  outline.setAttribute('class', 'coFocus-outline');
+  outline.setAttribute('class', 'co-focus-outline');
   return [markOutline(markOutlineOf(box, coFocus)), outline];
 }
 
