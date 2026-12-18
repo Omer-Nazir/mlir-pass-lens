@@ -2,7 +2,8 @@
 
 This walks through MLIR Pass Lens on a real IREE dump: a small three-layer
 MLP, compiled for the CPU. It takes about ten minutes. Each step names the
-command, its shortcut if it has one, and where to click.
+command, its shortcut if it has one, and where to click. The
+[user guide](user-guide.md) explains each part in full.
 
 ## 1. Make a dump
 
@@ -14,7 +15,7 @@ file:
 iree-compile scripts/models/mlp.mlir -o mlp.vmfb --iree-hal-target-device=local --iree-hal-local-target-device-backends=llvm-cpu --iree-llvmcpu-target-cpu=generic --mlir-print-ir-after-all --mlir-disable-threading 2> mlp.after.mlir
 ```
 
-`mlp.after.mlir` holds about 900 passes. For your own dumps, the flags guide
+`mlp.after.mlir` holds about 950 passes. For your own dumps, the flags guide
 (_Show Dump Flags_ in the Command Palette) lists the flags that make the
 best dumps.
 
@@ -22,7 +23,8 @@ best dumps.
 
 Click the MLIR Pass Lens icon in the activity bar, then _Open Dump File…_.
 _Open Dump Folder…_ opens a folder written by `--mlir-print-ir-tree-dir`.
-You can also right-click a file in the Explorer, or use _Open Recent Dump…_.
+You can also right-click a file in the Explorer and choose _MLIR Pass Lens_ ›
+_Open Dump File…_, or use _Open Recent Dump…_.
 A large dump takes a few seconds: a bar moves at the top of the view until its
 passes are listed.
 
@@ -68,9 +70,9 @@ so renumbered locations don't show as changes.
 Open the IR after `iree-dispatch-creation-form-dispatch-regions` again, put
 the cursor on `%17` (the second dispatch region) and press **Ctrl+Alt+N**
 (_Navigate Value_). A navigation view opens in a new tab: the same IR, with
-`%17` as the focus, its producers in blue and its consumers in orange. Press
-**Alt+Down** to add its consumers, then click _Collapse IR_ in the title bar
-to fold everything else into gaps.
+`%17` as the focus, its producers in blue and its consumers in orange, one step
+each way. Click _Collapse IR_ in the title bar to fold everything else into
+gaps.
 
 ![The navigation view focused on %17, with producers above and the consumer below](images/navigation-view.png)
 
@@ -85,12 +87,14 @@ The badge on each line says how it relates to the focus:
 | Badge                          | Meaning                                                       |
 | ------------------------------ | ------------------------------------------------------------- |
 | ◆                              | The focus.                                                    |
+| ●                              | The probed op (_Probe_, see step 6).                          |
 | ▲1, ▲2                         | A producer, one or two steps up from the focus.               |
 | ▼1, ▼2                         | A consumer, one or two steps down.                            |
 | ↻1                             | On a loop with the focus: both a producer and a consumer.     |
 | △, ▽                           | A producer or consumer whose own producers or consumers show. |
 | △, ▽ with a bar across the tip | The end of a chain: nothing produces it, or nothing uses it.  |
 | ▲0.1                           | Inside an opened region (see step 7).                         |
+| ◇                              | Shown, but neither a producer nor a consumer of the focus.    |
 
 Keys in a navigation view:
 
@@ -99,6 +103,7 @@ Keys in a navigation view:
 | Alt+Up / Alt+Down             | Expand producers / consumers of the op at the cursor |
 | Alt+Shift+Up / Alt+Shift+Down | Collapse them again                                  |
 | Enter                         | _Focus Here_: make the op at the cursor the focus    |
+| Alt+Enter                     | _Open in New View_: the same, in a new tab           |
 | Space                         | _Probe_ the op at the cursor, or clear the probe     |
 | Ctrl+Z / Ctrl+Y               | Undo / redo                                          |
 | F12 / Ctrl+click              | Go to the definition, showing it if it is hidden     |
@@ -109,14 +114,19 @@ back into the plain file.
 ## 6. Act from the hover
 
 Hover a result name for its actions. Here, on the producer `%16`: the first
-line says how it reaches the focus, then ▲ / ▼ _Expand_ (or _Collapse_),
-_Focus_, _Trace_ (every op on the paths between it and the focus; the rest
-fades until _Clear Trace_), _Hide_ (fold it away until an expansion reaches
-it again) and _Probe_. To see what you hid, right-click and choose _Show
-Hidden Nodes_: hidden ops show faded where they were, in the view and its
-graph, and their hover, or their menu in the graph, has _Unhide_. On the focus, the hover opens the graph and shows
-producers or consumers up to a level: 1, 3, 5, All or a number you enter;
-farther ones collapse, and ops that are neither go (except with All).
+line says how it reaches the focus (`Reached: %17 ← here`), then ▲ / ▼
+_Expand_ (or _Collapse_), _Focus_, _Trace_ (every op on the paths between it
+and the focus; the rest fades until _Clear Trace_), _Hide_ (fold it away until
+an expansion reaches it again), _Probe_ and, on an op with a region, _Open
+region_ (step 7). To see what you hid, right-click and choose _MLIR Pass Lens_
+› _Show Hidden Nodes_: hidden ops show faded where they were, in the view and
+its graph, and their hover, or their menu in the graph, has _Unhide_.
+
+On the focus, the hover has _Graph_, which opens the graph, in place of
+_Focus_, _Trace_ and _Hide_. Below it, ▲ _Levels_ and ▼ _Levels_ show the
+producers or consumers up to a level: 1, 3, 5, All, or a number you enter
+with _Custom…_. Farther ones go, and so do ops that are neither, except with
+All, which only adds.
 
 _Probe_ answers "what feeds this op, and who uses it?" without moving the
 focus: only the op's direct producers and consumers are coloured, and the
@@ -128,16 +138,16 @@ both for the op at the cursor.
 ## 7. Look inside a region
 
 Walks never go into a region on their own. To look inside `%17`'s dispatch
-region, hover the op name and click _Open region_ (or right-click → _Open
-Region_). The body shows, and what carries the data through it is numbered
-on from the op: `▲0.1` is the `flow.return` that hands out the result, `▲0.2`
-the `linalg.generic` before it, `▲0.3` the `linalg.matmul`. Region arguments
+region, hover the op name and click _Open region_ (or right-click → _MLIR Pass
+Lens_ › _Open Region_). The body shows, and what carries the data through it is
+numbered on from the op: `▲0.1` is the `flow.return` that hands out the result,
+`▲0.2` the `linalg.generic` before it, `▲0.3` the `linalg.matmul`. Region arguments
 show the operand they stand for (`%in: f32 ← %23`): Ctrl+click the label to
 go to `%23`.
 
 ![The dispatch region opened, its body numbered from the region's result](images/open-region.png)
 
-_Close Region_ in the hover, or undo, closes it again.
+_Close region_ in the hover, or undo, closes it again.
 
 ## 8. See it as a graph
 
@@ -174,6 +184,9 @@ In the graph:
 - Each result of an op leaves it as one line, which branches to its uses: a dot
   shows where. An op with several results has a line for each one used, with its
   name beside it (`%r#0`, `%r#1`).
+- A dotted line goes to an op that uses the value inside its closed region,
+  not as an operand: here `%cst` into `%16`, and `%17` into `%20`. Open the
+  region and the line goes on to the op inside that uses it.
 - Double-click a line to see what it links: it and the nodes at its two ends
   stand out and everything else fades. On a line that splits, the part before
   the dot picks every branch, and a branch picks itself and the part back to
@@ -259,7 +272,7 @@ The ← and → arrows in the navigation view's title bar (_Previous Pass_ /
 _Next Pass_) open the same view on the neighbouring pass that changed the op,
 focused on the matching op with as many levels shown. The status bar says how
 the focus was found. Here the next pass renumbered `%17` to `%15`; without
-locations in the dump, it was matched by op name and order.
+locations in the dump, it was matched by op name.
 
 ![The next pass, focused on the same dispatch region, now %15](images/next-pass.png)
 
@@ -295,11 +308,13 @@ others by.
 After bufferization, data also flows through memref buffers. Filter the pass
 list to `comprehensive-bufferize` and open the first entry (the first
 matmul's dispatch). Put the cursor on the last `linalg.generic`, which copies
-the result buffer `%4`, and press Ctrl+Alt+N. Then hover its `%4` and click
-_Expand This Operand_. Its producer is the `scf.forall` that wrote `%4` before
-it, although no SSA value connects them. An op that modifies a memref is its
-producer from there on, so going further up leads through every op that
-modified it before. The hover on a memref names the op that last modified it.
+the result buffer `%4`, and press Ctrl+Alt+N. Its producer is the `scf.forall`
+that wrote `%4` before it, although no SSA value connects them. An op that
+modifies a memref is its producer from there on, so going further up leads
+through every op that modified it before. The hover on a memref names the op
+that last modified it. Hover the `linalg.generic`'s `%4` and click _Expand
+This Operand_ to go on up to the `hal.interface.binding.subspan` that makes
+`%4`.
 
 In the graph, orange arrowheads show that `scf.forall` modifies `%4`: the line
 of `%4` into the op ends in one, and another points out of the op's bottom,
@@ -316,6 +331,7 @@ Turn this off with the `mlirPassLens.navigation.memoryFlow` setting.
 
 ## Next
 
-The [README](../README.md) lists every feature and setting. Report bugs and
-ask for features in
+The [user guide](user-guide.md) explains every view, badge, colour and line
+in detail, and its [reference](user-guide.md#7-reference) lists every command,
+key and setting. Report bugs and ask for features in
 [Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
