@@ -81,7 +81,8 @@ export class PassListView implements vscode.Disposable {
     if (profiles.size > 0) parts.push(`${[...profiles].join(', ')} profile`);
     if (this.filterText) parts.push(`filter: ${this.filterText}`);
     if (this.provider.hiddenCount > 0) parts.push(`${this.provider.hiddenCount} unchanged hidden`);
-    this.view.description = parts.join(' · ');
+    // The view is alone in its container, so VS Code hides its header and the description with it.
+    this.view.message = parts.length > 0 ? parts.join(' · ') : undefined;
     void setContext('mlirPassLens.loaded', sources.length > 0);
     void setContext('mlirPassLens.severalLoaded', sources.length > 1);
     void setContext('mlirPassLens.filterActive', this.filterText !== '');

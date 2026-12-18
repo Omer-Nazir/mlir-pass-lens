@@ -50,8 +50,14 @@ export function viewLines(
   const context = new Set<number>();
   const useSites: UseSite[] = [];
 
-  for (const node of visible.values()) {
+  // Ops claim their lines first: an argument declared on an op's line (an scf.for's
+  // iter_args) would otherwise take it when the walk reached it before the op.
+  const opsFirst = [...visible.values()].sort(
+    (a, b) => Number(a.kind !== 'op') - Number(b.kind !== 'op'),
+  );
+  for (const node of opsFirst)
     for (const line of nodeLines(node)) if (!byLine.has(line)) byLine.set(line, node);
+  for (const node of visible.values()) {
     if (node.kind === 'argument') args.push(node);
     addContext(context, node.kind === 'op' ? node.op.block : argumentBlock(node));
   }
