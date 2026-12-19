@@ -3,18 +3,19 @@
 MLIR Pass Lens is licensed under the Apache License 2.0 (see `LICENSE`). It
 bundles the third-party software and images below, which keep their own licences.
 
-## elkjs 0.11.1
+## elkjs 0.12.2
 
 The graph view's script (`dist/graph.js`) contains elkjs, the JavaScript
 build of the Eclipse Layout Kernel, unmodified.
 
 - Copyright (c) 2017 Kiel University and others.
 - Copyright (c) 2021 Kiel University and others.
-- Licence: Eclipse Public License 2.0 (`SPDX-License-Identifier: EPL-2.0`).
-  This part of the extension is distributed under the EPL-2.0, not under the
-  Apache License; the full text is below.
-- Source code: https://github.com/kieler/elkjs (npm package `elkjs@0.11.1`,
-  https://www.npmjs.com/package/elkjs/v/0.11.1). The Eclipse Layout Kernel it
+- Licence: Eclipse Public License 2.0, or GNU General Public License 3.0 or
+  later, at the recipient's choice (`SPDX-License-Identifier: EPL-2.0 OR
+  GPL-3.0-or-later`). This part of the extension is distributed under the
+  EPL-2.0, not under the Apache License; the full text is below.
+- Source code: https://github.com/kieler/elkjs (npm package `elkjs@0.12.2`,
+  https://www.npmjs.com/package/elkjs/v/0.12.2). The Eclipse Layout Kernel it
   is built from: https://github.com/eclipse-elk/elk.
 - Eclipse Layout Kernel is a trademark of the Eclipse Foundation.
 
@@ -311,8 +312,7 @@ No third-party beneficiary rights are created under this Agreement.
 
 “This Source Code may also be made available under the following
 Secondary Licenses when the conditions for such availability set forth
-in the Eclipse Public License, v. 2.0 are satisfied: {name license(s),
-version(s), and exceptions or additional permissions here}.”
+in the Eclipse Public License, v. 2.0 are satisfied: GNU General Public License v3.0 or later”
 
 > Simply including a copy of this Agreement, including this Exhibit A is
 > not sufficient to license the Source Code under Secondary Licenses.

@@ -1665,12 +1665,12 @@
     "@types/vscode": "1.90",
     "@vscode/test-electron": "2.5",
     "@vscode/vsce": "^4.1.1",
-    "esbuild": "^0.25.12",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "jsdom": "^26.1.0",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "typescript": "5.9",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.76.0",
     "vitest": "^4.1.12"
   },
   "overrides": {
@@ -1680,6 +1680,6 @@
     "vite": "^7.3.8"
   },
   "dependencies": {
-    "elkjs": "^0.11.1"
+    "elkjs": "^0.12.2"
   }
 }
