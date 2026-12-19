@@ -45,8 +45,7 @@ folder with one file per pass instead, add `--mlir-print-ir-tree-dir=out/ir`.
 | `--mlir-elide-elementsattrs-if-larger=16` | Keeps big constants (weights) out of the dump.                                        |
 | `--mlir-print-debuginfo`                  | Adds `loc(...)`: _Previous Pass_ and _Next Pass_ match ops by it; diffs can strip it. |
 
-_Show Dump Flags_ (Command Palette, or the "Making a dump? See which flags to use" link in
-the empty pass list) opens this list with ready-made commands for `iree-compile` and
+_Show Dump Flags_ (Command Palette, or the _Dump flags to use_ link in the empty pass list) opens this list with ready-made commands for `iree-compile` and
 `mlir-opt`.
 
 ### What it reads
@@ -109,7 +108,7 @@ _MLIR Pass Lens_ → _Navigate Value_ or _Open in Graph_, or click _Navigation V
 _View as Graph_ in the title bar. In a dump, they open on the pass the cursor is in
 ([Opening a view](#opening-a-view)).
 
-![The MLIR Pass Lens view with no dump loaded: the open buttons and the dump flags link](images/guide/01-welcome.png)
+![The MLIR Pass Lens view with no dump loaded: the open buttons and the help links](images/guide/01-welcome.png)
 
 Opening a dump that is open already reloads it. Only files on disk can be opened; anything
 else (an unsaved editor, for example) gives `Only files on disk can be opened as dumps.`
@@ -1434,7 +1433,9 @@ The graph's own right-click menus are in [section 5](#5-graph-view).
 | _Open Dump File…_       | Empty pass list; pass list `…` menu with a dump open; Explorer right-click → _MLIR Pass Lens_ on a file                                                                                            | Always                         |
 | _Open Dump Folder…_     | Empty pass list; pass list `…` menu with a dump open; Explorer right-click → _MLIR Pass Lens_ on a folder                                                                                          | Always                         |
 | _Open Recent Dump…_     | Empty pass list (as _Open Recent…_) when there are recent dumps; pass list `…` menu with a dump open                                                                                               | Always                         |
-| _Show Dump Flags_       | Empty pass list ("See which flags to use")                                                                                                                                                         | Always                         |
+| _Show Dump Flags_       | Empty pass list (as _Dump flags to use_)                                                                                                                                                           | Always                         |
+| _Show Tutorial_         | Empty pass list (as _Tutorial_)                                                                                                                                                                    | Always                         |
+| _Show User Guide_       | Empty pass list (as _User guide_)                                                                                                                                                                  | Always                         |
 | _Open as Dump File_     | Empty pass list (as _Open Current File_) when the active tab is an `.mlir` file on disk; MLIR editor right-click → _MLIR Pass Lens_, for a file on disk with a dump header that isn't open already | In an MLIR editor              |
 | _Reload_                | Pass list title bar with one dump open; button and right-click on each header with several                                                                                                         | With a dump open               |
 | _Close Dump_            | Pass list title bar with one dump open; button and right-click on each header with several                                                                                                         | With a dump open               |

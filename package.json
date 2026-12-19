@@ -83,7 +83,7 @@
       },
       {
         "view": "mlirPassLens.passList",
-        "contents": "Making a dump? See which [flags to use](command:mlirPassLens.showDumpFlags).",
+        "contents": "Learn more:\n• [Dump flags to use](command:mlirPassLens.showDumpFlags)\n• [Tutorial](command:mlirPassLens.showTutorial)\n• [User guide](command:mlirPassLens.showUserGuide)",
         "when": "!mlirPassLens.loaded && !mlirPassLens.loading"
       }
     ],
@@ -137,6 +137,16 @@
         "title": "Show Dump Flags",
         "category": "MLIR Pass Lens",
         "icon": "$(lightbulb)"
+      },
+      {
+        "command": "mlirPassLens.showTutorial",
+        "title": "Show Tutorial",
+        "category": "MLIR Pass Lens"
+      },
+      {
+        "command": "mlirPassLens.showUserGuide",
+        "title": "Show User Guide",
+        "category": "MLIR Pass Lens"
       },
       {
         "command": "mlirPassLens.openAsDumpFile",

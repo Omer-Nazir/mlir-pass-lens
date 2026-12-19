@@ -8,3 +8,6 @@
 !THIRD_PARTY_NOTICES.md
 !language-configuration.json
 !media/**
+!docs/tutorial.md
+!docs/user-guide.md
+!docs/images/**
