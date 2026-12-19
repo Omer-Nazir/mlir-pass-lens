@@ -76,10 +76,12 @@ export type LevelsChoice = number | 'all' | 'custom';
  * drawing as an SVG or PNG file, or copy it; or show a node's code below the graph (none: the
  * navigation view beside it shows the node, so hide it), coloured when an
  * MLIR grammar is installed; or new colours for the code shown (the theme
- * changed), if it still shows.
+ * changed), if it still shows; or the panel went on with another view (by its URI),
+ * whose nodes the old one's ids don't mean.
  */
 export type ToWebview =
   | { type: 'show'; model: GraphModel; selection: Selection; insAndOuts: InsAndOuts }
+  | { type: 'newView'; view: string }
   | { type: 'selection'; selection: Selection }
   | { type: 'tooLarge'; nodes: number; limit: number; hasFocus: boolean }
   | ({ type: 'export' } & ExportRequest)
@@ -135,6 +137,8 @@ export function parseToWebview(data: unknown): ToWebview | undefined {
     const insAndOuts = isInsAndOuts(data['insAndOuts']) ? data['insAndOuts'] : 'grouped';
     return { type: 'show', model: data['model'], selection: data['selection'], insAndOuts };
   }
+  if (data['type'] === 'newView' && typeof data['view'] === 'string' && data['view'] !== '')
+    return { type: 'newView', view: data['view'] };
   if (data['type'] === 'selection' && isSelection(data['selection']))
     return { type: 'selection', selection: data['selection'] };
   if (data['type'] === 'tooLarge' && isCount(data['nodes']) && isCount(data['limit'])) {

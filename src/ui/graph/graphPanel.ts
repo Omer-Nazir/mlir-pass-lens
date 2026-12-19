@@ -91,6 +91,8 @@ export class GraphPanel implements vscode.Disposable {
         const message = parseFromWebview(data);
         if (message?.type === 'ready') {
           this.ready = true;
+          // The page's HTML names the first view; the panel may have gone on since.
+          this.send({ type: 'newView', view: this.shown.uri.toString() });
           this.post();
           if (this.exporting) this.send({ type: 'export', ...this.exporting.request });
         } else if (message?.type === 'drawAnyway') {
@@ -159,16 +161,20 @@ export class GraphPanel implements vscode.Disposable {
 
   /**
    * Goes on with another view, in the same tab. The page starts afresh: node
-   * ids mean other nodes in another dump, so nothing drawn carries over.
+   * ids mean other nodes in another dump, so nothing drawn carries over. It
+   * stays the same page: a new one while the last is still loading, as on two
+   * quick steps, can leave VS Code showing the old one and holding every
+   * message for the new.
    */
   show(view: NavView): void {
     this.exporting?.fail(NOT_DRAWN);
     this.shown = view;
     this.panel.title = titleOf(view);
-    this.ready = false;
     this.code = undefined;
     this.codeRequest++;
-    this.loadPage();
+    if (!this.ready) return;
+    this.send({ type: 'newView', view: view.uri.toString() });
+    this.post();
   }
 
   /**

@@ -59,11 +59,15 @@ const MAC = navigator.userAgent.includes('Mac');
 const api = acquireVsCodeApi();
 const elk = new ELK();
 const wrapCode = parseSavedGraph(api.getState())?.wrapCode ?? false;
+/** The URI of the view drawn: the panel goes on with another on a step to another pass. */
+let view = document.body.dataset['view'] ?? '';
+let wrapping = wrapCode;
 saveGraph(wrapCode);
 
 /** After a window reload the extension gets this back, and draws the view again. */
 function saveGraph(wrap: boolean): void {
-  api.setState({ view: document.body.dataset['view'] ?? '', wrapCode: wrap });
+  wrapping = wrap;
+  api.setState({ view, wrapCode: wrap });
 }
 
 const svg = document.createElementNS(SVG_NS, 'svg');
@@ -515,6 +519,8 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     unpick();
     selection = message.selection;
     drawing = show(message.model, message.insAndOuts);
+  } else if (message?.type === 'newView') {
+    if (message.view !== view) startAfresh(message.view);
   } else if (message?.type === 'selection') {
     select(message.selection);
   } else if (message?.type === 'tooLarge') {
@@ -539,6 +545,33 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
     void drawing.then(() => exportAs(target, background));
   }
 });
+
+/**
+ * Another view: its node ids mean other nodes, so nothing about the old drawing
+ * carries over, and its first drawing is fitted to the page as a new graph's is.
+ */
+function startAfresh(next: string): void {
+  view = next;
+  saveGraph(wrapping);
+  // A layout of the old view finishing late is dropped.
+  latest++;
+  drawing = Promise.resolve();
+  shown = undefined;
+  selection = { id: undefined, direct: false };
+  tapped = undefined;
+  lineTapped = undefined;
+  acted = undefined;
+  unpick();
+  marks.clear();
+  markInside(undefined);
+  layer.replaceChildren();
+  menu.hide();
+  tooltip.hide();
+  lineBox.hide();
+  guard.hide();
+  codePanel.hide();
+  setStatus('');
+}
 
 // Producer and consumer colours are computed per theme kind, not CSS variables: redraw on a switch.
 new MutationObserver(() => {
