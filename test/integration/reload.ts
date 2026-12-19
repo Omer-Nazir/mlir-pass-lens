@@ -57,7 +57,7 @@ export async function run(state: vscode.Memento): Promise<void> {
 }
 
 async function activated(): Promise<ExtensionApi> {
-  const found = vscode.extensions.getExtension<ExtensionApi>('mlir-pass-lens.mlir-pass-lens');
+  const found = vscode.extensions.getExtension<ExtensionApi>('OmerNazir.mlir-pass-lens');
   assert.ok(found, 'extension is installed');
   return found.activate();
 }
