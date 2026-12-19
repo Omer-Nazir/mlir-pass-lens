@@ -289,7 +289,13 @@ describe('package.json contributions', () => {
   it('ships the tutorial and user guide, with their pictures', () => {
     const shipped = readFileSync(join(root, '.vscodeignore'), 'utf8').split('\n');
     expect(shipped).toEqual(
-      expect.arrayContaining(['!docs/tutorial.md', '!docs/user-guide.md', '!docs/images/**']),
+      expect.arrayContaining([
+        '!docs/tutorial.md',
+        '!docs/user-guide.md',
+        '!docs/images/guide/**',
+        '!docs/images/icons/**',
+        '!docs/images/!(filter|memory|open-dump).png',
+      ]),
     );
   });
 

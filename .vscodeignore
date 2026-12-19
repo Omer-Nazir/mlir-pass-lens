@@ -10,4 +10,7 @@
 !media/**
 !docs/tutorial.md
 !docs/user-guide.md
-!docs/images/**
+!docs/images/guide/**
+!docs/images/icons/**
+# Leaves out the pictures only the repository's own pages use.
+!docs/images/!(filter|memory|open-dump).png
