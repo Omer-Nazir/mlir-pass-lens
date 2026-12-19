@@ -153,10 +153,7 @@ export class Session implements vscode.Disposable {
     };
     this.loads.set(path, loading);
     loading.done = this.readAndAdd(loading);
-    showLoading(
-      path,
-      loading.done.then((open) => (open ? this.listed() : undefined)),
-    );
+    showLoading(loading.done.then((open) => (open ? this.listed() : undefined)));
     return loading.done;
   }
 

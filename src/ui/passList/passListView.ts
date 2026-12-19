@@ -128,13 +128,18 @@ export class PassListView implements vscode.Disposable {
       command('mlirPassLens.hideUnchanged', () => this.setShowUnchanged(false)),
       command('mlirPassLens.collapseAll', () => this.provider.collapseAll()),
       command('mlirPassLens.openRecent', () => this.openRecent()),
-      command('mlirPassLens.showDumpFlags', () =>
-        vscode.commands.executeCommand(
-          'markdown.showPreview',
-          vscode.Uri.joinPath(this.extensionUri, 'media', 'dump-flags.md'),
-        ),
-      ),
+      command('mlirPassLens.showDumpFlags', () => this.showPage('media', 'dump-flags.md')),
+      command('mlirPassLens.showTutorial', () => this.showPage('docs', 'tutorial.md')),
+      command('mlirPassLens.showUserGuide', () => this.showPage('docs', 'user-guide.md')),
     ];
+  }
+
+  /** Opens a Markdown page shipped with the extension in the preview. */
+  private showPage(...path: string[]): Thenable<unknown> {
+    return vscode.commands.executeCommand(
+      'markdown.showPreview',
+      vscode.Uri.joinPath(this.extensionUri, ...path),
+    );
   }
 
   private async openFile(uri: vscode.Uri | undefined): Promise<void> {

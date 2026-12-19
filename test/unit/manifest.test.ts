@@ -18,6 +18,7 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
     menus: Record<string, (Contribution & { submenu?: string })[]>;
     keybindings: (Contribution & { key: string })[];
     views: Record<string, { id: string }[]>;
+    viewsWelcome: { view: string; contents: string }[];
     configuration: { properties: Record<string, { default: unknown; description?: string }> };
   };
 };
@@ -29,6 +30,8 @@ const EXPECTED_COMMANDS = [
   'Open Dump File…',
   'Open Dump Folder…',
   'Show Dump Flags',
+  'Show Tutorial',
+  'Show User Guide',
   'Open Recent Dump…',
   'Filter',
   'Clear Filter',
@@ -275,6 +278,25 @@ describe('package.json contributions', () => {
       'mlirPassLens.openDumpFolder',
       'mlirPassLens.openRecent',
     ]);
+  });
+
+  it('links dump flags, the tutorial and the user guide from the empty pass list', () => {
+    const contents = manifest.contributes.viewsWelcome.map((w) => w.contents).join('\n');
+    for (const id of ['showDumpFlags', 'showTutorial', 'showUserGuide'])
+      expect(contents).toContain(`(command:mlirPassLens.${id})`);
+  });
+
+  it('ships the tutorial and user guide, with their pictures', () => {
+    const shipped = readFileSync(join(root, '.vscodeignore'), 'utf8').split('\n');
+    expect(shipped).toEqual(
+      expect.arrayContaining([
+        '!docs/tutorial.md',
+        '!docs/user-guide.md',
+        '!docs/images/guide/**',
+        '!docs/images/icons/**',
+        '!docs/images/!(filter|memory|open-dump).png',
+      ]),
+    );
   });
 
   it('uses the mlirPassLens prefix for views', () => {
