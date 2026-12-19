@@ -2,7 +2,7 @@
   "name": "mlir-pass-lens",
   "displayName": "MLIR Pass Lens",
   "description": "Read MLIR pass dumps: list passes in order, compare any two, and follow values through producers and consumers.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "OmerNazir",
   "author": "Omer Nazir",
   "license": "Apache-2.0",
