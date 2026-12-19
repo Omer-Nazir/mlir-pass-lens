@@ -55,7 +55,7 @@ flag does.
 - While a dump loads, a bar and a spinner on the pass list show it.
 - Open dumps and their tabs come back when you reload the window.
 
-More in the user guide: [Open a dump](docs/user-guide.md#1-open-a-dump).
+More in the user guide: [Open a dump](docs/guide/open.md).
 
 ### Pass list
 
@@ -75,7 +75,7 @@ More in the user guide: [Open a dump](docs/user-guide.md#1-open-a-dump).
 - _Strip Locations_ (title bar) hides `loc(...)` and `#loc` lines, so
   renumbered locations don't show up as changes. It is on by default.
 
-More in the user guide: [Pass list and diffs](docs/user-guide.md#2-pass-list-and-diffs).
+More in the user guide: [Pass list and diffs](docs/guide/pass-list.md).
 
 ### Follow a value
 
@@ -118,7 +118,7 @@ More in the user guide: [Pass list and diffs](docs/user-guide.md#2-pass-list-and
 - Loop values are followed around the loop: through `iter_args` and
   `scf.yield`, and through `scf.while`'s `scf.condition`.
 
-More in the user guide: [Navigation view](docs/user-guide.md#4-navigation-view).
+More in the user guide: [Navigation view](docs/guide/navigation-view.md).
 
 ### Step through passes
 
@@ -133,7 +133,7 @@ More in the user guide: [Navigation view](docs/user-guide.md#4-navigation-view).
   graph (black in light themes). The other ops turn grey. The focus is the one
   whose result is used by the rest of the IR.
 
-More in the user guide: [Step through passes](docs/user-guide.md#6-step-through-passes).
+More in the user guide: [Step through passes](docs/guide/follow-a-value.md#step-through-passes).
 
 ### Graph
 
@@ -205,7 +205,7 @@ More in the user guide: [Step through passes](docs/user-guide.md#6-step-through-
 - _Export Graph_ (title bar) saves it as SVG or PNG, or copies it as PNG, on a
   transparent, light or dark background.
 
-More in the user guide: [Graph view](docs/user-guide.md#5-graph-view).
+More in the user guide: [Graph view](docs/guide/graph.md).
 
 ### Data through memory
 
@@ -236,7 +236,7 @@ In the graph:
 Turn this off with `mlirPassLens.navigation.memoryFlow`; views opened after
 that follow only SSA values.
 
-More in the user guide: [Memory flow](docs/user-guide.md#memory-flow).
+More in the user guide: [Memory flow](docs/guide/follow-a-value.md#memory-flow).
 
 ## Keys
 
@@ -272,7 +272,7 @@ Cmd+Shift+Z.
 
 The _Strip Locations_ and _Hide Locations_ buttons change their settings too.
 
-More in the user guide: [Reference](docs/user-guide.md#7-reference).
+More in the user guide: [Reference](docs/guide/reference.md).
 
 ## Runtime dependency
 

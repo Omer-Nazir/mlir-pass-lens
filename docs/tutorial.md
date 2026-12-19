@@ -29,9 +29,9 @@ you don't need a dump for it. The [user guide](user-guide.md) explains everythin
    activity bar, the column of icons at the far left.
 3. Click _Open Current File_.
 
-More: [other ways to open](user-guide.md#ways-to-open), such as _Open Dump File…_ and
+More: [other ways to open](guide/open.md#ways-to-open), such as _Open Dump File…_ and
 dump folders,
-[several dumps at once](user-guide.md#several-dumps).
+[several dumps at once](guide/open.md#several-dumps).
 
 ### 2. Find a pass
 
@@ -46,7 +46,7 @@ each pass ran on. Passes that changed nothing are hidden.
 
 The IR after the pass opens beside the list.
 
-More: [grouping](user-guide.md#grouping), [filter](user-guide.md#filter).
+More: [grouping](guide/pass-list.md#grouping), [filter](guide/pass-list.md#filter).
 
 ### 3. See what a pass changed
 
@@ -57,7 +57,7 @@ More: [grouping](user-guide.md#grouping), [filter](user-guide.md#filter).
 The diff shows the IR before and after the pass. Here the pass wraps each matmul and its
 bias-add into a `flow.dispatch.region`.
 
-More: [diffs](user-guide.md#diffs), including _Diff Before / After_ and comparing any two
+More: [diffs](guide/pass-list.md#diffs), including _Diff Before / After_ and comparing any two
 passes.
 
 ## Part 2: Follow a value
@@ -81,7 +81,7 @@ To open the whole pass with no focus:
 - Graph view: click ![View as Graph](images/icons/type-hierarchy.svg) _View as Graph_ in
   the editor's title bar. This opens the navigation view and the graph view side by side.
 
-More: [opening a view](user-guide.md#opening-a-view).
+More: [opening a view](guide/navigation-view.md#open-a-view).
 
 ### 2. Read the view
 
@@ -100,8 +100,7 @@ else is folded into gaps. The badge on each line says how it relates to the focu
 | ↻1     | On a loop with the focus: both a producer and a consumer.  |
 | ◇      | Shown, but neither a producer nor a consumer of the focus. |
 
-More: [all badges](user-guide.md#legend-roles-and-colours),
-[levels](user-guide.md#legend-levels).
+More: [all badges and levels](guide/follow-a-value.md#roles-levels-and-badges).
 
 ### 3. Explore from there
 
@@ -122,7 +121,7 @@ The same from the keyboard, with the cursor on an op:
 | Space             | _Probe_ the op, or clear the probe  |
 | Ctrl+Z / Ctrl+Y   | Undo / redo                         |
 
-More: [hovers](user-guide.md#hovers), [keys](user-guide.md#navigation-view-keys).
+More: [hovers](guide/navigation-view.md#hovers), [keys](guide/navigation-view.md#keys).
 
 ### 4. Look inside a region
 
@@ -137,7 +136,7 @@ The region's body shows. The ops that carry the data through it are numbered on 
 op: `▲0.1` is the terminator that hands out the result, `▲0.2` the op before it, and so
 on. _Close region_ in the hover, or undo, closes it again.
 
-More: [regions](user-guide.md#regions).
+More: [regions](guide/follow-a-value.md#regions).
 
 ### 5. See it as a graph
 
@@ -153,7 +152,7 @@ colours. It follows every change in the view; an open region is a box around its
 - The small arrows above and below a node expand its producers and consumers.
 - Drag to pan, scroll to zoom.
 
-More: [graph view](user-guide.md#5-graph-view).
+More: [graph view](guide/graph.md).
 
 ### 6. Step through passes
 
@@ -168,20 +167,20 @@ with as many levels shown, even when the pass renumbered it. The status bar says
 was found, and the graph follows. In a dump printed with `--mlir-print-debuginfo`, ops are
 matched by their `loc(...)`, so renamed or moved ops are still found.
 
-More: [step through passes](user-guide.md#6-step-through-passes).
+More: [step through passes](guide/follow-a-value.md#step-through-passes).
 
 ## Going further
 
-- [Trace](user-guide.md#trace-to-focus) the paths between an op and the focus, and
-  [hide](user-guide.md#hide-and-unhide) ops you don't need.
-- [Co-focus](user-guide.md#co-focus): follow an op that a pass split into several, or
+- [Trace](guide/follow-a-value.md#trace-to-focus) the paths between an op and the focus, and
+  [hide](guide/follow-a-value.md#hide-and-unhide) ops you don't need.
+- [Co-focus](guide/follow-a-value.md#co-focus): follow an op that a pass split into several, or
   several ops a pass fused into one.
-- [Memory flow](user-guide.md#memory-flow): follow data through memref buffers after
+- [Memory flow](guide/follow-a-value.md#memory-flow): follow data through memref buffers after
   bufferization.
-- [Hide locations](user-guide.md#gaps-and-locations) in dumps printed with
+- [Hide locations](guide/navigation-view.md#collapse-ir-and-hide-locations) in dumps printed with
   `--mlir-print-debuginfo`.
-- [Export the graph](user-guide.md#title-bar-and-export) as SVG or PNG.
-- The [reference](user-guide.md#7-reference) lists every command, key and setting.
+- [Export the graph](guide/graph.md#title-bar-and-export) as SVG or PNG.
+- The [reference](guide/reference.md) lists every command, key and setting.
 
 Report bugs and ask for features in
 [Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
