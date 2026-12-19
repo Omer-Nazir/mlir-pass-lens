@@ -52,7 +52,7 @@ flag does.
 - _Open Recent Dump…_ lists the last ten dumps.
 - Several dumps can be open at once, files and folders alike. Each has a
   header row; with more than one, the headers hold _Reload_ and _Close Dump_.
-- A bar on the pass list and a notification show that a large dump is loading.
+- While a dump loads, a bar and a spinner on the pass list show it.
 - Open dumps and their tabs come back when you reload the window.
 
 More in the user guide: [Open a dump](docs/user-guide.md#1-open-a-dump).

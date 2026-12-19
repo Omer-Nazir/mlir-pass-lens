@@ -127,9 +127,8 @@ says `No recent dumps yet.`
 
 ### Loading
 
-While a dump loads, a bar moves at the top of the pass list. If loading takes longer than
-half a second, a notification says `Loading pass dumps from <name>…` as well, which you see
-when the pass list is hidden.
+While a dump loads, a bar moves at the top of the pass list. If the list is empty, a spinner
+and `Loading pass dumps…` take the place of the open buttons until the load ends.
 
 | Message                                                                                          | Cause                                                                        |
 | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
