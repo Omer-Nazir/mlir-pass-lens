@@ -17,7 +17,7 @@ This README is an overview. Two documents go further:
 ## Install
 
 Download `mlir-pass-lens.vsix` from the
-[latest release](https://github.com/omernazir-10xe/mlir-pass-lens/releases/latest),
+[latest release](https://github.com/Omer-Nazir/mlir-pass-lens/releases/latest),
 then in VS Code open the Extensions view, click its `…` menu and choose
 _Install from VSIX…_, or run:
 
@@ -282,7 +282,7 @@ well. It is only loaded when a graph opens.
 
 ## Issues
 
-Report bugs and ask for features in [Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
+Report bugs and ask for features in [Issues](https://github.com/Omer-Nazir/mlir-pass-lens/issues).
 
 ## License
 

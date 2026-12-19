@@ -4,16 +4,17 @@
   "description": "Read MLIR pass dumps: list passes in order, compare any two, and follow values through producers and consumers.",
   "version": "1.0.0",
   "publisher": "mlir-pass-lens",
+  "author": "Omer Nazir",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/omernazir-10xe/mlir-pass-lens.git"
+    "url": "https://github.com/Omer-Nazir/mlir-pass-lens.git"
   },
   "bugs": {
-    "url": "https://github.com/omernazir-10xe/mlir-pass-lens/issues"
+    "url": "https://github.com/Omer-Nazir/mlir-pass-lens/issues"
   },
-  "homepage": "https://github.com/omernazir-10xe/mlir-pass-lens#readme",
+  "homepage": "https://github.com/Omer-Nazir/mlir-pass-lens#readme",
   "private": true,
   "engines": {
     "vscode": "^1.90.0"

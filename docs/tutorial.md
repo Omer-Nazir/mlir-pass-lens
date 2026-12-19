@@ -183,7 +183,7 @@ More: [step through passes](guide/follow-a-value.md#step-through-passes).
 - The [reference](guide/reference.md) lists every command, key and setting.
 
 Report bugs and ask for features in
-[Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
+[Issues](https://github.com/Omer-Nazir/mlir-pass-lens/issues).
 
 ## Make a dump
 

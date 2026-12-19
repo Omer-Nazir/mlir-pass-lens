@@ -404,4 +404,4 @@ What the extension may say, and why. Search this page for the words you saw.
 ## Known issues
 
 There are no known open bugs. Report a bug, or ask for a feature, in
-[Issues](https://github.com/omernazir-10xe/mlir-pass-lens/issues).
+[Issues](https://github.com/Omer-Nazir/mlir-pass-lens/issues).
