@@ -63,23 +63,28 @@
     "viewsWelcome": [
       {
         "view": "mlirPassLens.passList",
+        "contents": "$(loading~spin) Loading pass dumps…",
+        "when": "!mlirPassLens.loaded && mlirPassLens.loading"
+      },
+      {
+        "view": "mlirPassLens.passList",
         "contents": "The file in the editor is MLIR.\n[Open Current File](command:mlirPassLens.openAsDumpFile)",
-        "when": "!mlirPassLens.loaded && mlirPassLens.editorIsMlirFile"
+        "when": "!mlirPassLens.loaded && mlirPassLens.editorIsMlirFile && !mlirPassLens.loading"
       },
       {
         "view": "mlirPassLens.passList",
         "contents": "No pass dumps loaded.\n[Open Dump File…](command:mlirPassLens.openDumpFile)\n[Open Dump Folder…](command:mlirPassLens.openDumpFolder)",
-        "when": "!mlirPassLens.loaded"
+        "when": "!mlirPassLens.loaded && !mlirPassLens.loading"
       },
       {
         "view": "mlirPassLens.passList",
         "contents": "[Open Recent…](command:mlirPassLens.openRecent)",
-        "when": "!mlirPassLens.loaded && mlirPassLens.hasRecentDumps"
+        "when": "!mlirPassLens.loaded && mlirPassLens.hasRecentDumps && !mlirPassLens.loading"
       },
       {
         "view": "mlirPassLens.passList",
         "contents": "Making a dump? See which [flags to use](command:mlirPassLens.showDumpFlags).",
-        "when": "!mlirPassLens.loaded"
+        "when": "!mlirPassLens.loaded && !mlirPassLens.loading"
       }
     ],
     "commands": [
