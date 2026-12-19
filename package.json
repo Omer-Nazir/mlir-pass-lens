@@ -1661,7 +1661,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@types/node": "^18.19.130",
+    "@types/node": "^20.19.43",
     "@types/vscode": "1.90",
     "@vscode/test-electron": "2.5",
     "@vscode/vsce": "2.32",
@@ -1671,7 +1671,7 @@
     "prettier": "^3.10.2",
     "typescript": "5.9",
     "typescript-eslint": "^8.75.0",
-    "vitest": "^3.2.6"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "markdown-it": "^14.3.3"
