@@ -294,7 +294,7 @@ describe('package.json contributions', () => {
         '!docs/user-guide.md',
         '!docs/images/guide/**',
         '!docs/images/icons/**',
-        '!docs/images/!(filter|memory|open-dump).png',
+        '!docs/images/!(filter|memory|open-dump|overview).png',
       ]),
     );
   });

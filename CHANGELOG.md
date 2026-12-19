@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- The README's first picture shows the Passes view too, beside the navigation
+  view and its graph.
+
 ## 1.0.0
 
 First release. Reads MLIR pass dumps from `mlir-opt`, IREE, Triton,

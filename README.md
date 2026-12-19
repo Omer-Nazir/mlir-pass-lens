@@ -12,7 +12,7 @@ This README is an overview. Two documents go further:
 - The [user guide](docs/user-guide.md) describes every feature in full, and
   what each symbol, colour and line style means. Look things up there.
 
-![A navigation view focused on a dispatch region, with its graph beside it](docs/images/graph.png)
+![The Passes view, a navigation view focused on a dispatch region, and its graph](docs/images/overview.png)
 
 ## Install
 
