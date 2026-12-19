@@ -1,4 +1,5 @@
 import { stringLiteralEnd } from '../dump/stringLiteral';
+import { escapeRegex } from '../escapeRegex';
 import type { ScannedText } from '../ssa/statements';
 import type { Op } from '../ssa/structure';
 import { isRecord } from '../typeGuards';
@@ -58,7 +59,7 @@ export function quotedName(scanned: ScannedText, op: Op, ops: QuotedNameOps): st
   }
   if (!GENERIC.test(clean)) return undefined;
   // A dictionary entry, so not the end of a longer name or a nested value's key.
-  const entry = new RegExp(`[{,]\\s*${escape(attribute)}\\s*=\\s*"`).exec(clean);
+  const entry = new RegExp(`[{,]\\s*${escapeRegex(attribute)}\\s*=\\s*"`).exec(clean);
   if (!entry) return undefined;
   const open = entry.index + entry[0].length - 1;
   return literal(lines, open, stringLiteralEnd(lines, open));
@@ -69,8 +70,4 @@ function literal(text: string, open: number, close: number): string | undefined 
   if (close >= text.length || close === open + 1) return undefined;
   const inside = text.slice(open + 1, close);
   return inside.includes('\n') ? undefined : inside;
-}
-
-function escape(text: string): string {
-  return text.replace(/[.$]/g, '\\$&');
 }
