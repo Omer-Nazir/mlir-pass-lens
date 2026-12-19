@@ -1429,19 +1429,15 @@ async function until(what: string, condition: () => boolean | Promise<boolean>):
   }
 }
 
-/** What tells that a dump is loading: each progress shown, with when it ended. */
+/** What tells that a dump is loading: each bar shown on the pass list, with when it ended. */
 async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<void> {
   interface Shown {
-    /** The notification's text; undefined for the bar on the pass list. */
-    title: string | undefined;
     /** The dumps open when it ended. */
     openAtEnd?: string[];
     ended: boolean;
   }
   const shown: Shown[] = [];
   const openPaths = () => api.session.sources.map((s) => s.source.path);
-  const bars = () => shown.filter((p) => p.title === undefined);
-  const notifications = () => shown.filter((p) => p.title !== undefined);
   const allEnded = () => shown.length > 0 && shown.every((p) => p.ended);
 
   const window = vscode.window as {
@@ -1456,8 +1452,8 @@ async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<v
   window.withProgress = (options, task) => {
     const { location } = options;
     const onPassList = typeof location === 'object' && location.viewId === 'mlirPassLens.passList';
-    assert.ok(onPassList || location === vscode.ProgressLocation.Notification);
-    const progress: Shown = { title: options.title, ended: false };
+    assert.ok(onPassList, 'loading shows on the pass list only');
+    const progress: Shown = { ended: false };
     shown.push(progress);
     return withProgress(options, async (...args) => {
       const result = await task(...args);
@@ -1478,14 +1474,13 @@ async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<v
   await writeFile(large, dump.repeat(150));
   await writeFile(empty, 'no dumps here\n');
   try {
-    // A small dump: the bar only, no flashing notification.
+    // A small dump: one bar, which ends once it is listed.
     await openDumpFile(small);
     await until('the progress ends', allEnded);
-    assert.deepEqual(shown, [{ title: undefined, openAtEnd: [small], ended: true }]);
+    assert.deepEqual(shown, [{ openAtEnd: [small], ended: true }]);
     await closeAllDumps(api);
 
-    // A large one: a notification names it while it loads, and both stay until it is open.
-    const named = (path: string) => `Loading pass dumps from ${basename(path)}…`;
+    // A large one: the bar stays until it is open.
     for (const open of [
       () => openDumpFile(large),
       () => vscode.commands.executeCommand('mlirPassLens.reload'),
@@ -1493,36 +1488,29 @@ async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<v
       shown.length = 0;
       const before = api.session.sources;
       const opened = open();
-      await until('the notification shows', () => notifications().length > 0);
+      await until('the bar shows', () => shown.length > 0);
       assert.equal(api.session.sources, before, 'it shows while the dump is still loading');
       assert.ok(!shown.some((p) => p.ended));
       await opened;
       await until('the progress ends', allEnded);
-      assert.deepEqual(shown, [
-        { title: undefined, openAtEnd: [large], ended: true },
-        { title: named(large), openAtEnd: [large], ended: true },
-      ]);
+      assert.deepEqual(shown, [{ openAtEnd: [large], ended: true }]);
     }
 
     // The same dump is opened again meanwhile: the first load and its progress end at once.
     await closeAllDumps(api);
     shown.length = 0;
     const first = openDumpFile(large);
-    await until('the notification shows', () => notifications().length > 0);
+    await until('the bar shows', () => shown.length > 0);
     const again = openDumpFile(large);
     await first;
-    await until(
-      'the first progress ends',
-      () => shown[0]?.ended === true && shown[1]?.ended === true,
-    );
-    assert.ok(shown[0]!.ended && shown[1]!.ended, 'the first progress ended');
+    await until('the first progress ends', () => shown[0]?.ended === true);
     assert.deepEqual(openPaths(), [], 'while the second load goes on');
-    assert.ok(!bars()[1]!.ended, 'with its progress');
+    assert.ok(!shown[1]!.ended, 'with its progress');
     // Another dump meanwhile has its own progress, and is listed after it though it is loaded first.
     await openDumpFile(small);
-    await until('the small dump is listed', () => bars()[2]!.ended);
+    await until('the small dump is listed', () => shown[2]!.ended);
     assert.deepEqual(openPaths(), [small]);
-    assert.ok(!bars()[1]!.ended, "the large one's goes on");
+    assert.ok(!shown[1]!.ended, "the large one's goes on");
     await again;
     await until('the progress ends', allEnded);
     assert.deepEqual(openPaths(), [large, small]);
@@ -1534,7 +1522,7 @@ async function checkLoadingProgress(api: ExtensionApi, small: string): Promise<v
       kind: 'header',
       open,
     });
-    await until('the notification shows', () => notifications().length > 0);
+    await until('the bar shows', () => shown.length > 0);
     await closeDump(open!);
     await reloading;
     await until('the progress ends', allEnded);
