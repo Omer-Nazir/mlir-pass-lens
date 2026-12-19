@@ -260,9 +260,14 @@ export class GraphPanel implements vscode.Disposable {
     });
   }
 
-  /** Whether this panel is the active editor (its title bar is the one showing). */
+  /** Whether VS Code has told this panel it is the active editor; the tabs may know sooner. */
   get active(): boolean {
     return this.panel.active;
+  }
+
+  /** The tab's title. */
+  get title(): string {
+    return this.panel.title;
   }
 
   /**
