@@ -1,0 +1,64 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+# Two runs for one tag would race to publish the same version.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The Marketplace's Trusted Publishing policy accepts tokens only from this
+    # environment, and the environment waits for the maintainer's approval.
+    environment: VSCode Marketplace
+    permissions:
+      # For the GitHub Release.
+      contents: write
+      # For the OIDC token the Marketplace trusts in place of a PAT.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Publishing with --oidc needs Node 22 or later; 26 matches CI.
+          node-version: 26
+          # No npm cache: a release builds from a clean install, not from a
+          # cache another workflow could have written.
+      - run: npm ci
+      # A tag that names another version would publish what package.json says
+      # under a release named for the tag. The changelog entry becomes the
+      # release notes, so a missing one stops the run before anything ships.
+      - name: Check the tag against package.json and the changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::Tag $TAG does not match package.json's version $version"
+            exit 1
+          fi
+          awk -v heading="## $version" '$0 == heading { on = 1; next } on && /^## / { exit } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no entry for $version"
+            exit 1
+          fi
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run package
+      # --skip-duplicate lets a rerun get past a publish that already went
+      # through, so a failed release step can be retried.
+      - run: npx vsce publish --oidc --skip-duplicate --packagePath mlir-pass-lens.vsix
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" mlir-pass-lens.vsix --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
