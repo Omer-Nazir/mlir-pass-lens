@@ -8,7 +8,7 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # New majors tend to drop Node 18, which the extension must keep running on.
+      # Majors change APIs and get moved to by hand, with the code changes they need.
       - dependency-name: '*'
         update-types: ['version-update:semver-major']
       # These types must match the oldest VS Code in engines.vscode, or the
