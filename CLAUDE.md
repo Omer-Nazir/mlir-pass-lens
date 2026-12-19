@@ -48,7 +48,8 @@ npm run package           # builds mlir-pass-lens.vsix
 timeout 400 npm run test:integration > /tmp/integration.log 2>&1; echo $?   # about 30 s
 ```
 
-Nothing checks a PR automatically, so run every check before opening one. The integration
+CI runs typecheck, lint, unit tests and package on every PR, but not the integration
+suite, so run every check before opening one; CI is a backstop. The integration
 suite has no timeout of its own and reports only through its exit code and
 `Integration tests failed:` in a noisy log; don't run it again just to read the result. It
 runs headless when `xvfb-run` is installed, and otherwise opens a window.
