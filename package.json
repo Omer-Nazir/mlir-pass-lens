@@ -1664,7 +1664,7 @@
     "@types/node": "^20.19.43",
     "@types/vscode": "1.90",
     "@vscode/test-electron": "2.5",
-    "@vscode/vsce": "2.32",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.12",
     "eslint": "^9.39.5",
     "jsdom": "^26.1.0",
@@ -1674,7 +1674,9 @@
     "vitest": "^4.1.12"
   },
   "overrides": {
-    "markdown-it": "^14.3.3",
+    "@vscode/vsce": {
+      "minimatch": "^11.0.8"
+    },
     "vite": "^7.3.8"
   },
   "dependencies": {
