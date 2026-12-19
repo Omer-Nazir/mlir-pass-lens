@@ -1,7 +1,7 @@
 # Third-party notices
 
 MLIR Pass Lens is licensed under the Apache License 2.0 (see `LICENSE`). It
-bundles the third-party software below, which keeps its own licence.
+bundles the third-party software and images below, which keep their own licences.
 
 ## elkjs 0.11.1
 
@@ -17,6 +17,45 @@ build of the Eclipse Layout Kernel, unmodified.
   https://www.npmjs.com/package/elkjs/v/0.11.1). The Eclipse Layout Kernel it
   is built from: https://github.com/eclipse-elk/elk.
 - Eclipse Layout Kernel is a trademark of the Eclipse Foundation.
+
+## Codicons
+
+The icons in `docs/images/icons/` (all but `passes.svg` and `navigation-view.svg`,
+which are the extension's own) and in `docs/images/guide/icons/` (all but `file.png`)
+are VS Code's Codicons. The SVGs are recoloured grey; the PNGs are drawn from the
+Codicon font in the colours of VS Code's Dark Modern theme.
+
+- Copyright (c) Microsoft Corporation.
+- Licence: Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/.
+- Source: https://github.com/microsoft/vscode-codicons.
+
+## Seti UI
+
+`docs/images/guide/icons/file.png` is the file icon of VS Code's default file icon
+theme, Seti, cut from a screenshot.
+
+- Source: https://github.com/jesseweed/seti-ui.
+- Licence: MIT:
+
+  Copyright (c) 2014 Jesse Weed
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this
+  software and associated documentation files (the "Software"), to deal in the
+  Software without restriction, including without limitation the rights to use, copy,
+  modify, merge, publish, distribute, sublicense, and/or sell copies of the Software,
+  and to permit persons to whom the Software is furnished to do so, subject to the
+  following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+  INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+  PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+  CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE
+  OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
