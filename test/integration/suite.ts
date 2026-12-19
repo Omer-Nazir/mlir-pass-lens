@@ -62,7 +62,7 @@ async function undoInGraph(what: string, condition: () => boolean): Promise<void
  * navigation view (and run one action and its undo).
  */
 export async function run(): Promise<void> {
-  const extension = vscode.extensions.getExtension<ExtensionApi>('mlir-pass-lens.mlir-pass-lens');
+  const extension = vscode.extensions.getExtension<ExtensionApi>('OmerNazir.mlir-pass-lens');
   assert.ok(extension, 'extension is installed');
   const api = await extension.activate();
   const fixtures = join(extension.extensionPath, 'test/fixtures');

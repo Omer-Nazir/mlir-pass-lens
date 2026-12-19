@@ -3,7 +3,7 @@
   "displayName": "MLIR Pass Lens",
   "description": "Read MLIR pass dumps: list passes in order, compare any two, and follow values through producers and consumers.",
   "version": "1.0.0",
-  "publisher": "mlir-pass-lens",
+  "publisher": "OmerNazir",
   "author": "Omer Nazir",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -22,6 +22,16 @@
   "categories": [
     "Programming Languages",
     "Visualization"
+  ],
+  "keywords": [
+    "mlir",
+    "iree",
+    "llvm",
+    "compiler",
+    "pass",
+    "ir",
+    "dump",
+    "dataflow"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
