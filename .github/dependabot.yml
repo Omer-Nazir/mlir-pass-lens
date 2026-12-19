@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # New majors tend to drop Node 18, which the extension must keep running on.
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+      # These types must match the oldest VS Code in engines.vscode, or the
+      # typecheck lets through APIs that version lacks.
+      - dependency-name: '@types/vscode'
+        update-types: ['version-update:semver-minor']
+    groups:
+      # One PR a week for all minor and patch bumps rather than one per package.
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
