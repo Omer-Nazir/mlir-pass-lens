@@ -104,23 +104,40 @@ describe.each(FIXTURES)('every earlier focus, then every other (%s)', (_, fixtur
   it('makes no difference to what collapses that an op was pinned meanwhile', () => {
     for (const [name, state] of views(fixture)) {
       const shown = [...visibleNodes(graph, state).values()];
-      // Every third node as the focus, and as the pinned one: all pairs take too long.
-      for (const focus of shown.filter((_, i) => i % 3 === 0))
-        for (const pin of shown.filter((_, i) => i % 3 === 1)) {
-          const at = `${name} > ${nodeLabel(graph, focus)}, ${nodeLabel(graph, pin)} pinned`;
-          let plain = refocus(state, focus);
-          let pinned = refocus(pinNode(graph, state, target(pin)), focus);
-          expect(keys(graph, pinned), at).toEqual(keys(graph, plain));
-          for (const way of WAYS) {
-            plain = collapse(plain, focus, way);
-            pinned = collapse(pinned, focus, way);
-            expect(keys(graph, pinned), `${at}, ${way}`).toEqual(
-              [...new Set([...keys(graph, plain), nodeKey(pin)])].sort(),
-            );
-            const unpinned = unpinNode(pinned, target(pin));
-            expect(keys(graph, unpinned), `${at}, ${way}, unpinned`).toEqual(keys(graph, plain));
+      // Every third node as the focus, and as the pinned one.
+      const pins = shown
+        .filter((_, i) => i % 3 === 1)
+        .map((pin) => [pin, pinNode(graph, state, target(pin))] as const);
+      shown
+        .filter((_, i) => i % 3 === 0)
+        .forEach((focus, nth) => {
+          // Without a pin the steps depend on the focus alone, so they are taken once for all pins.
+          const plain = WAYS.reduce<NavState[]>(
+            (steps, way) => [...steps, collapse(steps.at(-1)!, focus, way)],
+            [refocus(state, focus)],
+          ).map((step) => keys(graph, step));
+          // Pins differ by node kind and by which collapse, if any, takes them. Each focus meets one
+          // pin of every such kind, the next focus the next one: all pairs take too long.
+          const kinds = new Map<string, (typeof pins)[number][]>();
+          for (const entry of pins) {
+            const [pin] = entry;
+            const kind = `${pin.kind} ${plain.findIndex((step) => !step.includes(nodeKey(pin)))}`;
+            kinds.set(kind, [...(kinds.get(kind) ?? []), entry]);
           }
-        }
+          for (const [pin, pinnedState] of [...kinds.values()].map((of) => of[nth % of.length]!)) {
+            const at = `${name} > ${nodeLabel(graph, focus)}, ${nodeLabel(graph, pin)} pinned`;
+            let pinned = refocus(pinnedState, focus);
+            expect(keys(graph, pinned), at).toEqual(plain[0]);
+            WAYS.forEach((way, i) => {
+              pinned = collapse(pinned, focus, way);
+              expect(keys(graph, pinned), `${at}, ${way}`).toEqual(
+                [...new Set([...plain[i + 1]!, nodeKey(pin)])].sort(),
+              );
+              const unpinned = unpinNode(pinned, target(pin));
+              expect(keys(graph, unpinned), `${at}, ${way}, unpinned`).toEqual(plain[i + 1]);
+            });
+          }
+        });
     }
   });
 
