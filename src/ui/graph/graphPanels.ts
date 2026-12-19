@@ -72,7 +72,12 @@ export class GraphPanels implements vscode.Disposable {
       }),
       navigation.onDidReplaceView(({ from, to }) => this.follow(from, to)),
       navigation.onDidSelect((view) => this.panels.get(view)?.showSelection()),
-      vscode.window.tabGroups.onDidChangeTabs(() => this.closeOrphans()),
+      vscode.window.tabGroups.onDidChangeTabs(() => {
+        this.closeOrphans();
+        this.updateContext();
+      }),
+      // Another group taking the keyboard changes no tab.
+      vscode.window.tabGroups.onDidChangeTabGroups(() => this.updateContext()),
       vscode.window.registerWebviewPanelSerializer(GRAPH_VIEW_TYPE, {
         deserializeWebviewPanel: (panel, state) => this.restore(panel, state),
       }),
@@ -155,9 +160,22 @@ export class GraphPanels implements vscode.Disposable {
     if (focused) this.open(focused.view, focused.hadFocus ? 'beside' : 'tab');
   }
 
-  /** The graph that has the keyboard. */
+  /**
+   * The graph that has the keyboard, by the active tab. VS Code updates the
+   * tabs before it tells a panel that it is active: going by the panel, a step
+   * just after the graph took the keyboard back would take it for a step from
+   * the navigation view, and leave the keyboard there.
+   */
   activePanel(): GraphPanel | undefined {
-    return [...this.panels.values()].find((p) => p.active);
+    const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    const isGraph =
+      tab?.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith(GRAPH_VIEW_TYPE);
+    if (!isGraph) return undefined;
+    const panels = [...this.panels.values()];
+    // Two views of the same op in the same pass have graphs of the same title.
+    const titled = panels.filter((p) => p.title === tab.label);
+    // A tab just renamed may still show its old title.
+    return titled.find((p) => p.active) ?? titled[0] ?? panels.find((p) => p.active);
   }
 
   /** Save as SVG or PNG: the active graph, as drawn, to a file the user picks. */

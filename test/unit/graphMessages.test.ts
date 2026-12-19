@@ -147,6 +147,13 @@ describe('graph messages', () => {
     expect(parseToWebview({ type: 'tooLarge', nodes: '2980', limit: 1000 })).toBeUndefined();
   });
 
+  it('accepts another view by its URI, and nothing malformed', () => {
+    const newView = { type: 'newView', view: 'mlir-pass-lens-nav:/23/%2517.mlir' };
+    expect(parseToWebview(newView)).toEqual(newView);
+    for (const view of [undefined, '', 23, { path: '/23' }])
+      expect(parseToWebview({ type: 'newView', view })).toBeUndefined();
+  });
+
   it('ignores malformed messages without throwing', () => {
     const node = MODEL.nodes[0]!;
     for (const bad of [
