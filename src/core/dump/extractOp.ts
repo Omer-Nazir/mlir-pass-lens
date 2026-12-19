@@ -1,3 +1,4 @@
+import { escapeRegex } from '../escapeRegex';
 import { opNameOfLine, type Scope } from './header';
 import { stringLiteralEnd } from './stringLiteral';
 
@@ -74,8 +75,4 @@ function braceDelta(line: string): number {
 
 function leadingSpaces(line: string): number {
   return /^\s*/.exec(line)![0].length;
-}
-
-function escapeRegex(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

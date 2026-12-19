@@ -44,10 +44,12 @@ export async function runReload(
         activationEvents: ['onStartupFinished'],
       }),
     );
-    const script = JSON.stringify(join(__dirname, 'reload.js'));
+    // The test's path goes in as data, so no path, however odd, can change the
+    // driver's code.
+    await writeFile(join(driver, 'script.json'), JSON.stringify(join(__dirname, 'reload.js')));
     await writeFile(
       join(driver, 'main.js'),
-      `exports.activate = (context) => void require(${script}).run(context.workspaceState);\n`,
+      "exports.activate = (context) => void require(require('./script.json')).run(context.workspaceState);\n",
     );
     const args = [
       workspace,

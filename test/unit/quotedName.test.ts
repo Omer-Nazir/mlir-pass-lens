@@ -98,6 +98,19 @@ describe('quotedName', () => {
     ).toEqual(['inner', 'inner']);
   });
 
+  it('reads an attribute whose name has characters special in a pattern', () => {
+    const ops = new Map([['my.wrap', 'na(me+']]);
+    expect(
+      names(
+        body(
+          '"my.wrap"(%a) <{na(me+ = "inner"}> : (i32) -> ()',
+          '"my.wrap"(%a) <{naame = "other"}> : (i32) -> ()',
+        ),
+        ops,
+      ),
+    ).toEqual(['inner', undefined]);
+  });
+
   it('needs the operands right after the string', () => {
     expect(
       names(
