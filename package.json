@@ -1665,7 +1665,7 @@
     "@types/vscode": "1.90",
     "@vscode/test-electron": "2.5",
     "@vscode/vsce": "^4.1.1",
-    "esbuild": "^0.25.12",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "jsdom": "^26.1.0",
     "prettier": "^3.10.2",
