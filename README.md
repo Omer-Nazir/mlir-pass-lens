@@ -16,16 +16,22 @@ This README is an overview. Two documents go further:
 
 ## Install
 
-Download `mlir-pass-lens.vsix` from the
-[latest release](https://github.com/Omer-Nazir/mlir-pass-lens/releases/latest),
-then in VS Code open the Extensions view, click its `…` menu and choose
+In VS Code, open the Extensions view and search for _MLIR Pass Lens_, or run:
+
+```sh
+code --install-extension OmerNazir.mlir-pass-lens
+```
+
+Needs VS Code 1.90 or later.
+
+Each [release](https://github.com/Omer-Nazir/mlir-pass-lens/releases/latest)
+also has `mlir-pass-lens.vsix` attached, and `npm run package` builds one from
+source. To install a `.vsix`, click the Extensions view's `…` menu and choose
 _Install from VSIX…_, or run:
 
 ```sh
 code --install-extension mlir-pass-lens.vsix
 ```
-
-Needs VS Code 1.90 or later.
 
 ## Make a dump
 
