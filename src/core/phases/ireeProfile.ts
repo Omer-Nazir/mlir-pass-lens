@@ -1,5 +1,12 @@
 import type { PhaseProfileSpec } from './profile';
 
+/*
+ * The phases and most of the rules are adapted from IREE Explorer
+ * (https://github.com/angeryrohan/iree-explorer, src/model/pipeline.ts),
+ * Copyright 2026 Rohan Singh, Apache-2.0. Changed here: rewritten as profile
+ * data, with rules added and reordered. See THIRD_PARTY_NOTICES.md.
+ */
+
 /**
  * Built-in IREE profile. Rules list only passes specific to one phase; shared
  * passes (`iree-util-*`, `iree-flow-canonicalize`, the early device passes

@@ -19,6 +19,17 @@ build of the Eclipse Layout Kernel, unmodified.
   is built from: https://github.com/eclipse-elk/elk.
 - Eclipse Layout Kernel is a trademark of the Eclipse Foundation.
 
+## IREE Explorer
+
+The phases and most of the rules in the built-in IREE phase profile
+(`src/core/phases/ireeProfile.ts`, bundled in `dist/extension.js`) are adapted from
+IREE Explorer's `src/model/pipeline.ts`. They were changed: rewritten as profile data,
+with rules added and reordered.
+
+- Copyright 2026 Rohan Singh.
+- Licence: Apache License 2.0; the full text is in `LICENSE`.
+- Source: https://github.com/angeryrohan/iree-explorer.
+
 ## Codicons
 
 The icons in `docs/images/icons/` (all but `passes.svg` and `navigation-view.svg`,

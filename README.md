@@ -290,6 +290,12 @@ well. It is only loaded when a graph opens.
 
 Report bugs and ask for features in [Issues](https://github.com/Omer-Nazir/mlir-pass-lens/issues).
 
+## Acknowledgements
+
+The pass list was inspired by [IREE Explorer](https://github.com/angeryrohan/iree-explorer)
+by Rohan Singh: grouping passes by phase and hiding the ones that changed nothing.
+The built-in IREE phase rules are adapted from it.
+
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The graph
