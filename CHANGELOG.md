@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- Credits [IREE Explorer](https://github.com/angeryrohan/iree-explorer) by Rohan
+  Singh, which the built-in IREE phase rules are adapted from and which inspired
+  the pass list. Earlier versions left this out.
+
 ## 1.0.1
 
 - The README's first picture shows the Passes view too, beside the navigation
